@@ -394,7 +394,9 @@ function start() {
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter = out.matter !== false; squash = out.squash ?? null; }
+      // the one being left may keep the shared matter hidden until it is in place
+      if (j === from && from !== to && out?.matter === false) showMatter = false;
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
