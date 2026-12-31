@@ -1,0 +1,501 @@
+// GET /jose — entry point. Each frame is computed from the current time t, the visitor's
+// decisions and the language; playing only advances t.
+import * as THREE from './lib/three.module.min.js';
+import { readParams } from './core/params.js';
+import { pickLanguage, STRINGS } from './core/i18n.js';
+import { STAGES, TOTAL, IN, landing, locate } from './core/timeline.js';
+import { ANCHORS, pointAt, journeyPoint, stageCoord, shotAt, revealAt } from './core/path.js';
+import { freeArea, fit } from './core/layout.js';
+import { packetAt } from './core/packet.js';
+import { createMatter } from './core/matter.js';
+import { makeForm } from './core/form.js';
+import { createCube } from './core/cube.js';
+import { createSky, createDust, createJourney, createRings } from './core/backdrop.js';
+import { createPost } from './core/post.js';
+import { createStages } from './core/stages.js';
+import { createAudio } from './core/audio.js';
+import { createInput } from './core/input.js';
+import { createUI } from './core/ui.js';
+import { clamp, lerp, ease, rng, smooth } from './core/math.js';
+import { LOOKS } from './scenes/worlds.js';
+
+const params = readParams(location.search);
+const data = window.CV_DATA;
+let lang = pickLanguage(params.lang, document.cookie, navigator.language);
+const remember = () => { document.cookie = `selectedLanguage=${lang};max-age=31536000;path=/;SameSite=Lax`; };
+if (params.lang) remember();
+
+function refuse(message) {
+  const s = STRINGS[lang];
+  document.documentElement.lang = lang;
+  document.body.classList.add('refused');
+  document.getElementById('refusal-text').textContent = s[message];
+  document.getElementById('refusal-cv').textContent = s.cv;
+  document.getElementById('refusal').hidden = false;
+}
+
+function start() {
+  const canvas = document.getElementById('stage');
+  let renderer;
+  try {
+    if (params.nogl) throw new Error('disabled by URL');
+    const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('no webgl2');
+    renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  } catch {
+    refuse('noGl');
+    return;
+  }
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the final pass encodes sRGB itself
+
+  const frozen = params.t !== null;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const calm = () => params.calm || reduced.matches;
+  document.body.classList.toggle('frozen', frozen);
+
+  const world = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000);
+  const sky = createSky();
+  const matter = createMatter();
+  const dust = createDust();
+  const journey = createJourney();
+  const rings = createRings();
+  world.add(sky.mesh, matter.mesh, dust.mesh, journey.mesh, rings.mesh);
+  const cube = createCube();
+  const post = createPost(renderer);
+
+  let dirty = true;
+  const stages = createStages({
+    count: STAGES.length,
+    onChange: () => { dirty = true; },
+    async load(i) {
+      if (params.fail && params.fail.stage === i + 1 && params.fail.when === 'load') throw new Error('failed on purpose');
+      const module = await import(`./scenes/${STAGES[i].id}.js`);
+      if (params.fail && params.fail.stage === i + 1 && params.fail.when === 'update') {
+        return (ctx) => {
+          const scene = module.default(ctx);
+          scene.update = () => { throw new Error('failed on purpose'); };
+          return scene;
+        };
+      }
+      return module.default;
+    },
+    context(i) {
+      const group = new THREE.Group();
+      group.position.fromArray(ANCHORS[i]);
+      group.visible = false;
+      world.add(group);
+      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm() };
+    },
+    release(ctx) {
+      ctx.group.traverse((o) => {
+        o.geometry?.dispose();
+        for (const m of [].concat(o.material || [])) {
+          for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
+          m.dispose();
+        }
+      });
+      world.remove(ctx.group);
+    },
+  });
+
+  // A quiet drift of boxes for a stage that could not be loaded.
+  const fallbacks = new Map();
+  const fallback = (i) => {
+    if (!fallbacks.has(i)) {
+      const f = makeForm(ANCHORS[i], 'none', 900 + i);
+      for (let k = 0; k < 500; k++) {
+        const a = k * 2.399;
+        const radius = 6 + f.rand() * 9;
+        f.add([Math.cos(a) * radius, Math.sin(a) * radius * 0.6, 14 - f.rand() * 40], [0.06, 0.06, 0.4], [0.2, 0.25, 0.35], 0.6);
+      }
+      fallbacks.set(i, f.finish());
+    }
+    return fallbacks.get(i);
+  };
+  const formOf = (i) => stages.call(i, 'matter') || fallback(i);
+
+  // ---------- state ----------
+  const state = {
+    t: clamp(params.t ?? params.at ?? 0, 0, TOTAL),
+    decisions: {},
+    seek: null,
+    pending: 0,
+    lookTarget: [0, 0],
+    look: [0, 0],
+    hex: params.hex,
+    landed: -1,
+  };
+  state.landed = locate(state.t).i;
+
+  const entered = new WeakSet();
+  const audio = createAudio();
+  let actionNow = null;
+
+  const keyOf = (i, action) => `${action.id}${i + 1}`;
+  // The decision in force at this instant: the visitor's, the URL's, or the automatic one.
+  function decisionFor(i, action, u) {
+    if (!action) return null;
+    const fixed = state.decisions[keyOf(i, action)] ?? params.decisions[keyOf(i, action)];
+    if (fixed) {
+      const at = fixed.at ?? action.from;
+      return u >= at ? { value: fixed.value, at, by: 'visitor' } : null;
+    }
+    return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;
+  }
+  // Choices that change bytes (VLAN, port) reach the packet model from here.
+  function choices() {
+    const out = {};
+    for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
+      const name = key.replace(/\d+$/, '');
+      if (name === 'vlan' || name === 'dport') out[name] = d.value;
+    }
+    return out;
+  }
+
+  function glideTo(target) {
+    target = clamp(target, 0, TOTAL);
+    if (frozen) { state.t = target; dirty = true; return; }
+    const span = Math.abs(target - state.t);
+    state.pending = 0;
+    state.seek = { from: state.t, to: target, age: 0, length: clamp(0.5 + span * 0.025, 0.6, 3.2) };
+  }
+
+  const on = {
+    scrub(seconds) {
+      if (frozen) return glideTo(state.t + seconds);
+      state.seek = null;
+      state.pending = clamp(state.pending + seconds, -12, 12);
+    },
+    step(seconds) { glideTo((state.seek?.to ?? state.t) + seconds); },
+    jump(i) { glideTo(landing(i)); },
+    act() {
+      const at = locate(state.t);
+      const action = actionNow;
+      // The response only unfolds once the journey is in view.
+      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' ? action.from : Math.min(action.from, 1))) return;
+      const current = decisionFor(at.i, action, at.u);
+      // Acting again once it has closed opens it again.
+      if (current && at.u < current.at + (action.hold ?? Infinity)) return;
+      state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u };
+      stages.call(at.i, 'action', action.value ?? 1, at.u);
+      audio.act();
+      dirty = true;
+    },
+    look(x, y) { if (!frozen) state.lookTarget = [x, y]; },
+    hex(force) { state.hex = force ?? !state.hex; ui.hexOpen(state.hex); dirty = true; },
+    sound() { ui.setSound(audio.toggle()); },
+    lang() {
+      lang = lang === 'es' ? 'en' : 'es';
+      remember();
+      const q = new URLSearchParams(location.search);
+      if (q.has('lang')) { q.set('lang', lang); history.replaceState(null, '', `?${q}`); }
+      ui.setLanguage(lang, audio.on);
+      dirty = true;
+    },
+    replay() { state.decisions = {}; glideTo(0); },
+  };
+  const ui = createUI({ data, on, touch });
+  ui.setLanguage(lang, false);
+  ui.hexOpen(state.hex);
+  createInput(canvas, on);
+
+  // ---------- size and quality ----------
+  const LEVELS = [
+    { ratio: 0.7, matter: 0.55, samples: 0 },
+    { ratio: 1, matter: 0.8, samples: 2 },
+    { ratio: touch ? 1.5 : 1.75, matter: 1, samples: 4 },
+  ];
+  let level = params.quality ?? (touch ? 1 : 2);
+  let width = 1;
+  let height = 1;
+  function resize() {
+    const ratio = Math.min(devicePixelRatio || 1, LEVELS[level].ratio);
+    renderer.setPixelRatio(1);
+    width = Math.max(2, Math.round(innerWidth * ratio));
+    height = Math.max(2, Math.round(innerHeight * ratio));
+    renderer.setSize(width, height, false);
+    post.resize(width, height, LEVELS[level].samples);
+    matter.limit(LEVELS[level].matter);
+    dirty = true;
+  }
+  resize();
+  addEventListener('resize', resize);
+  const pace = { sum: 0, frames: 0, good: 0 };
+  function adapt(dt) {
+    if (frozen || params.quality !== null || document.hidden || dt > 0.25) return;
+    pace.sum += dt;
+    if (++pace.frames < 90) return;
+    const mean = pace.sum / pace.frames;
+    pace.sum = pace.frames = 0;
+    const budget = touch ? 1 / 30 : 1 / 60;
+    if (mean > budget * 1.3 && level > 0) { level--; pace.good = 0; resize(); }
+    else if (mean < budget * 1.08 && level < 2 && ++pace.good >= 4) { level++; pace.good = 0; resize(); }
+  }
+
+  // ---------- one frame ----------
+  const mixed = new THREE.Color();
+  const blend = (a, b, k, into) => into.set(`#${a}`).lerp(mixed.set(`#${b}`), k);
+  const hexOf = (a, b, k) => blend(a, b, k, new THREE.Color()).getHexString();
+  const projector = new THREE.Vector3();
+
+  // Screen box of a set of world points.
+  function screenBox(points, size) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of points) {
+      projector.copy(p).project(camera);
+      const x = (projector.x * 0.5 + 0.5) * size.width, y = (0.5 - projector.y * 0.5) * size.height;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  // What must stay uncovered: the whole line once unfolded, otherwise the cube and its layers.
+  function subject(size, open, unfold) {
+    camera.updateMatrixWorld();
+    cube.group.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const around = (centre, radius) => [right, up].flatMap((axis) => [-1, 1].map((s) => centre.clone().addScaledVector(axis, s * radius)));
+    const points = [];
+    if (unfold > 0) {
+      for (let s = 0; s <= 9; s += 0.125) points.push(new THREE.Vector3().fromArray(journeyPoint(s)));
+      for (const a of ANCHORS) points.push(...around(new THREE.Vector3().fromArray(a), 11));
+      return screenBox(points, size);
+    }
+    if (open < 0.45) points.push(...around(cube.group.position, 1.6 * cube.group.scale.x));
+    if (open > 0.02) {
+      for (const p of cube.panes()) {
+        for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) {
+          points.push(new THREE.Vector3(p.centre[0] * open + sx * p.w, p.centre[1] * open + sy * p.h, p.centre[2] * open).applyMatrix4(cube.group.matrixWorld));
+        }
+      }
+    }
+    const box = screenBox(points, size);
+    // room for the layer names
+    box.y -= 24 * open;
+    box.h += 24 * open;
+    return box;
+  }
+  let framing = null;
+  function compose(at, size, { open, unfold }) {
+    const { top, bottom, words } = ui.reserved(at, { failed: stages.failed(at.i), unfold });
+    framing = null;
+    if (!words && open <= 0) return;
+    const box = subject(size, open, unfold);
+    const alone = fit(box, { x: 8, y: top, w: size.width - 16, h: bottom - top }, size.width, size.height, Math.min(1, open * 2));
+    let { zoom, dx, dy } = alone;
+    if (words) {
+      const free = freeArea({ ...size, top, bottom, words: words.box, centred: words.centred });
+      const beside = fit(box, free, size.width, size.height, 1);
+      zoom = lerp(alone.zoom, beside.zoom, words.k);
+      dx = lerp(alone.dx, beside.dx, words.k);
+      dy = lerp(alone.dy, beside.dy, words.k);
+    }
+    camera.zoom = zoom;
+    camera.setViewOffset(size.width, size.height, dx, dy, size.width, size.height);
+    camera.updateProjectionMatrix();
+    framing = { id: words?.id ?? null, words: words?.box ?? null, top, size, open, unfold };
+  }
+
+  function draw() {
+    const at = locate(state.t);
+    const { i, u, from, to, mix } = at;
+
+    const wanted = new Set([from, to, i]);
+    if (i + 1 < STAGES.length) wanted.add(i + 1);
+    stages.keep(wanted);
+
+    const k = ease(mix);
+    matter.set(0, formOf(from));
+    matter.set(1, formOf(to));
+
+    const lookA = stages.scene(from)?.look ?? LOOKS[from];
+    const lookB = stages.scene(to)?.look ?? LOOKS[to];
+    const reveal = revealAt(at.t);
+
+    const scene = stages.scene(i);
+    const action = scene?.cue ?? null;
+    actionNow = action;
+    const decision = decisionFor(i, action, u);
+    const size = { width: innerWidth, height: innerHeight };
+    const portrait = size.height > size.width;
+    const shot = shotAt(at.t, { calm: calm(), portrait, aspect: size.width / size.height });
+    camera.aspect = size.width / size.height;
+    camera.fov = shot.fov;
+    camera.zoom = 1;
+    camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.position.fromArray(shot.position);
+    camera.up.set(Math.sin(shot.roll), Math.cos(shot.roll), 0);
+    camera.lookAt(...shot.target);
+    camera.rotateY(-state.look[0] * 0.3);
+    camera.rotateX(-state.look[1] * 0.16);
+
+    let open = 0;
+    let unfold = 0;
+    for (const j of stages.held()) {
+      const ctx = stages.ctx(j);
+      const onScreen = j === from || j === to;
+      if (ctx) ctx.group.visible = onScreen;
+      if (!onScreen) { entered.delete(stages.scene(j)); continue; }
+      const present = stages.scene(j);
+      if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
+      const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
+        decision: j === i ? decision : null, lang, calm: calm(), camera };
+      const out = stages.call(j, 'update', frame);
+      if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; }
+    }
+
+    // Camera a little further back while the packet is open, so every layer fits.
+    if (open > 0) {
+      const extra = portrait ? 0.12 : 0.1;
+      camera.position.add(projector.set(0, 0, shot.dist * extra * open).applyQuaternion(camera.quaternion));
+    }
+    // Leave room below the cube for the words.
+    const titled = 1 - smooth(5.5, 8.5, at.t);
+    camera.translateY(-shot.dist * ((portrait ? 0.075 : 0.03) + titled * (portrait ? 0.02 : 0.08)) * (1 - reveal));
+    camera.translateY(-shot.dist * (portrait ? 0.12 : 0.095) * open);
+    camera.updateMatrixWorld();
+
+    const time = calm() ? at.t * 0.3 : at.t;
+    const home = pointAt(stageCoord(at.t));
+    cube.group.position.set(home[0], home[1] + Math.sin(time * 0.8) * 0.08, home[2]);
+    // Seen from far away it stays a bright point at the end of the line.
+    cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25));
+    const look = { accent: hexOf(lookA.accent, lookB.accent, k) };
+
+    const heading = mix > 0.5 ? to : from;
+    const chosen = choices();
+    const packet = packetAt(heading, chosen);
+    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, open, time, t: at.t, look,
+      background: post.background, width, height, portrait, camera });
+    compose(at, size, { open, unfold });
+
+    const mu = matter.uniforms;
+    mu.uMix.value = from === to ? 0 : mix;
+    mu.uTime.value = time;
+    mu.uCalm.value = calm() ? 1 : 0;
+    mu.uDensity.value = lerp(lerp(lookA.density, lookB.density, k), 0.0004, reveal);
+    blend(lookA.key, lookB.key, k, mu.uKey.value);
+    blend(lookA.rim, lookB.rim, k, mu.uRim.value);
+    blend(lookA.haze, lookB.haze, k, mu.uFog.value).multiplyScalar(0.55);
+
+    blend(lookA.bg, lookB.bg, k, sky.uniforms.uBg.value);
+    blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value);
+    projector.copy(cube.group.position).project(camera);
+    sky.uniforms.uFocus.value.set(projector.x * 0.5 + 0.5, projector.y * 0.5 + 0.5);
+    sky.uniforms.uAspect.value = camera.aspect;
+    projector.set(camera.position.x, camera.position.y - 2, camera.position.z - 1000).project(camera);
+    sky.uniforms.uHorizon.value = clamp(projector.y * 0.5 + 0.5, -0.5, 1.5);
+
+    dust.uniforms.uColor.value.set(`#${look.accent}`).multiplyScalar(0.4 * (1 - reveal * 0.6));
+    dust.uniforms.uScale.value = (height * camera.zoom) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    dust.uniforms.uTime.value = time;
+    journey.uniforms.uReveal.value = reveal;
+    journey.uniforms.uTime.value = time;
+    journey.mesh.visible = reveal > 0;
+    rings.update(reveal, camera);
+
+    const surge = Math.sin(Math.PI * (from === to ? 0 : mix)) ** 2;
+    post.render(world, cube.scene, camera, {
+      seed: Math.floor(at.t * 24) % 997,
+      aberration: 0.009 + (calm() ? 0 : surge * 0.018),
+      bloom: 1 - reveal * 0.25,
+    });
+
+    ui.update({
+      at, packet, panes: cube.panes(), open, unfold, action, decision, failed: stages.failed(i), reveal, heading,
+      project(what) {
+        if (typeof what === 'number') projector.fromArray(ANCHORS[what]);
+        else {
+          cube.group.updateMatrixWorld();
+          projector.fromArray(what).applyMatrix4(cube.group.matrixWorld);
+        }
+        projector.project(camera);
+        return [(projector.x * 0.5 + 0.5) * size.width, (0.5 - projector.y * 0.5) * size.height];
+      },
+    });
+    audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u });
+  }
+
+  // ---------- loop ----------
+  let last = null;
+  let running = true;
+  function tick(now) {
+    if (!running) return;
+    requestAnimationFrame(tick);
+    const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+    adapt(last === null ? 0 : (now - last) / 1000);
+    last = now;
+    if (!frozen) {
+      if (state.seek) {
+        const s = state.seek;
+        s.age += dt;
+        state.t = lerp(s.from, s.to, ease(s.age / s.length));
+        if (s.age >= s.length) state.seek = null;
+      } else {
+        const take = state.pending * (1 - Math.exp(-7 * dt));
+        state.pending -= take;
+        state.t = clamp(state.t + dt + take, 0, TOTAL);
+      }
+      const at = locate(state.t);
+      // A failed stage is passed through quickly.
+      if (stages.failed(at.i) && !state.seek && at.from === at.to && at.i < STAGES.length - 1) {
+        glideTo(landing(at.i + 1));
+      }
+      if (at.i !== state.landed && at.u > IN) {
+        if (at.i === state.landed + 1) audio.hit();
+        state.landed = at.i;
+      }
+      state.look = state.look.map((v, n) => lerp(v, calm() ? 0 : state.lookTarget[n], 1 - Math.exp(-4 * dt)));
+    } else if (!dirty) {
+      return;
+    }
+    dirty = false;
+    try {
+      draw();
+      // Ready once what is on screen is really there.
+      const at = locate(state.t);
+      if ([at.from, at.to].every((j) => stages.scene(j) || stages.failed(j))) document.body.dataset.ready = String(at.t.toFixed(2));
+      else dirty = true;
+    } catch (error) {
+      console.error(error);
+      running = false;
+      refuse('lost');
+    }
+  }
+
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    running = false;
+    refuse('lost');
+  });
+  addEventListener('keyup', () => { dirty = true; });
+
+  // For checks: the state, and a way to draw an instant without waiting for the loop.
+  window.paquete = {
+    // Where the words and the subject ended up, to check that they never overlap.
+    layout() {
+      return framing && { id: framing.id, words: framing.words, top: framing.top, subject: subject(framing.size, framing.open, framing.unfold) };
+    },
+    render(t) {
+      state.t = clamp(t, 0, TOTAL);
+      draw();
+    },
+    get t() { return state.t; },
+    get held() { return stages.held(); },
+    get memory() { return { ...renderer.info.memory }; },
+    get level() { return level; },
+    packet: () => packetAt(locate(state.t).i, choices()),
+  };
+
+  const first = locate(state.t);
+  stages.keep(new Set([first.from, first.to, first.i])).then(() => {
+    // In frozen mode, wait for the fonts so the glyphs are the same every time.
+    requestAnimationFrame(tick);
+  });
+}
+
+start();

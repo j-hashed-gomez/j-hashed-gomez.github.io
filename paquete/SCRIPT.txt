@@ -1,0 +1,115 @@
+GET /jose — VISUAL SCRIPT
+
+One shot, 180 s untouched, no cuts, no fades to black. The protagonist never changes: a
+glass cube with the request's real bytes inside. Worlds are made of one matter (boxes) that
+leaves each world and builds the next: 3.6 s before the boundary it lifts off, streams past
+the camera and has settled 1.6 s after it. Few colours per scene, dark ground, light with a
+reason. Calm, then impact. Nothing flashes more than 3 times a second. Breakdowns are
+recreations, said once, quietly.
+
+"Action" is the one thing the visitor does. Untouched, it happens by itself. Failing shows
+what really happens to a packet, then a retransmission. Camera: fixed path; "az" is side
+angle, "el" height.
+
+
+1. 1986 · SPECTRUM 128K · 19 s — you are sound
+Rhythm    Title 6 s, a pilot tone that builds, data, a held breath before leaving.
+Palette   Tape loading: red/cyan for the pilot, blue/yellow for data, on near black. Only
+          the 15 Spectrum colours, fat square pixels.
+Light     The stripes are the only light source; they die away into the far end.
+Camera    Inside a rectangular tunnel; from az +20° to dead centre, slowly pulling back.
+Action    Set the tape volume. Wrong: the stripes tear, "R Tape loading error", rewind.
+Record    The stripes turn into the bytes: each data ring is one real bit of the block.
+Sound     The real block as square-wave pulses: pilot, sync, bits.
+Becomes   The pixels gain depth, turn green phosphor and stack into cabinets.
+
+2. 2006 · IBM, MAINFRAME OPERATOR · 17 s — the night shift
+Rhythm    Slow and heavy. One event: your job starts.
+Palette   Black and phosphor green; a few amber lamps.
+Light     Lamps and tape reels only. Cabinet faces catch a faint rim.
+Camera    Low, az -30° to -11°, looking slightly up: cabinets are twice your height.
+Action    Choose the job's priority in the batch queue. Low priority: you wait, visibly.
+Record    The bytes rewrite themselves one by one into EBCDIC (CP037) in mid-air.
+Sound     Low hum, reels, relay clicks, one printer burst.
+Becomes   Cabinet panels unhinge, flatten into envelopes and pour into a river.
+
+3. 2008 · VALNERA, NETWORKS AND INTERNET SERVICES · 17 s — the river of mail
+Rhythm    Busy flow, abrupt stop at the refusal, relief.
+Palette   Warm amber and paper white; spam in red.
+Light     A low warm horizon. The envelopes are matte; spam glows harshly.
+Camera    High three-quarter view over the river, easing down to it.
+Action    Retry. First attempt: 451, greylisted. Retry: accepted.
+Record    The river parts around the cube as the 451 lands, then carries it through.
+Sound     Paper rush; a dry stamp for 451; a warm chord on 250.
+Becomes   Envelopes stand on edge and slot, one unit after another, into racks.
+
+4. 2011 · AMBAR, NETWORKS AND OWN DATACENTRE · 17 s — the aisle
+Rhythm    Steady, confident; a mechanical click as the tag goes on.
+Palette   Deep blue and cyan; link LEDs green; fibre cyan and yellow.
+Light     LEDs and fibre; cold light from the far end of the aisle.
+Camera    Straight down the aisle, drifting from centre to az +16°.
+Action    Pick the VLAN to cross the switch. Wrong VLAN: the frame is dropped at the port.
+Record    A 802.1Q tag clamps onto the cube and its four bytes appear inside.
+Sound     Fan wall, relay click for the tag, a clean tick per link light.
+Becomes   Rack units slide out, thin into wires of light and string a wall.
+
+5. 2016 · ATOS, NETWORKS AND PERIMETER SECURITY · 18 s — the wall
+Rhythm    Tension: scan, silence, verdict.
+Palette   Black and one red. The open cube brings the only other colours.
+Light     The beams; a ring that reads the cube from top to bottom.
+Camera    Facing a curved wall, from az +29° to nearly frontal.
+Action    Choose a port. 23: reset, thrown back, retransmit. 443: through, and a load
+          balancer ends the TLS.
+Record    The cube opens: Ethernet, IP, TCP and HTTP float apart while the scan crosses them.
+Sound     Rising scan tone, a hard stop, a low impact for the verdict.
+Becomes   Every beam shortens into a stone and they close ranks into one block.
+
+6. 2019 · INGRAM MICRO CLOUD, MONOLITH TO MICROSERVICES ON AKS · 22 s — the climax
+Rhythm    Almost silence. One blow. Burst. Then order.
+Palette   Black stone, warm light from inside; blue structure once it is rebuilt.
+Light     Only what leaks through the cracks, then the light of hundreds of cubes.
+Camera    From below, looking up at a block taller than the frame; steps back for the burst.
+Action    Strike it.
+Record    It bursts into hundreds of cubes that do not fall: they align, link and keep working.
+Sound     Sub rumble, nothing, one enormous hit, glass, then a calm interlocking rhythm.
+Becomes   The small cubes flatten into layers and settle above and below you.
+
+7. 2021 · RED HAT, OPENSHIFT · 16 s — the image
+Rhythm    Precise: one layer, one beat.
+Palette   Deep reds and warm white on black.
+Light     A lit edge on each layer as it seats.
+Camera    From above, az -23° to +8°, lowering to see the stack side on.
+Action    Place the layers in order. Wrong order: the build fails on that layer.
+Record    The last layer seats and the whole image lights from bottom to top.
+Sound     A deeper note for each layer; a chord when the container runs.
+Becomes   Layers break into floors and the floors raise a city.
+
+8. 2022 · INGRAM MICRO CLOUD, SRE TECHNICAL LEAD · 18 s — the city at night
+Rhythm    Living calm, a fall, an alarm that spreads, recovery.
+Palette   Night blue, warm windows, one alert red.
+Light     Windows and beacons; the alert repaints it block by block.
+Camera    High and wide, gliding in towards your destination.
+Action    Jump to a healthy replica.
+Record    The pod goes dark in front of you; you leap; the city relights in a wave.
+Sound     City bed, pulse of the alert, resolving chord.
+Becomes   Towers come apart into packets that file into lanes.
+
+9. 2025 · CLOUDAPPI, DEVOPS MANAGER · 15 s — many
+Rhythm    Quick and musical.
+Palette   Teal and violet on black.
+Light     Each packet carries its own; lanes are drawn by their traffic.
+Camera    Above and behind, watching the lanes fan out.
+Action    Deal your copies across the clients. One left unattended queues up until served.
+Record    One cube becomes a formation that splits, in step, into every lane.
+Sound     A rhythm that gains a voice with each lane.
+Becomes   All lanes converge into a single strand of light.
+
+10. 2026 · CLOUDBLUE, OPEN END · 21 s — 200 OK
+Rhythm    Arrival, quiet, the long pull back, the answer.
+Palette   Each era's colour along one line, on deep blue.
+Light     The line itself; each era leaves a ring where it happened.
+Camera    Pulls out until forty years fit in the frame, side on (from above on tall screens).
+Action    Unfold the response.
+Record    The whole journey seen at once, from outside, as one line of light.
+Sound     Every era's note in turn, then one open chord.
+Ends      200 OK, the CV unfolds; view CV, download jose.pcap, replay.
