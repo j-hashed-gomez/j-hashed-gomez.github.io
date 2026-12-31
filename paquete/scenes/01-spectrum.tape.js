@@ -29,7 +29,7 @@ export function tapeMap(bytes) {
 export const BLOCK_BYTES = packetAt(0).bytes;
 export const TEXT_BYTES = ascii(REQUEST);
 
-export const HINT_FROM = 6.8; // the hint appears
+export const HINT_FROM = 6.4; // the hint appears, and from then on an action counts
 export const METER_FROM = 6.4; // the volume control appears and starts to move
 export const AUTO = 9.6; // and is set by itself
 export const AUTO_LEVEL = 60;

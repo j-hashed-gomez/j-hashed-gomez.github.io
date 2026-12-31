@@ -7,6 +7,7 @@ import {
   CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
 } from '../scenes/01-spectrum.tape.js';
 import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK } from '../scenes/01-spectrum.art.js';
+import createScene, { composition, widen } from '../scenes/01-spectrum.js';
 import { pixels, hasGlyph } from '../scenes/01-spectrum.font.js';
 import { mixAt } from '../scenes/01-spectrum.sound.js';
 
@@ -154,4 +155,24 @@ test('the volume control never paints red: its moving bars would count as red fl
     drawMeter(g, { level, phase: 'pilot', counter: 0 }, 'es');
     for (const colour of [INK.red, INK.brightRed]) assert.ok(!used.has(colour), `${colour} at ${level}%`);
   }
+});
+
+test('nothing is recorded before the volume control can be seen', () => {
+  const { cue } = createScene({ THREE: { Vector3: class {}, PerspectiveCamera: class {}, Quaternion: class {} }, anchor: [0, 0, 0], group: {} });
+  assert.equal(cue.strict, true);
+  assert.ok(cue.from >= METER_FROM, `${cue.from} against ${METER_FROM}`);
+});
+
+test('a narrower frame keeps the whole width that was composed, and a wider one is left alone', () => {
+  const width = (fov, aspect) => Math.tan((fov * Math.PI) / 360) * aspect;
+  for (const aspect of [16 / 10, 4 / 3, 5 / 4]) assert.ok(Math.abs(width(widen(42, 16 / 9, aspect), aspect) - width(42, 16 / 9)) < 1e-9);
+  assert.equal(widen(42, 16 / 9, 2.16), 42);
+});
+
+test('the screen rises once and then stays where it is, so that its stripes never drift', () => {
+  const at = (x) => ({ screen: [x, 0, -6, 9] });
+  const set = { title: at(1), load: at(2), card: at(2) };
+  const where = (u) => composition(set, null, u).screen[0];
+  assert.equal(where(2), 1);
+  for (const u of [5.3, 9, 12, 15]) assert.equal(where(u), 2);
 });
