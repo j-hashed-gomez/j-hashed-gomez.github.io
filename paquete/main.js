@@ -161,12 +161,12 @@ function start() {
     }
     return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;
   }
-  // Choices that change bytes (VLAN, port) reach the packet model from here.
+  // Choices the packet records (tape volume, VLAN, port) reach the packet model from here.
   function choices() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport') out[name] = d.value;
+      if (name === 'volume' || name === 'vlan' || name === 'dport') out[name] = d.value;
     }
     return out;
   }
@@ -459,7 +459,7 @@ function start() {
         return [(projector.x * 0.5 + 0.5) * size.width, (0.5 - projector.y * 0.5) * size.height];
       },
     });
-    audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u });
+    audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u, ownTape: scene?.ownTape });
     // a scene with sounds of its own plays them on the same output
     stages.call(i, 'sound', audio.graph());
   }
