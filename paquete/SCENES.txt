@@ -31,8 +31,9 @@ The object you return (all members optional)
   update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
                      matter: false, squash: [width, height] }: cube moves the protagonist from its
                      place, squash flattens it on screen, matter:false hides the shared matter
-                     while the scene draws its own. A box that is identical in the two forms of a
-                     boundary stays where it is (core/matter.js)
+                     while the scene draws its own. It is honoured from the current stage and also
+                     from the one being left, for as long as the transition lasts. A box that is
+                     identical in the two forms of a boundary stays where it is (core/matter.js)
   sound(graph)       after update, for the current stage: { ctx, out } or null while sound is off
   action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
   transitionOut(frame, k)   k goes 0..1 while the next world is built
@@ -57,6 +58,23 @@ Matter
   turn), then form.finish(). Coordinates are relative to the anchor. motion picks a GPU
   animation (MOTION in core/form.js). The engine turns each form into the next, with a
   different movement at every boundary (core/matter.js).
+
+Handover from stage 6 to stage 7 (the services become the image layers)
+  Stage 6 draws the layers itself and returns matter:false until they are laid, so stage 7 gets
+  them already built, where its own 'layers' world (scenes/worlds.js) puts them:
+  positions  seven square frames round stage 7's anchor, at y = -5.4 -4.1 -2.9 -1.9 2.6 3.9 5.2,
+             centred on z -0.6; inner half-width 3.3 3.65 4.0 3.3 3.65 4.0 3.3
+  sizes      three rows per frame, 0.56 apart (half-width + 0, 0.56, 1.12), 30 boxes a side,
+             0.12 thick, 0.55 across a row, one step (half-width / 15) less 0.015 along it
+  colours    by frame, from the bottom: 4a0c12 8c161c 2c2226 8c161c 4a0c12 2c2226 b8b0b0 (x 0.45);
+             inner row glows 0.3, the others 0.01, a few pale port boxes
+  motion     'orbit': rows turn about the anchor, alternately, at 0.035 rad per second of uTime
+             (t, or 0.3 t with less movement); stage 6 lays its pieces down already turned so
+  time       (t in the piece) services leave at 106.0-107.6, from the lowest frame up; all frames
+             are laid by 109.35; they ride with the packet to stage 7's anchor, arriving at 111.1;
+             the engine's matter takes over at 111.15 and stage 6's pieces are gone by 111.55
+  A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
+  WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
 
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en

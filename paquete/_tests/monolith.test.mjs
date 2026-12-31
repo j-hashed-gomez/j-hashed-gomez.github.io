@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BLOCK, GROUND, STRIKE, AUTO, FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, WAVES, SKEW, LAYERS,
   cubes, skew, throwOf, services, slots, assign, links, snaps, replicas, route, asked, folds,
+  BEAT, LEAVE, SPREAD, CARRY, SWAP, BUILT,
 } from '../scenes/06-monolith.layout.js';
 import { fracture, seams } from '../scenes/06-monolith.maps.js';
 import { dash, crackAt, impact, squash } from '../scenes/06-monolith.js';
@@ -108,6 +109,21 @@ test('services grow by new replicas, and every cube ends in a layer of the next 
   assert.ok(to.every((t) => t.p[1] === LAYERS[t.layer].y));
   // a service is not torn apart: all of it goes to the same layer
   groups.forEach((_, i) => assert.equal(new Set(places.map((p, k) => (p.service === i ? to[k].layer : null)).filter((x) => x !== null)).size, 1));
+});
+
+test('the handover: services leave in turn, from the lowest layer up, and are laid before the next world takes over', () => {
+  const groups = services(list.length);
+  const places = assign(list, slots(groups));
+  const to = folds(groups, places);
+  // the beat that ends the ordering comes before anything leaves
+  assert.ok(AUTO + BURST + BEAT < LEAVE);
+  assert.ok(to.go.every((t) => t >= LEAVE && t <= LEAVE + SPREAD));
+  // built, then carried to its own anchor, then handed over, all while this scene is still drawn
+  assert.ok(BUILT < CARRY[1] && CARRY[0] < CARRY[1] && CARRY[1] <= SWAP);
+  assert.ok(SWAP + 0.4 < STAGES[5].dur + 2);
+  const layerOf = (s) => to[places.findIndex((p) => p.service === s)].layer;
+  const inTurn = groups.map((_, s) => s).sort((a, b) => to.go[a] - to.go[b]).map(layerOf);
+  assert.ok(inTurn.every((l, k) => !k || l >= inTurn[k - 1]));
 });
 
 // A stand-in for Web Audio that rejects what the real one would reject.
