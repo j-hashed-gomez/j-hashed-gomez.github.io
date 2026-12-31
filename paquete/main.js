@@ -380,14 +380,16 @@ function start() {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
       if (ctx) ctx.group.visible = onScreen;
-      if (!onScreen) { entered.delete(stages.scene(j)); continue; }
+      if (!onScreen) { if (entered.delete(stages.scene(j))) stages.call(j, 'leave'); continue; }
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
         decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter = out.matter !== false; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; }
+      // the scene on screen, or one still handing over, may draw the matter itself
+      if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -408,8 +410,10 @@ function start() {
     blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
-    const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+    // a scene may say which of its packets is in hand (a retransmission, say)
+    const bytesOf = (j) => stages.call(j, 'packet') ?? packetAt(j, chosen);
+    const packet = bytesOf(heading);
+    cube.update({ from: bytesOf(from), to: bytesOf(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
