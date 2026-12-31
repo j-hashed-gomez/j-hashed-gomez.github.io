@@ -191,7 +191,7 @@ function start() {
       const at = locate(state.t);
       const action = actionNow;
       // The response only unfolds once the journey is in view.
-      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' ? action.from : Math.min(action.from, 1))) return;
+      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' || action.strict ? action.from : Math.min(action.from, 1))) return;
       const current = decisionFor(at.i, action, at.u);
       // Acting again once it has closed opens it again.
       if (current && at.u < current.at + (action.hold ?? Infinity)) return;
