@@ -58,7 +58,7 @@ export default function createScene(ctx) {
   const curves = [0, 1, 2, 3, 4, 5, 6].map((c) => monotone(BASE.map(([t, eye, aim, fov]) => [t, [...eye, ...aim, fov][c]])));
   const flat = (eye, aim, fov) => [...eye, ...aim, fov];
   // looking through the open gate at the balancer
-  const THROUGH = tall ? flat([G * 0.9, 0.8, 7], [G * 0.95, -0.9, BALANCER_Z], 50) : flat([G * 0.82, 0.4, 0.8], [G * 0.8, -0.9, BALANCER_Z], 44);
+  const THROUGH = tall ? flat([G * 0.95, 0.7, 3.8], [G * 0.95, -0.9, BALANCER_Z], 52) : flat([G * 0.82, 0.3, -0.3], [G * 0.58, -0.9, BALANCER_Z], 46);
   const AFTER = tall ? flat([G * 0.95, 0.5, 2.5], [G * 0.95, -0.8, -12], 52) : flat([G * 0.8, 0.15, -1.4], [G * 0.42, -0.9, -12], 46);
   const FACING = tall ? flat([-G * 0.5, 0.9, 12.5], [-G * 0.75, -0.8, WALL_Z], 49) : flat([-G * 0.45, 0.2, 5.6], [-G * 0.82, -0.7, WALL_Z], 40);
   const BACK = tall ? flat([-0.4, 1.3, 14.5], [-0.5, -0.8, -5], 52) : flat([-1.4, 0.9, 10], [-1.6, -0.9, -4], 42);
@@ -81,10 +81,10 @@ export default function createScene(ctx) {
         blend(v, FACING, calm ? 0 : arrive(T.go, T.wall));
         blend(v, BACK, calm ? 0 : arrive(T.back, T.back + 0.7));
         blend(v, THROUGH, arrive(T.go2, T.clamp));
-        blend(v, AFTER, arrive(T.open, T.clear + 1.5));
+        blend(v, AFTER, arrive(T.clamp, T.clear));
       } else {
         blend(v, THROUGH, arrive(T.go, T.clamp));
-        blend(v, AFTER, arrive(T.open, T.clear + 2));
+        blend(v, AFTER, arrive(T.clamp, T.clear));
       }
     }
 
@@ -213,9 +213,9 @@ export default function createScene(ctx) {
       const over = buttons?.pick === port;
       const name = port === 23 ? t.telnet : t.https;
       props.signs[i].show(`sign:${port}:${lang}:${over}`, () => words([[String(port), '#ffffff', 2.2], [name, over ? '#ffffff' : '#ff8a98', 1]], { frame: over ? '#ffffff' : '#ff2d4a' }),
-        props.signAt(port), tall ? 0.31 : 0.33, lit);
+        props.signAt(port), tall ? 0.31 : 0.33, lit * (1 - 0.85 * smooth(OPEN, OPEN + 0.5, u) * (1 - smooth(FOLD, FOLD + 0.5, u))));
     });
-    props.named.show(`balancer:${lang}`, () => words([[t.balancer, '#cfe0ff', 1]]), [G, -3.02, BALANCER_Z + 1.25], 0.34, lit, tall ? 2.7 : 4.6);
+    props.named.show(`balancer:${lang}`, () => words([[t.balancer, '#cfe0ff', 1]]), [G, -3.02, BALANCER_Z + 1.25], 0.34, lit, tall ? 2.7 : 3.3);
 
     // under the cube: the port in the bytes, once chosen
     if (!plan) {
