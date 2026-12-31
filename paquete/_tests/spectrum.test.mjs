@@ -6,7 +6,7 @@ import { STAGES, OUT } from '../core/timeline.js';
 import {
   CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
 } from '../scenes/01-spectrum.tape.js';
-import { tube, onTube, warp, loadedCode, emit, typed, INK } from '../scenes/01-spectrum.art.js';
+import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK } from '../scenes/01-spectrum.art.js';
 import { pixels, hasGlyph } from '../scenes/01-spectrum.font.js';
 import { mixAt } from '../scenes/01-spectrum.sound.js';
 
@@ -145,4 +145,13 @@ test('the sound follows what is on screen', () => {
   assert.deepEqual([at(fail + 0.5, 15).data, at(fail + 0.5, 15).pilot], [0, 0]);
   assert.ok(at(plan(7, 15).rewind + 0.3, 15).whir > 0);
   assert.deepEqual([at(16, 60).pilot, at(16, 60).data], [0, 0]);
+});
+
+test('the volume control never paints red: its moving bars would count as red flashes', () => {
+  for (const level of [10, 60, 95]) {
+    const used = new Set();
+    const g = { clearRect() {}, fillRect() { used.add(this.fillStyle); }, fillStyle: '' };
+    drawMeter(g, { level, phase: 'pilot', counter: 0 }, 'es');
+    for (const colour of [INK.red, INK.brightRed]) assert.ok(!used.has(colour), `${colour} at ${level}%`);
+  }
 });

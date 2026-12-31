@@ -130,22 +130,24 @@ export default function createScene(ctx) {
       U.uDrop.value = weak * 0.55;
       U.uTear.value = (calm ? 0.3 : 0.7) * loud;
       // the signal goes quiet behind the machine's report
-      U.uGain.value = lerp(1 - weak * 0.62, 0.05, s.error) * dip;
+      // calm: the stripes are low by the time the camera starts to travel across them
+      const hush = calm ? 1 - 0.6 * smooth(LEAVE - 1.2, LEAVE, u) : 1;
+      U.uGain.value = lerp(1 - weak * 0.62, 0.05, s.error) * dip * hush;
       U.uT.value = Math.max(0, leaving);
       U.uCalm.value = calm ? 1 : 0;
       art.tunnel.mesh.visible = leaving < 4.9;
 
       const S = art.screen.mesh;
-      // switched off like a tube: to a line, then to nothing
-      const flat = smooth(0, 0.35, leaving), shut = smooth(0.35, 0.65, leaving);
+      // switched off like a tube: to a line, then to nothing (calm: it only fades)
+      const flat = calm ? 0 : smooth(0, 0.35, leaving), shut = calm ? 0 : smooth(0.35, 0.65, leaving);
       S.visible = leaving < 0.65;
       const [sx, sy, sz, sw] = shot.screen;
       S.position.set(sx, sy, sz);
       S.scale.set(sw * (1 - shut), sw * lerp(1, 0.012, flat), sw * (1 - flat));
       art.screen.uniforms.uGain.value = s.phase === 'error' ? lerp(0.25, 0.82, s.error) : 1;
-      art.screen.uniforms.uOff.value = smooth(0.1, 0.35, leaving);
+      art.screen.uniforms.uOff.value = calm ? 0 : smooth(0.1, 0.35, leaving);
       // the far screen comes out of the dark as the tape starts to play
-      art.screen.uniforms.uAlpha.value = s.plan ? 1 : smooth(3.5, 6, u);
+      art.screen.uniforms.uAlpha.value = (s.plan ? 1 : smooth(3.5, 6, u)) * (calm ? 1 - smooth(0, 0.65, leaving) : 1);
 
       const M = art.meter.mesh;
       const shown = smooth(METER_FROM - 0.2, METER_FROM + 0.5, u) * (s.plan?.ok ? 1 - smooth(s.plan.first.data + 1.6, s.plan.first.data + 2.3, u) : 1)

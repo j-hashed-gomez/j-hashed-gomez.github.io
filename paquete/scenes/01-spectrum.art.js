@@ -167,7 +167,8 @@ void main() {
   vec3 tangent = vec3(n.y, -n.x, 0.0), normal = vec3(n, 0.0), deep = vec3(0.0, 0.0, 1.0);
 
   // Leaving: each pixel gains depth, turns phosphor, and goes to stand in a cabinet.
-  float delay = (1.0 - r / uRings) * 0.9 + h1 * 0.25;
+  // (calm: no travelling wave, they all turn together)
+  float delay = ((1.0 - r / uRings) * 0.9 + h1 * 0.25) * (1.0 - uCalm);
   float grow = smoothstep(0.0, 0.7, uT - delay);
   float green = smoothstep(0.15, 0.9, uT - delay);
   float chosen = step(h3, 0.56);
@@ -338,7 +339,7 @@ export function drawMeter(g, s, lang) {
     const v = ((i + 0.5) / METER.steps) * 100;
     const lit = v <= s.level + 2.5;
     const good = inside(s.level);
-    g.fillStyle = lit ? (good ? INK.brightGreen : s.level < WINDOW[0] ? INK.cyan : INK.brightRed) : '#262626';
+    g.fillStyle = lit ? (good ? INK.brightGreen : s.level < WINDOW[0] ? INK.cyan : INK.magenta) : '#262626';
     g.fillRect((8 + i * 8) * k, 17 * k, 6 * k, 11 * k);
   }
   // where the wheel should stop
