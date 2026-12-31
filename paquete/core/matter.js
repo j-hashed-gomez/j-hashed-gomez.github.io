@@ -291,11 +291,11 @@ void main() {
     col += base * (1.0 - smoothstep(0.0, max(0.05, fwidth(line) * 1.5), line)) * 1.8;
   }
 
+  // the folds: the flap and the two seams under it (derivative taken outside the branch)
+  float flap = abs(vLocal.z + 0.5 - (0.62 - abs(vLocal.x) * 1.15));
+  float aa = max(0.012, fwidth(flap) * 1.2);
   if (vPaper > 0.0 && abs(vLocal.y) > 0.49) {
-    // the folds: the flap and the two seams under it
-    float flap = abs(vLocal.z + 0.5 - (0.62 - abs(vLocal.x) * 1.15));
     float seam = abs(vLocal.z - 0.5 + (0.5 - abs(vLocal.x)) * 0.75);
-    float aa = max(0.012, fwidth(flap) * 1.2);
     float fold = max(1.0 - smoothstep(0.0, aa, flap), (1.0 - smoothstep(0.0, aa, seam)) * 0.5 * step(0.2, abs(vLocal.x)));
     col = mix(col, col * 0.35, fold * vPaper * smoothstep(5.0, 14.0, vPx));
   }

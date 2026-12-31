@@ -128,7 +128,10 @@ varying vec4 vData, vLoop;
 varying float vType, vApart, vLeave;
 
 float boxd(vec2 p, vec2 half_, float r) { vec2 q = abs(p) - half_ + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float fill(float d) { float w = fwidth(d) + 1e-4; return 1.0 - smoothstep(-w, w, d); }
+// the width of a pixel on this face, taken once at the top: a derivative asked for inside a
+// branch, or after a discard, is undefined, and the picture then differs from draw to draw
+float aa;
+float fill(float d) { return 1.0 - smoothstep(-aa, aa, d); }
 
 // a grid of small square lamps; each keeps its own slow time (never above 1.5 changes a second)
 vec3 lamps(vec2 p, vec2 pitch, vec2 size, float seed, float busy) {
@@ -144,6 +147,7 @@ vec3 lamps(vec2 p, vec2 pitch, vec2 size, float seed, float busy) {
 }
 
 void main() {
+  aa = max(fwidth(vL.x) + fwidth(vL.z), fwidth(vL.y)) + 1e-4;
   if (vP.y < FLOOR - 0.001) discard;
   if (vLeave > 0.0 && hash(floor((vL.xy + vL.z) * 3.2) + vData.x * 19.0) < vLeave) discard;
   vec3 n = normalize(vN);
@@ -506,9 +510,10 @@ varying vec2 vUv;
 varying vec4 vByte;
 varying vec2 vShow;
 float glyph(float code, float row0, vec2 at) {
-  if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) return 0.0;
+  // looked up in every pixel and masked after: the mip level needs its neighbours
+  float inside = step(0.0, at.x) * step(at.x, 1.0) * step(0.0, at.y) * step(at.y, 1.0);
   vec2 uv = vec2((mod(code, 16.0) + at.x) / 16.0, 1.0 - (row0 + floor(code / 16.0) + 1.0 - at.y) / ${f(16 + CHAR_ROWS)});
-  return texture2D(tAtlas, uv).a;
+  return texture2D(tAtlas, uv).a * inside;
 }
 void main() {
   bool done = vByte.w > 0.5;
