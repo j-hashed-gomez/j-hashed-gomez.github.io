@@ -395,8 +395,9 @@ function start() {
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
         decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
+      if (j === i) shrink = out?.scale ?? 1;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; shrink = out.scale ?? 1; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; }
       // the scene on screen, or one still handing over, may draw the matter itself
       if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
     }
