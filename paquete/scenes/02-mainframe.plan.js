@@ -5,13 +5,19 @@ import { clamp, smooth, rng } from '../core/math.js';
 import { REQUEST, ascii, ebcdic } from '../core/packet.js';
 
 export const CHOICE_FROM = 5.2; // the console asks
-export const AUTO = 7.8; // and answers itself
+export const AUTO = 7.4; // and answers itself
 export const PRIORITIES = { 1: 12, 2: 7, 3: 2 }; // choice -> priority in the queue (higher goes first)
-export const REMAINING = 0.7; // what the job already running still needs
-export const TURN = 0.8; // what each job ahead of yours takes
+export const REMAINING = 0.5; // what the job already running still needs
+export const TURN = 0.7; // what each job ahead of yours takes
 export const OWN = 'JOSEGET';
-export const RUNNING = { name: 'BKPNIGHT', prty: 9 };
-export const WAITING = [{ name: 'SORTWORK', prty: 10 }, { name: 'RPTDAILY', prty: 8 }, { name: 'LOGMERGE', prty: 6 }, { name: 'ARCHIVE1', prty: 4 }];
+// The night's batch schedule: each job waits for the one named in "after". Yours depends only on
+// the job that is running, so its priority alone decides where it goes in.
+export const RUNNING = { name: 'BKPNIGHT', prty: 9, after: null };
+export const WAITING = [{ name: 'SORTWORK', prty: 10, after: 'BKPNIGHT' }, { name: 'RPTDAILY', prty: 8, after: 'SORTWORK' },
+  { name: 'LOGMERGE', prty: 6, after: 'RPTDAILY' }, { name: 'ARCHIVE1', prty: 4, after: 'LOGMERGE' }];
+export const AFTER = 'BKPNIGHT';
+// the operator releases the held job a moment after giving it its priority
+export const RELEASE = 0.35;
 
 // The initiator takes the highest priority first; yours waits for every job at or above it.
 export const jobsAhead = (choice) => WAITING.filter((j) => j.prty >= PRIORITIES[choice]).length;
@@ -21,7 +27,7 @@ export const startOf = (choice, at) => Math.max(at, CHOICE_FROM) + REMAINING + j
 export function schedule(choice, at) {
   if (choice === null) return [{ ...RUNNING, from: -Infinity, to: Infinity }];
   const chosen = Math.max(at, CHOICE_FROM);
-  const own = { name: OWN, prty: PRIORITIES[choice] };
+  const own = { name: OWN, prty: PRIORITIES[choice], after: AFTER };
   const ahead = WAITING.filter((j) => j.prty >= own.prty);
   const behind = WAITING.filter((j) => j.prty < own.prty);
   const runs = [{ ...RUNNING, from: -Infinity, to: chosen + REMAINING }];
@@ -35,10 +41,11 @@ export function schedule(choice, at) {
 // The queue as the console shows it at u: what runs, then what waits, then what has ended.
 export function queueAt(u, choice, at) {
   if (choice === null) {
-    return [{ ...RUNNING, state: 'run' }, ...WAITING.map((j) => ({ ...j, state: 'wait' })), { name: OWN, prty: null, state: 'held' }];
+    return [{ ...RUNNING, state: 'run' }, ...WAITING.map((j) => ({ ...j, state: 'wait' })), { name: OWN, prty: null, after: AFTER, state: 'held' }];
   }
   const runs = schedule(choice, at);
-  return runs.map((j) => ({ name: j.name, prty: j.prty, state: u >= j.to ? 'end' : u >= j.from ? 'run' : 'wait' }));
+  const released = u >= Math.max(at, CHOICE_FROM) + RELEASE;
+  return runs.map((j) => ({ name: j.name, prty: j.prty, after: j.after, state: u >= j.to ? 'end' : u >= j.from ? 'run' : j.name === OWN && !released ? 'held' : 'wait' }));
 }
 
 // The operator's clock. It races while you wait, the more the longer the wait.
@@ -56,16 +63,18 @@ export function clockAt(u, choice, at) {
 // ---------- the translation ----------
 export const ASCII = ascii(REQUEST);
 export const EBCDIC = ebcdic(REQUEST);
-export const FIRST_BYTE = 1.9;
+export const FIRST_BYTE = 1.6;
 // The request line by line, as the lamp wall at the end of the nave holds it: one column a byte.
 export const LINES = REQUEST.match(/[^\n]*\n/g).map((l) => ebcdic(l));
-// The head takes the first bytes one at a time, then gathers speed.
+// The head takes the first line a byte at a time (the bytes you can see in the cube), then the
+// reel gathers speed: all of it is written before the console asks its question.
+export const SLOW = 20;
 export const BYTE_TIMES = (() => {
   const out = [];
   let t = FIRST_BYTE;
   for (let n = 0; n < ASCII.length; n++) {
     out.push(t);
-    t += Math.max(0.05, 0.42 * Math.pow(0.9, n));
+    t += n < SLOW ? 0.2 * Math.pow(0.935, n) : 0.014;
   }
   return out;
 })();
@@ -81,7 +90,7 @@ export function tapeAt(u) {
     s += smooth(BYTE_TIMES[n] - half, BYTE_TIMES[n] + half, u);
   }
   // once the last byte is written the reel runs on
-  return s + Math.max(0, u - LAST_BYTE - 0.2) * 14;
+  return s + Math.max(0, u - LAST_BYTE - 0.2) * 4;
 }
 export const translated = (u) => {
   let n = 0;
@@ -125,34 +134,36 @@ export function loopAt(windows, u, side) {
 export const FLOOR = -3.5;
 export const DRIVE = { w: 3.3, h: 8.2, d: 1.7 };
 // Tape drives in two ranks, turned towards the aisle; the first one on the left is yours.
-// Relative to where the packet rests; z runs away from the camera.
+// Relative to where the packet rests; z runs away from the camera. The others are giants (s),
+// so that they run out of the frame and dwarf the packet.
+export const GIANT = 1.6;
 export function drives(portrait) {
   const out = [];
-  const add = (x, z, yaw, job = null) => out.push({ x, z, yaw, job, n: out.length });
-  // yours
-  if (portrait) add(-0.9, -4.4, 0.16, OWN);
-  else add(-5.0, -2.6, 0.42, OWN);
+  const add = (x, z, yaw, job = null, s = GIANT) => out.push({ x, z, yaw, job, s, n: out.length });
+  // yours, at the operator's side
+  if (portrait) add(-0.9, -4.4, 0.16, OWN, 1.15);
+  else add(-5.0, -2.6, 0.42, OWN, 1.15);
   const wait = [RUNNING.name, ...WAITING.map((j) => j.name)];
-  const side = portrait ? 4.5 : 6.6;
+  const side = portrait ? 6.0 : 9.6;
   // the ones the queue uses: down the right-hand rank, so that you see the turn travel
   // away from you, one machine at a time
   // (each a step nearer the middle than the one before, so none hides behind another)
-  wait.forEach((job, k) => add(side + 0.1 - k * 0.4, -5.6 - k * 3.7, -0.55, job));
-  for (let k = 0; k < 6; k++) add(-side - 0.1, -8.2 - k * 3.9, 0.55);
-  add(side, -24.3, -0.55);
+  wait.forEach((job, k) => add(side + 0.4 - k * 0.7, -4.6 - k * 4.6, -0.55, job));
+  for (let k = 0; k < 4; k++) add(-side - 2.8, -10.2 - k * 5.4, 0.55);
   // out of frame or nearly: they give the nave its near edge
-  add(side + 3.1, 0.6, -0.8);
-  add(-side - 4.0, 0.4, 0.8);
+  add(side + 3.4, 2.2, -0.8);
+  add(-side - 3.6, 0.6, 0.8);
   return out;
 }
+
 // Behind them, banks twice as high: processors and control units.
 export function banks(portrait) {
   const r = rng(2006);
-  const side = portrait ? 8.6 : 11.6;
+  const side = portrait ? 12.5 : 17;
   const out = [];
   for (let k = 0; k < 8; k++) {
     for (const s of [-1, 1]) {
-      out.push({ x: s * (side + r() * 1.6), z: -2 - k * 5.4 - r() * 1.5, yaw: -s * 0.75, w: 3.6 + r(), h: 11 + r() * 5, d: 2 });
+      out.push({ x: s * (side + r() * 1.6), z: -2 - k * 5.4 - r() * 1.5, yaw: -s * 0.75, w: 4.4 + r(), h: 17 + r() * 6, d: 2 });
     }
   }
   return out;
@@ -177,3 +188,14 @@ export function windowsOf(drive, choice, at) {
 // The order in which the machines are taken apart for the next world: the nearest first.
 // It is the engine's own order for this boundary (core/matter.js, grammar 1).
 export const unhinge = (z) => clamp((10 - z) / 44, 0, 1);
+
+// ---------- the cartridge station beside your drive ----------
+// A small DLT-style drive with a rack of cartridges: one of them goes in as your job starts.
+export const STATION = { w: 1.9, h: 3.5, d: 1.5, slot: 3.05 };
+export function station(drive, portrait) {
+  const c = Math.cos(drive.yaw), s = Math.sin(drive.yaw);
+  const across = (DRIVE.w * drive.s) / 2 + STATION.w / 2 + 0.15;
+  return { x: drive.x + c * across + s * 0.9, z: drive.z - s * across + c * 0.9, yaw: drive.yaw - (portrait ? 0.1 : 0) };
+}
+// Where the cartridge is on its way from the rack into the slot: 0 shelved, 1 swallowed.
+export const loading = (u, start) => (start === null ? 0 : smooth(start - 0.5, start + 1.3, u));

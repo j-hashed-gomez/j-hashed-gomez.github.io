@@ -94,9 +94,10 @@ void main() {
     float bend = sin(along * 0.085) * 3.2;
     float lane = (aSeed.z - 0.5) * (aSeed.z - 0.5) * sign(aSeed.z - 0.5) * 22.0;
     W = vec3(mix(A.x, B.x, 0.45) + bend + lane, mix(A.y, B.y, 0.45) - 2.7 + abs(lane) * 0.14 + aSeed.w * 0.5, along);
-    Ws = vec3(0.86, 0.035, 0.56) * (0.75 + 0.5 * aSeed.y);
+    // (fewer, larger and quieter envelopes: hundreds of tiny bright ones fizz as they move)
+    Ws = vec3(0.86, 0.035, 0.56) * (0.75 + 0.5 * aSeed.y) * (fract(aSeed.y * 13.7 + aSeed.w * 7.3) < 0.5 ? 0.0 : 1.4);
     Wq = about(vec3(0.0, 1.0, 0.0), (aSeed.w - 0.5) * 0.9 + cos(along * 0.085) * 0.27);
-    tint = mix(vec3(0.34, 0.22, 0.09), vec3(0.5, 0.42, 0.3), step(0.8, aSeed.w)); glow = 0.32;
+    tint = mix(vec3(0.34, 0.22, 0.09), vec3(0.5, 0.42, 0.3), step(0.8, aSeed.w)) * 0.75; glow = 0.18;
   } else if (g == 2) {
     // envelopes stand on edge and slide, unit after unit, into their slots
     float lane = pb.x < B.x ? -1.0 : 1.0;
@@ -264,6 +265,7 @@ void main() {
   vec3 base = vColor.rgb;
   // tiny pieces would be all edge: fade the line instead of letting it sparkle
   edge *= mix(0.3, 1.0, smoothstep(3.0, 9.0, vPx));
+  edge *= 1.0 - 0.7 * vPaper; // paper has no lit arrises
   vec3 col = (base * (0.10 + uKey * diff * 0.55) + uRim * (fres * 0.05 + spec * 0.18)) * vDim;
   float line = mix(vDim, 1.0, 0.75) * (1.0 + vTransit * 1.1);
   col += (base * 1.6 + uRim * (0.035 + 0.11 * vTransit)) * edge * (0.35 + 0.65 * diff) * line;

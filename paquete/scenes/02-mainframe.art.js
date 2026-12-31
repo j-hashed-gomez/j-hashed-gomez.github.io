@@ -1,14 +1,16 @@
 // What scene 2 is drawn with: the cabinets and their fronts, the reels, the raised floor that
 // mirrors them, the tape that carries the bytes and the haze of a machine room at night.
 import { rng, clamp, smooth, lerp } from '../core/math.js';
-import { FLOOR, DRIVE, drives, banks, windowsOf, spin, loopAt, unhinge, tapeAt, ASCII, EBCDIC, LINES, parity, startOf, LAST_BYTE, OWN } from './02-mainframe.plan.js';
+import { FLOOR, DRIVE, drives, banks, windowsOf, spin, loopAt, unhinge, tapeAt, ASCII, EBCDIC, LINES, parity, startOf, LAST_BYTE, OWN, SLOW, BYTE_TIMES, STATION, station, loading } from './02-mainframe.plan.js';
 
 const f = (n) => n.toFixed(4);
 // On a tall screen the cube rises this much, to leave the tape in the clear below it.
-export const PORTRAIT_LIFT = 1.35;
+export const PORTRAIT_LIFT = 1.75;
 export const REEL = { r: 0.73, x: 0.79, y: 6.72 }; // on a drive's front, y from the floor
 // The lamp wall at the end of the nave: top row (above the floor), pitch of lines and columns.
-export const WALL = { z: -25.5, top: 16.4, line: 2.75, column: 0.66 };
+export const WALL = { z: -32, top: 16.4, line: 3.1, column: 0.66 };
+// On a wide screen the cube rises too while the tape is read, so that no byte hides behind it.
+export const WIDE_LIFT = 1.2;
 
 const LIGHT = /* glsl */`
 #define FLOOR ${f(FLOOR)}
@@ -91,11 +93,11 @@ function instanced(THREE, geo, list, names) {
 const CABINET_VERT = /* glsl */`
 #define FLOOR ${f(FLOOR)}
 attribute vec3 iPos, iSize;
-attribute vec4 iLook, iData, iLoop; // look: yaw, type, radius, tilt. data: seed, order, activity, own
+attribute vec4 iLook, iData, iLoop; // look: yaw, type, radius, tilt. data: seed, order, activity, own. loop: two loops, scale
 uniform float uMix, uMirror, uArrive;
 varying vec3 vP, vN, vL, vLN, vSize;
 varying vec4 vData, vLoop;
-varying float vType, vApart, vLeave;
+varying float vType, vApart;
 void main() {
   float r = iLook.z, c = cos(iLook.x), s = sin(iLook.x);
   vec3 p = position * (iSize * 0.5 - r) + normal * r;
@@ -104,14 +106,20 @@ void main() {
   mat3 tilt = mat3(1.0, 0.0, 0.0, 0.0, ct, st, 0.0, -st, ct);
   mat3 yaw = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
   vL = p; vLN = n; vSize = iSize;
-  vec3 w = yaw * (tilt * p) + iPos;
+  float big = iLoop.z;
+  vec3 w = yaw * (tilt * p * big) + iPos;
   vN = yaw * (tilt * n);
   float k = clamp(uMix * 1.9 - iData.y * 0.9, 0.0, 1.0);
   vApart = k;
   // they come up out of the floor as you arrive; once its skin has gone, what is left sinks back
   float risen = smoothstep(-2.2 + iData.y * 1.2, 0.2 + iData.y * 1.2, uArrive);
-  w.y -= (1.0 - risen) * (iPos.y + iSize.y * 0.5 - FLOOR + 0.3);
-  vLeave = smoothstep(0.03 + iData.y * 0.1, 0.2 + iData.y * 0.16, uMix);
+  // leaving, it stays whole while its doors fly, then goes down into the floor it came from
+  // (the desk and what stands beside the lens go first: the camera is about to fly there)
+  // (the trays overhead lift away instead: going down they would cross the view)
+  float lifts = step(1.5, iLoop.w);
+  float sunk = mix(smoothstep(0.34 + iData.y * 0.14, 0.6 + iData.y * 0.08, uMix), smoothstep(0.2, 0.4, uMix), min(iLoop.w, 1.0)) * (1.0 - lifts);
+  w.y -= max(1.0 - risen, sunk) * (iPos.y + iSize.y * big * 0.5 - FLOOR + 0.3);
+  w.y += lifts * smoothstep(0.03, 0.34, uMix) * 24.0;
   vP = w;
   if (uMirror < 0.0) { w.y = 2.0 * FLOOR - w.y; }
   vData = iData; vLoop = iLoop; vType = iLook.y;
@@ -125,7 +133,8 @@ uniform float uMirror;
 uniform sampler2D uBits;
 varying vec3 vP, vN, vL, vLN, vSize;
 varying vec4 vData, vLoop;
-varying float vType, vApart, vLeave;
+varying float vType, vApart;
+uniform sampler2D uGlyphs;
 
 float boxd(vec2 p, vec2 half_, float r) { vec2 q = abs(p) - half_ + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 // the width of a pixel on this face, taken once at the top: a derivative asked for inside a
@@ -149,7 +158,6 @@ vec3 lamps(vec2 p, vec2 pitch, vec2 size, float seed, float busy) {
 void main() {
   aa = max(fwidth(vL.x) + fwidth(vL.z), fwidth(vL.y)) + 1e-4;
   if (vP.y < FLOOR - 0.001) discard;
-  if (vLeave > 0.0 && hash(floor((vL.xy + vL.z) * 3.2) + vData.x * 19.0) < vLeave) discard;
   vec3 n = normalize(vN);
   int type = int(vType + 0.5);
   float Y = vL.y + vSize.y * 0.5; // height above the machine's foot
@@ -246,6 +254,21 @@ void main() {
     albedo *= 1.0 - 0.7 * fill(bar - 0.03);
     glow += mix(GREEN * 0.015, AMBER * 2.6, smoothstep(0.55, 1.0, vData.z)) * fill(bar);
     glow += AMBER * smoothstep(0.55, 1.0, vData.z) * exp(-max(bar, 0.0) * 7.0) * 0.12;
+    float working = smoothstep(0.75, 1.0, vData.z);
+    glow += AMBER * working * (0.1 * smoothstep(0.0, 6.0, Y) + 0.1 * fill(abs(abs(x) - half_ + 0.09) - 0.05));
+  }
+
+  // behind a door that has come off: the inside of the machine, cards on their shelves
+  if (type == 0 && front && vData.w > 0.5) {
+    float k = clamp((uMix - 0.03) * 1.5 - (vData.w - 1.0) * 0.36, 0.0, 1.0);
+    float inside = smoothstep(0.0, 0.05, k) * fill(boxd(vec2(x, Y - 3.05), vec2(vSize.x * 0.5 - 0.1, 2.55), 0.04));
+    float shelf = fill(abs(fract(Y / 0.85) - 0.5) * 0.85 - 0.04);
+    float card = step(0.42, hash(vec2(floor(x * 7.0), floor(Y / 0.85)) + vData.x * 23.0)) * fill(abs(fract(x * 7.0) - 0.5) / 7.0 - 0.04) * (1.0 - shelf);
+    vec3 within = vec3(0.001, 0.003, 0.002) + vec3(0.008, 0.05, 0.028) * card + vec3(0.02, 0.09, 0.05) * shelf;
+    within += AMBER * 0.5 * card * step(0.93, hash(vec2(floor(x * 7.0), floor(Y / 0.85)))) * fill(abs(fract(Y / 0.85) - 0.3) * 0.85 - 0.03);
+    albedo *= 1.0 - inside;
+    gloss *= 1.0 - inside;
+    glow = mix(glow, within, inside);
   }
 
   if (type == 1 && front) {
@@ -268,22 +291,23 @@ void main() {
     float inLine = (${f(WALL.top)} - Y) / ${f(WALL.line)} - line;
     float column = floor(x / ${f(WALL.column)} + 15.5);
     float cell = fract(x / ${f(WALL.column)} + 15.5) - 0.5;
-    float bit = floor((1.0 - inLine) * 10.6);
-    float cellY = fract((1.0 - inLine) * 10.6) - 0.5;
+    float rows = (1.0 - inLine) * 13.2; // nine lamps from the foot, the character above them
+    float bit = floor(rows);
+    float cellY = fract(rows) - 0.5;
     albedo *= 0.3;
     // (the calm version has no wave: the whole panel just comes up)
     float woken = uWave >= 0.0 ? uWave : uWake > 0.0 ? 1.79 : -1.0;
     float shown = uWave >= 0.0 ? 1.0 : uWake;
-    if (line >= 0.0 && line < 5.0 && column >= 0.0 && column < 31.0 && bit < 9.0) {
+    if (line >= 0.0 && line < 5.0 && column >= 0.0 && column < 31.0 && bit < 14.0) {
       float length_ = line < 0.5 ? ${f(LINES[0].length)} : line < 1.5 ? ${f(LINES[1].length)} : line < 2.5 ? ${f(LINES[2].length)} : line < 3.5 ? ${f(LINES[3].length)} : ${f(LINES[4].length)};
-      vec2 at_ = vec2(cell * ${f(WALL.column)}, cellY * ${f(WALL.line / 10.6)});
-      float shape = fill(boxd(at_, vec2(${f(WALL.column)} * 0.31, ${f(WALL.line)} * 0.028), 0.03));
+      vec2 at_ = vec2(cell * ${f(WALL.column)}, cellY * ${f(WALL.line / 13.2)});
+      float shape = fill(boxd(at_, vec2(${f(WALL.column)} * 0.31, ${f(WALL.line)} * 0.027), 0.03));
       float byte = column < length_ ? floor(texture2D(uBits, vec2((column + 0.5) / 32.0, (line + 0.5) / 5.0)).r * 255.0 + 0.5) : -1.0;
       // the bytes are read in order: the columns come on one after another
       float order = column + line * 21.0;
       float read = woken < 0.0 ? 0.0 : smoothstep(0.0, 6.0, woken * 74.0 - order) * shown;
       // and then read again and again, more gently
-      float again = woken < 1.8 ? 0.0 : exp(-pow((mod((woken - 1.8) * 46.0, 150.0) - order) / 3.0, 2.0)) * 0.45;
+      float again = 0.0;
       float fresh = uWave < 0.0 ? 0.0 : exp(-pow((woken * 74.0 - order - 4.0) / 4.0, 2.0)) + again;
       float on = 0.0;
       if (byte >= 0.0) {
@@ -291,8 +315,17 @@ void main() {
         else { float ones = 0.0; for (int k = 0; k < 8; k++) ones += mod(floor(byte / pow(2.0, float(k))), 2.0); on = 1.0 - mod(ones, 2.0); }
       }
       vec3 lamp = bit < 8.0 ? GREEN : AMBER;
-      glow += lamp * shape * (0.022 + on * read * 1.5 + on * fresh * 2.4 + (byte >= 0.0 ? read * 0.035 : 0.0));
-      glow += lamp * on * (read + fresh) * 0.07 * exp(-boxd(at_, vec2(${f(WALL.column)} * 0.31, ${f(WALL.line)} * 0.028), 0.03) * 11.0);
+      float low = step(bit, 8.5);
+      glow += low * lamp * shape * (0.022 + on * read * 1.5 + on * fresh * 2.4 + (byte >= 0.0 ? read * 0.035 : 0.0));
+      glow += low * lamp * on * (read + fresh) * 0.07 * exp(-boxd(at_, vec2(${f(WALL.column)} * 0.31, ${f(WALL.line)} * 0.027), 0.03) * 11.0);
+      // the character itself, so that the wall says what the lamps count: your request
+      float ch = column < length_ ? floor(texture2D(uBits, vec2((column + 0.5) / 32.0, (line + 0.5) / 5.0)).g * 255.0 + 0.5) : 0.0;
+      vec2 g = vec2(cell * ${f(WALL.column)} / 0.74, (rows - 11.1) * ${f(WALL.line / 13.2)} / 0.86) + 0.5;
+      if (ch > 32.5 && g.x > 0.0 && g.x < 1.0 && g.y > 0.0 && g.y < 1.0) {
+        vec2 uv = vec2((mod(ch, 16.0) + g.x) / 16.0, 1.0 - (16.0 + floor(ch / 16.0) + 1.0 - g.y) / ${f(16 + 8)});
+        float ink = textureGrad(uGlyphs, uv, vec2(aa / (0.74 * 16.0), 0.0), vec2(0.0, aa / (0.86 * 24.0))).a;
+        glow += vec3(0.5, 1.0, 0.65) * ink * (0.04 + read * 1.7 + fresh * 0.5);
+      }
     } else {
       // either side of the panel, the ordinary blinking racks
       float bay = fill(abs(fract(x / 2.6 + 0.5) - 0.5) * 2.6 - 1.12) * step(10.9, abs(x)) * step(1.2, Y) * step(Y, 17.0) * step(0.3, fract(Y / 1.45));
@@ -301,14 +334,46 @@ void main() {
     glow += GREEN * 0.012 * exp(-length(vec2(x, (Y - 9.0) * 1.2)) * 0.11) * (1.0 + uWake * 3.0);
   }
 
-  vec3 col = lit(albedo, nn, vP, gloss) + glow;
+  if (type == 4) {
+    // a data cartridge: a squat square shell of dark plastic, a paper label, a ridged grip
+    albedo = vec3(0.075, 0.085, 0.09) * (0.9 + 0.2 * grain);
+    gloss = 0.7;
+    vec2 q = vLN.y > 0.9 ? vec2(vL.x, vL.z) : vec2(vL.x + vL.z, vL.y);
+    if (vLN.y > 0.9) {
+      float label_ = fill(boxd(q - vec2(0.0, 0.08), vec2(vSize.x * 0.34, vSize.z * 0.24), 0.03));
+      albedo = mix(albedo, vec3(0.42, 0.36, 0.22), label_);
+      albedo *= 1.0 - 0.8 * label_ * fill(abs(q.y - 0.08) - 0.02) * step(abs(q.x), vSize.x * 0.26);
+      albedo *= 1.0 - 0.6 * fill(abs(fract(q.y * 12.0) - 0.5) / 12.0 - 0.015) * step(vSize.z * 0.24, -q.y);
+    } else if (vLN.z > 0.9) {
+      float label_ = fill(boxd(vec2(vL.x, vL.y), vec2(vSize.x * 0.36, vSize.y * 0.28), 0.02));
+      albedo = mix(albedo, vec3(0.42, 0.36, 0.22), label_);
+      glow += vec3(0.03, 0.025, 0.012) * label_;
+    }
+    glow += GREEN * 0.05 * smoothstep(0.02, 0.3, 1.0 - max(abs(vLN.x), max(abs(vLN.y), abs(vLN.z))));
+  }
+
+  if (type == 5 && front) {
+    // the cartridge drive: a slot with its lip lit, two lamps
+    float slot_ = boxd(vec2(vL.x, vL.y + 0.04), vec2(0.56, 0.15), 0.04);
+    albedo = mix(albedo, vec3(0.24, 0.27, 0.26), fill(slot_ - 0.07));
+    albedo = mix(albedo, vec3(0.001), fill(slot_));
+    glow += mix(GREEN * 0.25, AMBER * 1.6, vData.z) * fill(abs(slot_ - 0.035) - 0.012);
+    glow += GREEN * 0.9 * fill(length(vec2(vL.x + 0.7, vL.y - 0.24)) - 0.045);
+    glow += AMBER * (0.1 + 1.6 * vData.z) * fill(length(vec2(vL.x + 0.56, vL.y - 0.24)) - 0.045);
+    for (int k = 0; k < 4; k++) albedo *= 1.0 - 0.7 * fill(abs(vL.y + 0.25 + float(k) * 0.045) - 0.008) * step(abs(vL.x), 0.7);
+  }
+
+  // leaving, the lamps and the wall go down: what flies is paper, not a thousand small lights
+  float dusk = 1.0 - 0.88 * smoothstep(0.0, 0.3, uMix);
+  glow *= dusk;
+  vec3 col = lit(albedo, nn, vP, gloss * dusk) + glow;
   // rim: the arrises catch a faint green line, as far as the light reaches
   float arris = 1.0 - max(abs(vLN.x), max(abs(vLN.y), abs(vLN.z)));
   col += vec3(0.010, 0.075, 0.040) * smoothstep(0.02, 0.3, arris) * mix(1.0, 0.35, smoothstep(1.0, 9.0, vP.y)) * (1.0 + wave * 3.0);
   // shedding its skin: what is left goes dark, with its seams still alight
   float gone = smoothstep(0.0, 0.16, vApart);
-  col = mix(col, vec3(0.0, 0.004, 0.002) + vec3(0.02, 0.2, 0.09) * smoothstep(0.02, 0.3, arris), gone);
-  col += vec3(0.5, 0.33, 0.12) * gone * (1.0 - smoothstep(0.16, 0.4, vApart)) * smoothstep(0.05, 0.3, arris);
+  col = mix(col, col * 0.4 + vec3(0.012, 0.09, 0.045) * smoothstep(0.02, 0.3, arris), gone);
+  col += vec3(0.2, 0.13, 0.05) * gone * (1.0 - smoothstep(0.16, 0.4, vApart)) * smoothstep(0.05, 0.3, arris);
   col = type == 2 ? mix(fogged(col, vP), col, 0.8) : fogged(col, vP);
   if (uMirror < 0.0) col *= exp(-(vP.y - FLOOR) * 0.42);
   gl_FragColor = vec4(col, 1.0);
@@ -317,7 +382,7 @@ void main() {
 const REEL_VERT = /* glsl */`
 #define FLOOR ${f(FLOOR)}
 attribute vec4 iAt, iTurn; // at: centre and yaw. turn: angle, speed, how full, order
-attribute float iHot;
+attribute float iHot, iBig, iEarly;
 uniform float uMix, uMirror, uArrive;
 varying vec2 vUv;
 varying vec3 vP, vN;
@@ -326,9 +391,10 @@ varying float vHot;
 void main() {
   float c = cos(iAt.w), s = sin(iAt.w);
   float k = clamp(uMix * 1.9 - iTurn.w * 0.9, 0.0, 1.0);
-  vec3 w = iAt.xyz + vec3(c, 0.0, -s) * position.x * ${f(REEL.r)} + vec3(0.0, position.y * ${f(REEL.r)}, 0.0);
+  vec3 w = iAt.xyz + (vec3(c, 0.0, -s) * position.x + vec3(0.0, position.y, 0.0)) * ${f(REEL.r)} * iBig;
   float risen = smoothstep(-2.2 + iTurn.w * 1.2, 0.2 + iTurn.w * 1.2, uArrive);
-  w.y -= (1.0 - risen) * 12.0;
+  float sunk = mix(smoothstep(0.34 + iTurn.w * 0.14, 0.6 + iTurn.w * 0.08, uMix), smoothstep(0.2, 0.4, uMix), iEarly);
+  w.y -= max(1.0 - risen, sunk) * 20.0;
   vN = vec3(s, 0.0, c);
   vUv = position.xy; vP = w; vTurn = vec4(iTurn.xyz, k); vHot = iHot;
   if (uMirror < 0.0) w.y = 2.0 * FLOOR - w.y;
@@ -389,7 +455,7 @@ void main() {
   col += vec3(0.02, 0.055, 0.04) * glass;
   col = fogged(col, vP);
   if (uMirror < 0.0) col *= exp(-(vP.y - FLOOR) * 0.42);
-  float alpha = (1.0 - smoothstep(1.0 - px * 1.5, 1.0, r)) * (1.0 - smoothstep(0.0, 0.16, vTurn.w));
+  float alpha = 1.0 - smoothstep(1.0 - px * 1.5, 1.0, r);
   gl_FragColor = vec4(col, alpha);
 }`;
 
@@ -408,7 +474,7 @@ void main() {
   vec3 col = lit(albedo, vec3(0.0, 1.0, 0.0), vP, 0.12);
   col *= 1.0 - seam * 0.75;
   // the light lies along the joints
-  col += vec3(0.004, 0.028, 0.015) * seam * exp(-length(vP.xz - vec2(0.0, -8.0)) * 0.08);
+  col += vec3(0.004, 0.028, 0.015) * seam * exp(-length(vP.xz - vec2(0.0, -8.0)) * 0.08) * (1.0 - smoothstep(0.0, 0.3, uMix));
   // a few perforated tiles let the cold air up
   if (hash(cell * 1.7 + 3.0) < 0.11 && abs(vP.x) > 1.5) {
     vec2 hole = abs(fract(q * 7.0) - 0.5);
@@ -427,8 +493,73 @@ void main() {
   vec3 V = normalize(uCam - vP);
   float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
   float mirror = clamp(0.16 + fres * 0.45 + (wear - 0.5) * 0.14, 0.0, 0.6) * (1.0 - seam);
-  float away = smoothstep(55.0, 38.0, length(vP.xz - vec2(0.0, -10.0))) * (1.0 - smoothstep(0.1, 0.36, uMix));
+  float away = smoothstep(55.0, 38.0, length(vP.xz - vec2(0.0, -10.0))) * (1.0 - smoothstep(0.5, 0.74, uMix));
   gl_FragColor = vec4(col, (1.0 - mirror * (1.0 - smoothstep(0.0, 0.5, uMix) * 0.5)) * away);
+}`;
+
+// ---------- the doors that come off ----------
+const DOOR_VERT = /* glsl */`
+attribute vec4 iHinge, iDoor; // hinge: position and yaw. door: width, height, side, order
+uniform float uMix, uCalm;
+varying vec2 vUv;
+varying vec3 vP;
+varying vec3 vState; // folded, gone, pixel fade
+varying vec2 vSize;
+void main() {
+  float w = iDoor.x, h = iDoor.y, side = iDoor.z, order = iDoor.w;
+  float k = clamp((uMix - 0.03) * 1.5 - order * 0.36, 0.0, 1.0);
+  float c = cos(iHinge.w), s = sin(iHinge.w);
+  mat3 yaw = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
+  float open_ = smoothstep(0.02, 0.3, k) * 1.9 * (1.0 - uCalm);
+  float along = position.x + 0.5;
+  vec3 home = iHinge.xyz + yaw * vec3(-side * w * along * cos(open_), position.y * h, w * along * sin(open_));
+  vec3 middle = iHinge.xyz + yaw * vec3(-side * w * 0.5 * cos(open_), 0.0, w * 0.5 * sin(open_));
+  vec4 seen = modelViewMatrix * vec4(home, 1.0);
+  vec4 heart = modelViewMatrix * vec4(middle, 1.0);
+  float fly = smoothstep(0.24, 0.68, k) * (1.0 - uCalm);
+  float fold = smoothstep(0.34, 0.6, k) * (1.0 - uCalm);
+  float away = smoothstep(0.7, 1.0, k);
+  // past the lens at either edge, then down and off towards the river
+  float near = 6.5 + order * 2.0;
+  vec3 lens = vec3(side * near / projectionMatrix[0][0] * (0.62 + 0.28 * fract(order * 7.3)), (fract(order * 3.7) - 0.45) * near / projectionMatrix[1][1] * 1.3, -near);
+  vec3 river = vec3(side * 3.0, -5.0, -34.0);
+  vec3 at = mix(mix(heart.xyz, lens, fly), river, away * away);
+  // folded to an envelope, turning gently in the air
+  float a = (fract(order * 11.0) - 0.5) * 1.2 * fold + side * away;
+  vec2 env = vec2(position.x * side, position.y) * vec2(1.55, 1.0);
+  vec3 flat_ = vec3(env.x * cos(a) - env.y * sin(a), env.x * sin(a) + env.y * cos(a), env.x * 0.25 * side);
+  // (smaller as it comes to the lens, and smaller still on a narrow screen: none of them fills it)
+  float room_ = clamp(2.4 / projectionMatrix[0][0], 0.5, 1.0);
+  vec3 p = at + mix((seen.xyz - heart.xyz) * mix(1.0, 0.45 * room_, fly), flat_ * room_, fold) * (1.0 - away * 0.6);
+  vUv = vec2(position.x + 0.5, position.y + 0.5);
+  vP = home;
+  vState = vec3(fold, away, uCalm * smoothstep(0.0, 0.4, k));
+  vSize = vec2(w, h);
+  gl_Position = projectionMatrix * vec4(p, 1.0);
+}`;
+const DOOR_FRAG = /* glsl */`
+precision highp float;
+${LIGHT}
+varying vec2 vUv;
+varying vec3 vP, vState;
+varying vec2 vSize;
+void main() {
+  vec2 p = (vUv - 0.5) * vSize;
+  vec2 px = fwidth(vUv) + 1e-4;
+  float edge = min(min(vUv.x, 1.0 - vUv.x) / px.x, min(vUv.y, 1.0 - vUv.y) / px.y);
+  float rim = 1.0 - smoothstep(1.0, 3.5, edge);
+  float fold = vState.x;
+  // steel with its louvres, turning to manila with its flaps
+  float slats = smoothstep(0.35, 0.8, fract(p.y * 5.0)) * step(abs(vUv.y - 0.3), 0.14) * step(abs(vUv.x - 0.5), 0.34);
+  float inner = 1.0 - smoothstep(0.0, 0.03, abs(max(abs(p.x) - vSize.x * 0.5 + 0.2, abs(p.y) - vSize.y * 0.5 + 0.2)));
+  vec3 steel = lit(vec3(0.055, 0.082, 0.072) * (1.0 + slats * 1.6), vec3(0.0, 0.0, 1.0), vP, 0.5) + vec3(0.02, 0.13, 0.065) * inner + vec3(0.004, 0.02, 0.012);
+  float v = abs(vUv.y - (1.0 - min(vUv.x, 1.0 - vUv.x) * 1.1));
+  float low = abs(vUv.y - min(vUv.x, 1.0 - vUv.x) * 0.9);
+  float flap = max(1.0 - smoothstep(0.008, 0.03, v), (1.0 - smoothstep(0.006, 0.025, low)) * 0.6);
+  vec3 paper = vec3(0.20, 0.135, 0.055) * (0.8 + 0.25 * vUv.y) * (1.0 - flap * 0.6);
+  vec3 col = mix(fogged(steel, vP), paper, fold);
+  col += mix(vec3(0.08, 0.6, 0.27), vec3(0.34, 0.24, 0.1), fold) * rim;
+  gl_FragColor = vec4(col, (1.0 - smoothstep(0.75, 1.0, vState.y)) * (1.0 - vState.z));
 }`;
 
 // ---------- the tape and its bytes ----------
@@ -460,13 +591,14 @@ export const TAPE_WIDTH = 1.16;
 // The way the tape runs, from inside the cube, under the head, into your drive.
 export function tapePath(THREE, portrait, drive) {
   const c = Math.cos(drive.yaw), s = Math.sin(drive.yaw);
-  const door = [drive.x + s * (DRIVE.d / 2 + 0.06), FLOOR + 5.84, drive.z + c * (DRIVE.d / 2 + 0.06)];
+  const out = (DRIVE.d / 2 + 0.06) * drive.s;
+  const door = [drive.x + s * out, FLOOR + 5.84 * drive.s, drive.z + c * out];
   const v = (x, y, z) => new THREE.Vector3(x, y, z);
-  const head = portrait ? v(-0.3, -0.66, 0.55) : v(-2.75, -0.02, 0.7);
-  const before = portrait ? [v(0, PORTRAIT_LIFT - 0.3, 0), v(1.8, -0.2, 0.4), v(1.15, -0.66, 0.55)] : [v(-0.3, -0.05, 0), v(-1.35, -0.04, 0.45), v(-1.9, -0.03, 0.65)];
+  const head = portrait ? v(-0.3, -0.66, 0.55) : v(-3.05, -0.02, 0.7);
+  const before = portrait ? [v(0, PORTRAIT_LIFT - 0.3, 0), v(1.8, -0.2, 0.4), v(1.15, -0.66, 0.55)] : [v(0, WIDE_LIFT - 0.7, 0), v(-0.3, 0.12, 0.25), v(-1.3, -0.03, 0.62)];
   const after = portrait
     ? [v(-2.1, -0.66, 0.5), v(-2.75, -0.15, 0.0), v(-2.4, 1.0, -2.0), v(...door)]
-    : [v(-3.7, -0.02, 0.68), v(-4.8, 0.08, 0.35), v(-5.4, 0.55, -0.7), v(...door)];
+    : [v(-4.0, -0.02, 0.68), v(-4.9, 0.08, 0.35), v(-5.5, 0.9, -0.7), v(...door)];
   const curve = new THREE.CatmullRomCurve3([...before, head, ...after], false, 'centripetal');
   const points = curve.getSpacedPoints(240);
   let index = 0, best = Infinity;
@@ -552,22 +684,38 @@ export function createArt(THREE, { portrait }) {
 
   // ---------- cabinets: drives, banks, the far wall, and the plain solids of the desk ----------
   const solids = [];
-  const solid = (pos, size, { yaw = 0, type = 3, radius = 0.06, tilt = 0, seed = 0, z = pos[2] } = {}) => {
-    const item = { iPos: pos, iSize: size, iLook: [yaw, type, radius, tilt], iData: [seed, unhinge(z), 0, 0], iLoop: [0, 0, 0, 0] };
+  const solid = (pos, size, { yaw = 0, type = 3, radius = 0.06, tilt = 0, seed = 0, z = pos[2], big = 1, early = z > -1 ? 1 : 0 } = {}) => {
+    const item = { iPos: pos, iSize: size, iLook: [yaw, type, radius, tilt], iData: [seed, unhinge(z), 0, 0], iLoop: [0, 0, big, early] };
     solids.push(item);
     return item;
   };
-  const driveSolids = list.map((d) => solid([d.x, FLOOR + DRIVE.h / 2, d.z], [DRIVE.w, DRIVE.h, DRIVE.d], { yaw: d.yaw, type: 0, radius: 0.09, seed: (d.n * 0.137) % 1 }));
+  const cabinetList = list.map((d) => solid([d.x, FLOOR + (DRIVE.h * d.s) / 2, d.z], [DRIVE.w, DRIVE.h, DRIVE.d], { yaw: d.yaw, type: 0, radius: 0.09, seed: (d.n * 0.137) % 1, big: d.s, early: d.z > -1 || d.job === OWN ? 1 : 0 }));
   const r = rng(77);
   for (const b of tall) solid([b.x, FLOOR + b.h / 2, b.z], [b.w, b.h, b.d], { yaw: b.yaw, type: 1, radius: 0.12, seed: r() });
-  solid([0, FLOOR + 10, WALL.z], [30, 20, 1], { type: 2, radius: 0.1, seed: 0.4 });
+  const farWall = solid([0, FLOOR + 13, WALL.z], [46, 26, 1], { type: 2, radius: 0.1, seed: 0.4 });
   // cable trays that cross the nave overhead, like the ribs of a vault
-  for (let k = 0; k < 7; k++) solid([0, 8.6 + (k % 2) * 0.25, -7 - k * 6.2], [24, 0.22, 0.7], { type: 3, radius: 0.05, seed: r() });
+  for (let k = 0; k < 7; k++) solid([0, 15.5 + (k % 2) * 0.25, -7 - k * 6.2], [36, 0.3, 0.8], { type: 3, radius: 0.05, seed: r(), early: 2 });
 
   // ---------- your desk: the terminal and the read head on its arm ----------
+  // ---------- the cartridge station beside your drive ----------
+  const st = station(list[0], portrait);
+  const sc = Math.cos(st.yaw), ss = Math.sin(st.yaw);
+  const onStation = (x, y, z) => [st.x + sc * x + ss * z, FLOOR + y, st.z - ss * x + sc * z];
+  solid(onStation(0, 1.33, 0), [STATION.w, 2.66, STATION.d], { early: 1, yaw: st.yaw, radius: 0.08 });
+  const drive5 = solid(onStation(0, STATION.slot, 0), [STATION.w - 0.1, 0.76, STATION.d - 0.1], { early: 1, yaw: st.yaw, type: 5, radius: 0.07 });
+  // the rack: four cartridges shelved, the top one is the one that goes in
+  const CARTRIDGE = [1.0, 0.23, 1.0];
+  const shelf = STATION.slot + 0.5;
+  const rack = [0, 1, 2, 3].map((k) => solid(onStation(0.36 + (k % 2) * 0.04, shelf + k * 0.25, -0.1), CARTRIDGE, { early: 1, yaw: st.yaw + (k % 3 - 1) * 0.05, type: 4, radius: 0.04 }));
+  for (let k = 0; k < 5; k++) solid(onStation(-0.78 + k * 0.17, shelf + 0.4, -0.35), [0.13, 1.0, 1.0], { early: 1, yaw: st.yaw, type: 4, radius: 0.03 });
+  const flying = rack[3];
+  const flyingAt = solids.indexOf(flying);
+  // up off the stack, round to the front, down to the slot and in
+  const route = [flying.iPos, onStation(0.3, shelf + 1.35, 0.2), onStation(0, STATION.slot + 0.25, 1.75), onStation(0, STATION.slot - 0.04, 1.35), onStation(0, STATION.slot - 0.04, 0.05)];
+
   const console_ = portrait
     ? { pos: [0.0, -2.92, 4.2], w: 3.05, h: 2.6, yaw: 0, tilt: -0.2 }
-    : { pos: [-3.05, -2.14, 3.1], w: 3.9, h: 2.16, yaw: 0.22, tilt: -0.14 };
+    : { pos: [-3.05, -2.1, 3.1], w: 4.1, h: 2.36, yaw: 0.22, tilt: -0.14 };
   const [cx, cy, cz] = console_.pos;
   const cyaw = console_.yaw, ct = console_.tilt;
   // a point given in the screen's own frame
@@ -587,23 +735,40 @@ export function createArt(THREE, { portrait }) {
   for (const s of [-1, 1]) solid([headAt[0], headAt[1] + s * (TAPE_WIDTH / 2 + 0.17), headAt[2] + 0.04], [0.42, 0.26, 0.34], { radius: 0.07, z: 3 });
   solid([headAt[0], (headAt[1] - TAPE_WIDTH / 2 - 0.3 + FLOOR) / 2, headAt[2] - 0.2], [0.16, headAt[1] - TAPE_WIDTH / 2 - 0.3 - FLOOR, 0.16], { radius: 0.05, z: 3 });
 
+  // ---------- doors: two leaves on each of the machines near you ----------
+  const leaves = [];
+  const doored = [0, 10, 1, 6, 11, 2, 7];
+  doored.forEach((i, rank) => {
+    const d = list[i];
+    const c = Math.cos(d.yaw), s = Math.sin(d.yaw), out = (DRIVE.d / 2 + 0.04) * d.s, half = (DRIVE.w / 2 - 0.1) * d.s;
+    for (const side of [-1, 1]) {
+      leaves.push({ iHinge: [d.x + c * side * half + s * out, FLOOR + 3.05 * d.s, d.z - s * side * half + c * out, d.yaw],
+        iDoor: [half, 5.1 * d.s, side, (rank + (side > 0 ? 0.5 : 0)) / 7] });
+      cabinetList[i].iData[3] = 1 + rank / 7;
+    }
+  });
   const boxGeo = instanced(THREE, roundedUnit(THREE), solids, [['iPos', 3], ['iSize', 3], ['iLook', 4], ['iData', 4], ['iLoop', 4]]);
   const mat = (vertexShader, fragmentShader, extra = {}, uniforms = {}) => new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...shared, uMirror: { value: 1 }, ...uniforms }, ...extra });
+  // red: the byte as the mainframe holds it; green: the character it stands for
   const bits = new Uint8Array(32 * 5 * 4);
-  LINES.forEach((l, j) => l.forEach((b, i) => { bits[(j * 32 + i) * 4] = b; }));
+  let written = 0;
+  LINES.forEach((l, j) => l.forEach((b, i) => { bits[(j * 32 + i) * 4] = b; bits[(j * 32 + i) * 4 + 1] = ASCII[written++]; }));
   const bitsTexture = new THREE.DataTexture(bits, 32, 5);
   bitsTexture.needsUpdate = true;
   textures.push(bitsTexture);
   shared.uBits = { value: bitsTexture };
+  const atlas = byteAtlas(THREE);
+  textures.push(atlas);
+  shared.uGlyphs = { value: atlas };
   const cabinets = add(new THREE.Mesh(boxGeo, mat(CABINET_VERT, CABINET_FRAG)), 0);
   const cabinetsMirror = add(new THREE.Mesh(boxGeo, mat(CABINET_VERT, CABINET_FRAG, { side: THREE.DoubleSide }, { uMirror: { value: -1 } })), -3);
 
   // ---------- reels ----------
   const reels = [];
   list.forEach((d, i) => {
-    const c = Math.cos(d.yaw), s = Math.sin(d.yaw), out = DRIVE.d / 2 + 0.05;
+    const c = Math.cos(d.yaw), s = Math.sin(d.yaw), out = (DRIVE.d / 2 + 0.05) * d.s, x = REEL.x * d.s;
     for (const side of [-1, 1]) {
-      reels.push({ drive: i, side, iAt: [d.x + c * side * REEL.x + s * out, FLOOR + REEL.y, d.z - s * side * REEL.x + c * out, d.yaw], iTurn: [0, 0, 0.5, unhinge(d.z)], iHot: 0 });
+      reels.push({ drive: i, side, iAt: [d.x + c * side * x + s * out, FLOOR + REEL.y * d.s, d.z - s * side * x + c * out, d.yaw], iTurn: [0, 0, 0.5, unhinge(d.z)], iHot: 0, iBig: d.s, iEarly: d.z > -1 || d.job === OWN ? 1 : 0 });
     }
   });
   const quad = new THREE.PlaneGeometry(2, 2);
@@ -613,9 +778,16 @@ export function createArt(THREE, { portrait }) {
     g.setAttribute('position', quad.getAttribute('position'));
     return g;
   };
-  const reelGeo = instanced(THREE, quadGeo(), reels, [['iAt', 4], ['iTurn', 4], ['iHot', 1]]);
+  const reelGeo = instanced(THREE, quadGeo(), reels, [['iAt', 4], ['iTurn', 4], ['iHot', 1], ['iBig', 1], ['iEarly', 1]]);
   const reelMesh = add(new THREE.Mesh(reelGeo, mat(REEL_VERT, REEL_FRAG, { transparent: true })), 1);
   const reelMirror = add(new THREE.Mesh(reelGeo, mat(REEL_VERT, REEL_FRAG, { side: THREE.DoubleSide, transparent: false }, { uMirror: { value: -1 } })), -2);
+
+  const doorPlane = new THREE.PlaneGeometry(1, 1, 1, 1);
+  const doorGeo = new THREE.InstancedBufferGeometry();
+  doorGeo.index = doorPlane.index;
+  doorGeo.setAttribute('position', doorPlane.getAttribute('position'));
+  instanced(THREE, doorGeo, leaves, [['iHinge', 4], ['iDoor', 4]]);
+  const doors = add(new THREE.Mesh(doorGeo, mat(DOOR_VERT, DOOR_FRAG, { side: THREE.DoubleSide, transparent: true }, { uCalm: { value: 0 } })), 3);
 
   // ---------- floor ----------
   const floorGeo = new THREE.PlaneGeometry(90, 100);
@@ -641,12 +813,6 @@ export function createArt(THREE, { portrait }) {
       float drift = 0.65 + 0.7 * noise(vec2(vUv.x * 3.0 + vSeed * 9.0, vUv.y * 1.3 - uTime * 0.05));
       gl_FragColor = vec4(vec3(0.006, 0.042, 0.023) * across * down * drift * uStrength * smoothstep(4.0, 12.0, length(vP - uCam)), 1.0);
     }`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, { uStrength: { value: 1 } })), 2);
-
-  // the machine that has the initiator throws its own light up into the dark
-  const beamGeo = new THREE.PlaneGeometry(2, 2);
-  const beam = add(new THREE.Mesh(beamGeo, mat('varying vec2 vUv; void main(){ vUv = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    'uniform float uGlow; varying vec2 vUv; void main(){ float across = pow(max(1.0 - vUv.x * vUv.x, 0.0), 4.0); float up = pow(clamp((1.0 - vUv.y) * 0.5, 0.0, 1.0), 2.0); gl_FragColor = vec4(vec3(0.5, 0.25, 0.03) * across * up * uGlow, 1.0); }',
-    { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, { uGlow: { value: 0 } })), 2);
 
   // ---------- the tape ----------
   const bandPos = [], bandUv = [], bandIndex = [];
@@ -683,8 +849,6 @@ export function createArt(THREE, { portrait }) {
       gl_FragColor = vec4(fogged(col, vP), (1.0 - smoothstep(0.95, 1.0, e)) * 0.94 * ends * uFade);
     }`, { transparent: true, depthWrite: false, side: THREE.DoubleSide }, { uHeadAt: { value: path.head }, uRun: { value: 0 }, uReach: { value: 0 }, uFade: { value: 1 }, uLength: { value: path.length } })), 3);
 
-  const atlas = byteAtlas(THREE);
-  textures.push(atlas);
   const cells = ASCII.map((a, n) => ({ iPos: [0, 0, 0], iDir: [-1, 0, 0], iByte: [a, EBCDIC[n], parity(EBCDIC[n]), 0], iShow: [0, 0] }));
   const cellGeo = instanced(THREE, (() => { const p = new THREE.PlaneGeometry(1, 1); const g = new THREE.InstancedBufferGeometry(); g.index = p.index; g.setAttribute('position', p.getAttribute('position')); return g; })(),
     cells, [['iPos', 3], ['iDir', 3], ['iByte', 4], ['iShow', 2]]);
@@ -710,7 +874,7 @@ export function createArt(THREE, { portrait }) {
           const reached = startOf(choice, at) + Math.hypot(d.x - list[0].x, d.z - list[0].z) / 17;
           windows.push([reached, Infinity, d.n % 2 ? 7 : -7]);
         }
-        if (d.job === OWN) windows.push([1.9, 8.2, 1.7]);
+        if (d.job === OWN) windows.push([1.6, LAST_BYTE + 0.3, 1.7]);
         const job = d.job ? windowsOf(d, choice, at) : null;
         // (a job still running has no end yet)
         const running = job ? Math.max(0, ...job.map(([a, b]) => smooth(a, a + 0.25, u) * (Number.isFinite(b) ? 1 - smooth(b - 0.1, b + 0.25, u) : 1))) : 0;
@@ -736,28 +900,31 @@ export function createArt(THREE, { portrait }) {
           shared.uBusy.value.set(d.x + Math.sin(d.yaw) * 1.6, 1.4, d.z + Math.cos(d.yaw) * 1.6);
         }
       });
-      // (yours does not need it once the whole hall is awake)
-      const working = list.map((d) => (d.job && d.job !== OWN ? d : null));
-      let lamp = 0;
-      working.forEach((d, i) => {
-        if (!d || data.array[i * 4 + 2] <= lamp) return;
-        lamp = data.array[i * 4 + 2];
-        beam.position.set(d.x, FLOOR + DRIVE.h + 4.4, d.z);
-      });
-      beam.scale.set(1.9, 4.4, 1);
-      beam.material.uniforms.uGlow.value = lamp * smooth(1.0, 2.2, u) * (choice === null ? 0.5 : 1.3) * (1 - smooth(0, 0.3, mix));
-      beam.visible = beam.material.uniforms.uGlow.value > 0.01;
+      // the cartridge goes in as your job starts
+      const start = choice === null ? null : startOf(choice, at);
+      const gone = loading(u, start) * (route.length - 1);
+      const leg = Math.min(route.length - 2, Math.floor(gone)), part = smooth(0, 1, gone - leg);
+      const pos = boxGeo.attributes.iPos;
+      for (let k = 0; k < 3; k++) pos.array[flyingAt * 3 + k] = lerp(route[leg][k], route[leg + 1][k], calm ? 0 : part);
+      pos.needsUpdate = true;
+      data.array[solids.indexOf(drive5) * 4 + 2] = start === null ? 0 : smooth(start + 1.0, start + 1.4, u);
+
+      // (and the calm version's slow path runs on towards the far wall: it goes first)
+      loop.array[solids.indexOf(farWall) * 4 + 3] = calm ? 1 : 0;
 
       data.needsUpdate = loop.needsUpdate = true;
       reelGeo.attributes.iTurn.needsUpdate = reelGeo.attributes.iHot.needsUpdate = true;
       shared.uBusyGlow.value = busy;
-      shared.uMix.value = mix;
+      // (the calm version has no flight: the room holds longer while the paper takes over)
+      shared.uMix.value = calm ? mix * 0.68 : mix;
       shared.uWake.value = choice === null ? 0 : smooth(startOf(choice, at), startOf(choice, at) + 1.4, u);
       shared.uArrive.value = u;
       shared.uWave.value = wave;
 
       // the tape and what is written on it
       const s = tapeAt(u);
+      // past the first line it runs too fast to read: the cells dim to a streak and stop pulsing
+      const fast = smooth(BYTE_TIMES[SLOW - 2], BYTE_TIMES[SLOW + 4], u);
       const attrs = cellGeo.attributes;
       for (let n = 0; n < cells.length; n++) {
         const past = (s - n - 0.5) * PITCH;
@@ -769,24 +936,26 @@ export function createArt(THREE, { portrait }) {
         attrs.iPos.array.set(where.p, n * 3);
         attrs.iDir.array.set(where.dir, n * 3);
         attrs.iByte.array[n * 4 + 3] = calm ? (s - n >= 0.5 ? 1 : 0) : clamp((s - n - 0.5) * 2.4 + 0.5);
-        attrs.iShow.array[n * 2] = show;
-        attrs.iShow.array[n * 2 + 1] = Math.exp(-((s - n - 0.5) ** 2) * 5) * smooth(1.4, 1.9, u);
+        attrs.iShow.array[n * 2] = show * (1 - 0.55 * fast);
+        attrs.iShow.array[n * 2 + 1] = Math.exp(-((s - n - 0.5) ** 2) * 5) * smooth(1.1, 1.6, u) * (1 - fast);
       }
       attrs.iPos.needsUpdate = attrs.iDir.needsUpdate = attrs.iByte.needsUpdate = attrs.iShow.needsUpdate = true;
-      const alive = fade * (1 - smooth(0.02, 0.22, mix)) * (1 - smooth(LAST_BYTE - 0.6, LAST_BYTE + 0.5, u));
+      const alive = fade * (1 - smooth(0.02, 0.22, mix)) * (1 - smooth(LAST_BYTE + 0.1, LAST_BYTE + 0.8, u));
       cellMesh.material.uniforms.uFade.value = alive;
       const bu = band.material.uniforms;
-      bu.uRun.value = s * PITCH;
+      bu.uRun.value = Math.min(s, SLOW + 6) * PITCH;
       bu.uReach.value = smooth(0.3, 1.5, u) * path.length;
       bu.uFade.value = alive;
-      slot.material.uniforms.uGlow.value = 0.35 * smooth(1.2, 1.9, u) * alive * (1 + (u < 8 ? 0.5 * Math.exp(-((((s % 1) + 1) % 1 - 0.5) ** 2) * 30) : 0));
+      slot.material.uniforms.uGlow.value = 0.35 * smooth(1.0, 1.6, u) * alive * (1 + 0.5 * (1 - fast) * Math.exp(-((((s % 1) + 1) % 1 - 0.5) ** 2) * 30));
       cellMesh.visible = band.visible = slot.visible = alive > 0.002;
 
-      reelMirror.visible = cabinetsMirror.visible = quality > 0 && mix < 0.3;
+      reelMirror.visible = cabinetsMirror.visible = quality > 0 && mix < (calm ? 0.97 : 0.74);
       shafts.visible = mix < 0.4;
       shafts.material.uniforms.uStrength.value = fade * (1 - smooth(0, 0.4, mix)) * (0.35 + 0.65 * shared.uWake.value + (wave >= 0 ? 1.2 * Math.exp(-Math.pow((wave - 0.7) * 1.6, 2)) : 0));
       shafts.geometry.instanceCount = quality > 0 ? shaftList.length : 3;
-      cabinets.visible = reelMesh.visible = mix < 0.4;
+      cabinets.visible = reelMesh.visible = mix < (calm ? 0.99 : 0.77);
+      doors.visible = mix > 0.001;
+      doors.material.uniforms.uCalm.value = calm ? 1 : 0;
     },
 
     dispose() {

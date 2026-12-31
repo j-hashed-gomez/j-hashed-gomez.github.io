@@ -384,6 +384,7 @@ function start() {
     let unfold = 0;
     let nudge = null;
     let showMatter = true;
+    const rewritten = {}; // bytes a scene is still rewriting in the cube
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -395,6 +396,7 @@ function start() {
         decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
+      if (out?.bytes) rewritten[j] = out.bytes;
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter = out.matter !== false; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
@@ -417,7 +419,11 @@ function start() {
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
     const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+    const inCube = (j) => {
+      const p = packetAt(j, chosen);
+      return rewritten[j] ? { ...p, bytes: rewritten[j] } : p;
+    };
+    cube.update({ from: inCube(from), to: inCube(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
@@ -451,7 +457,7 @@ function start() {
 
     post.render(world, cube.scene, camera, {
       seed: Math.floor(at.t * 24) % 997,
-      aberration: 0.009 + (calm() ? 0 : surge * 0.018),
+      aberration: 0.009 + (calm() ? 0 : surge * (lookA.surge ?? 0.018)),
       bloom: 1 - reveal * 0.25,
     });
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AUTO, CHOICE_FROM, OWN, ASCII, EBCDIC, LINES, BYTE_TIMES, LAST_BYTE, jobsAhead, startOf, schedule, queueAt, clockAt,
-  tapeAt, translated, parity, spin, loopAt, windowsOf, drives, banks,
+  tapeAt, translated, parity, spin, loopAt, windowsOf, drives, banks, SLOW, RELEASE, RUNNING, WAITING, station, loading, DRIVE,
 } from '../scenes/02-mainframe.plan.js';
 import { createSound } from '../scenes/02-mainframe.sound.js';
 import { screenState, SCREEN, layoutOf } from '../scenes/02-mainframe.console.js';
@@ -22,13 +22,14 @@ test('the tape carries the real request, translated byte for byte', () => {
 
 test('the head takes the bytes in order, the first ones slowly enough to follow', () => {
   assert.ok(BYTE_TIMES.every((t, i) => !i || t > BYTE_TIMES[i - 1]));
-  assert.ok(BYTE_TIMES[1] - BYTE_TIMES[0] > 0.3);
+  assert.ok(BYTE_TIMES[1] - BYTE_TIMES[0] > 0.19);
   BYTE_TIMES.forEach((t, n) => {
     assert.equal(translated(t), n + 1);
     assert.ok(Math.abs(tapeAt(t) - (n + 0.5)) < 0.35, `byte ${n} is under the head at its time`);
   });
   for (let u = -2, s = tapeAt(-2); u < 17; u += 0.02) { const next = tapeAt(u); assert.ok(next >= s - 1e-9, `the tape goes back at ${u}`); s = next; }
-  assert.ok(LAST_BYTE < 11, 'all written before the way out');
+  assert.ok(LAST_BYTE < CHOICE_FROM, 'the whole request is in EBCDIC before the console asks');
+  assert.ok(BYTE_TIMES[SLOW - 1] - BYTE_TIMES[0] > 1.8, 'the bytes you can see in the cube can be followed');
 });
 
 test('the priority changes who goes first and how long you wait', () => {
@@ -46,7 +47,31 @@ test('the priority changes who goes first and how long you wait', () => {
   assert.equal(startOf(1, 0), startOf(1, CHOICE_FROM), 'nothing starts before the console asks');
   assert.equal(queueAt(3, null, 0).find((r) => r.name === OWN).state, 'held');
   assert.equal(clockAt(8, null, 0), '02:47:18');
+  // a held job is released, a moment after it gets its priority
+  assert.equal(queueAt(6, 3, 6).find((r) => r.name === OWN).state, 'held');
+  assert.equal(queueAt(6 + RELEASE, 3, 6).find((r) => r.name === OWN).state, 'wait');
   assert.ok(clockAt(12, 3, 6) > clockAt(12, 1, 6), 'the clock races while you wait');
+});
+
+test('the schedule keeps every dependency, whatever the priority', () => {
+  const names = [RUNNING, ...WAITING].map((j) => j.name);
+  for (const j of WAITING) assert.ok(names.indexOf(j.after) >= 0 && names.indexOf(j.after) < names.indexOf(j.name));
+  for (const choice of [1, 2, 3]) {
+    const runs = schedule(choice, 6);
+    runs.forEach((j, i) => { if (j.after) assert.ok(runs.slice(0, i).some((k) => k.name === j.after), `${j.name} runs after ${j.after}`); });
+  }
+});
+
+test('the cartridge goes in as your job starts, and the drives tower over the packet', () => {
+  assert.equal(loading(5, null), 0);
+  assert.equal(loading(7, 9), 0);
+  assert.equal(loading(10.4, 9), 1);
+  for (const portrait of [false, true]) {
+    const list = drives(portrait);
+    assert.ok(list.filter((d) => d.s * DRIVE.h > 12).length >= 8, 'machines several times the cube');
+    const s = station(list[0], portrait);
+    assert.ok(Math.hypot(s.x - list[0].x, s.z - list[0].z) < 4, 'beside your drive');
+  }
 });
 
 test('every queued job has its drive and only turns in its turn', () => {
@@ -84,7 +109,9 @@ test('the console says the same things in both languages, with touch-sized choic
   assert.deepEqual(Object.keys(SCREEN.es), Object.keys(SCREEN.en));
   for (const key of ['priorityHint', 'priorityHintTouch']) assert.ok(STRINGS.es[key] && STRINGS.en[key]);
   const s = screenState({ u: 6, choice: null, at: 0, lang: 'en', portrait: false, focus: 2 });
-  assert.ok(s.live && s.rows.length === 6);
+  assert.ok(s.live && s.rows.length === 6 && s.rows.every((r, i) => !i || r.after));
+  assert.ok(!screenState({ u: 6.1, choice: 3, at: 6, lang: 'en', portrait: false, focus: 2 }).released);
+  assert.ok(screenState({ u: 7, choice: 3, at: 6, lang: 'en', portrait: false, focus: 2 }).released);
   assert.equal(screenState({ u: 6.1, choice: 3, at: 6, lang: 'en', portrait: false, focus: 2 }).ahead, 4);
   for (const portrait of [false, true]) {
     const { W, buttons } = layoutOf(portrait);
