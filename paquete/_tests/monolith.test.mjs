@@ -1,4 +1,4 @@
-// The Monolith's numbers: run with the rest, node --test paquete/tests/*.test.mjs
+// The Monolith's numbers: run with the rest, node --test paquete/_tests/*.test.mjs paquete/tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK, GROUND, AUTO, BURST, SETTLED, cubes, throwOf, services, slots, assign, links } from '../scenes/06-monolith.layout.js';
