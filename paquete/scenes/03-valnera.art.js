@@ -13,7 +13,7 @@ const LAMP_Y = 3.95;
 const COMMON = /* glsl */`
 #define GATE ${f(GATE_Z)}
 #define WATER ${f(WATER)}
-uniform float uTime, uPresence, uLampI;
+uniform float uTime, uPresence, uLampI, uDusk;
 uniform vec3 uCube, uLamp;
 const vec3 SUN_DIR = normalize(vec3(-0.11, 0.035, -1.0));
 const vec3 SUN = vec3(1.0, 0.45, 0.13);
@@ -37,7 +37,7 @@ vec3 skyColor(vec3 d, float disc) {
   float cloud = smoothstep(0.35, 1.0, band) * smoothstep(0.02, 0.06, h) * (1.0 - smoothstep(0.12, 0.24, h));
   col = mix(col, vec3(0.018, 0.006, 0.016) + vec3(0.16, 0.036, 0.018) * toSun * exp(-h * 9.0), cloud * 0.75);
   if (h < 0.0) col = mix(col, vec3(0.006, 0.003, 0.004), smoothstep(0.0, -0.05, h));
-  return col;
+  return col * (1.0 - uDusk);
 }
 
 vec3 haze(vec3 col, vec3 world, float density) {
@@ -248,7 +248,7 @@ uniform vec4 uLook;
 attribute vec4 aRiver, aLook, aHome, aSize, aTint;
 attribute vec3 aTilt;
 attribute float aSlot;
-uniform float uIn, uOut, uShut, uGrow, uKeep, uDepT, uRate, uSpread;
+uniform float uIn, uOut, uShut, uGrow, uKeep, uDepT, uRate, uSpread, uTall;
 #endif
 varying vec3 vN, vWorld, vLocal, vSize, vTint;
 varying vec2 vUv;
@@ -323,7 +323,10 @@ void main() {
     float e1 = k1 * k1 * (3.0 - 2.0 * k1), e2 = k2 * k2 * (3.0 - 2.0 * k2);
     if (homed > 0.5) {
       // the ranks: the aisle to come, upright letters, set out on this side of the bridge
-      vec3 rank = vec3(4.5 + (aHome.x - 13.0) * uSpread, -1.3 + (aHome.y + 1.7) * 1.3, aHome.z + 43.0);
+      // on a tall screen the aisle of ranks follows the line of sight, with the packet between
+      // its walls: a wall straight ahead would strobe as its rows went by
+      float axis = mix(4.5, 0.4 - (aHome.z + 43.0) * 0.14, uTall);
+      vec3 rank = vec3(axis + (aHome.x - 13.0) * uSpread, -1.3 + (aHome.y + 1.7) * 1.3, aHome.z + 43.0);
       vec3 go = mix(p, rank, e1);
       go.y += sin(e1 * 3.14159) * (0.6 + chance * 0.9);
       p = mix(go, aHome.xyz, e2);
@@ -379,6 +382,7 @@ precision highp float;
 ${COMMON}
 uniform sampler2D tAtlas;
 uniform vec3 uAt, uNextKey, uNextRim, uNextFog;
+uniform float uTall, uOut;
 varying vec3 vN, vWorld, vLocal, vSize, vTint;
 varying vec2 vUv;
 varying float vFace, vKind, vUnit, vGlow, vLayer;
@@ -413,6 +417,8 @@ void main() {
   float edge = 1.0 - smoothstep(0.0, max(0.022, fwidth(e.x) + fwidth(e.y)), min(e.x, e.y));
   col *= 1.0 - edge * 0.55;
   col = haze(col, vWorld, 0.009);
+  // paper rushing past close to the lens stays dim, for the same reason
+  col *= 1.0 - uTall * smoothstep(0.0, 0.2, uOut) * (0.3 + 0.4 * (1.0 - smoothstep(6.0, 30.0, dist)));
 
   if (vUnit > 0.0) {
     // as the next world draws its boxes, so that the hand-over shows no seam
@@ -443,7 +449,7 @@ export function createArt(THREE, { set, home }) {
   };
   const shared = {
     uTime: { value: 0 }, uPresence: { value: 0 }, uLampI: { value: 1 }, uCube: { value: new THREE.Vector3() },
-    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() },
+    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 },
   };
   const over = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   const material = (vertexShader, fragmentShader, uniforms = {}, extra = {}) =>
@@ -574,7 +580,7 @@ export function createArt(THREE, { set, home }) {
   geo.instanceCount = set.count;
   const tAtlas = { value: null };
   const next = { uNextKey: { value: new THREE.Color('#bfe4ff') }, uNextRim: { value: new THREE.Color('#29c7ff') }, uNextFog: { value: new THREE.Color('#05202c').multiplyScalar(0.55) } };
-  const envMat = material(ENV_VERT, ENV_FRAG, { tAtlas, ...next, uIn: { value: 0 }, uOut: { value: 0 }, uShut: { value: 0 }, uGrow: { value: 0 }, uKeep: { value: HOMED }, uDepT: { value: 0 }, uRate: { value: 1 }, uSpread: { value: 1 } },
+  const envMat = material(ENV_VERT, ENV_FRAG, { tAtlas, ...next, uIn: { value: 0 }, uOut: { value: 0 }, uShut: { value: 0 }, uGrow: { value: 0 }, uKeep: { value: HOMED }, uDepT: { value: 0 }, uRate: { value: 1 }, uSpread: { value: 1 }, uTall: { value: 0 } },
     {});
   const envelopes = mesh(geo, envMat);
 
@@ -624,7 +630,10 @@ export function createArt(THREE, { set, home }) {
       U.uKeep.value = s.keep;
       U.uDepT.value = s.departTime;
       U.uRate.value = s.rate;
-      U.uSpread.value = s.spread;
+      U.uSpread.value = s.tall ? 0.62 : 1;
+      U.uTall.value = s.tall ? 1 : 0;
+      // and night falls sooner there, so that the swarm does not flicker against the sunset
+      shared.uDusk.value = s.tall ? 0.7 * smooth(0, 0.22, s.out) : 0;
       geo.instanceCount = s.count;
       envelopes.visible = s.envelopes;
 

@@ -148,8 +148,7 @@ export default function createScene(ctx) {
         keep: Math.round(HOMED * [0.55, 0.8, 1][quality]),
         departTime: (t - u + LEAVES) * rate,
         rate,
-        // on a tall screen the ranks close in, so that both walls are in view
-        spread: camera.aspect < 1 ? 0.52 : 1,
+        tall: camera.aspect < 1,
         count: LEVELS[quality],
         arrive: smooth(HANDOVER - 0.8, HANDOVER, u),
         envelopes: u > HANDOVER - 0.8,
