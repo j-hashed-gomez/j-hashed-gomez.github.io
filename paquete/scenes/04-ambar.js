@@ -231,7 +231,7 @@ export default function createScene(ctx) {
       const quality = frame.quality ?? 2;
       const departing = mix > 0;
       aisle.update({
-        in: smooth(-0.2, 1.5, u), surge: 1 - smooth(1.5, 3.2, u), height, quality, departing, mine: plan?.carried ?? 20,
+        in: smooth(-0.2, 1.5, u), surge: 1 - smooth(1.5, 3.2, u), tall: camera.aspect < 1, height, quality, departing, mine: plan?.carried ?? 20,
         run: plan && tau >= plan.times.exit ? clamp((tau - plan.times.exit) / (calm ? 0.01 : 1.5)) : -1,
       });
       gear.update({ u, plan, tau, lang, calm, hover: buttons?.pick ?? 0 });

@@ -109,7 +109,7 @@ void main() {
   size *= mix(1.0, smoothstep(1.5, 8.0, distance(p, uCam)), mid);
 
   vec3 wireColor = vec3(0.012, 0.26, 0.55);
-  vec4 col = vec4(mix(wireColor, c.rgb, take), mix(0.55, c.a, take));
+  vec4 col = vec4(mix(wireColor, c.rgb, take), mix(0.3, c.a, take));
   // never thinner than two pixels, as the engine's boxes (vPx is its width in pixels)
   float dist = distance(p, uCam);
   float unit = dist / (projectionMatrix[1][1] * uRes * 0.5);
@@ -118,6 +118,24 @@ void main() {
   float wide = max(middle, unit * 2.0);
   col.rgb *= mix(1.0, max(middle / wide, 0.4), 0.8);
   vPx = wide / unit;
+
+  // red only takes its full strength once it has stopped travelling
+  col.a *= mix(1.0, 0.45 + 0.55 * smoothstep(0.86, 1.0, k), take);
+  col.rgb *= mix(1.0, 0.6 + 0.4 * smoothstep(0.86, 1.0, k), take);
+
+  // the calm version has no flights: the units draw into themselves, and each beam grows
+  // where it will stand, once the camera has arrived
+  if (uCalm > 0.5) {
+    float leaveNow = smoothstep(0.02, 0.4, k);
+    float grow = smoothstep(0.62, 1.0, uMix);
+    bool gone = uMix < 0.62;
+    p = gone ? aFrom.xyz : to;
+    size = gone ? vec3(1.2, aBox.x, aCut.x + 0.002) * (1.0 - leaveNow) : aToS * grow;
+    q = gone ? vec4(0.0, 0.0, 0.0, 1.0) : aToQ;
+    col = gone ? vec4(c.rgb, 0.0) : vec4(c.rgb, c.a * grow);
+    vPx = 100.0;
+    k = gone ? 0.0 : 1.0;
+  }
 
   vec3 world = p + turn(q, position * size);
   vP = world;
@@ -150,7 +168,9 @@ void main() {
   // as the unit it was
   float across = mix(vAcross.x, vAcross.y, vSide > 0.0 ? vLocal.z + 0.5 : 0.5 - vLocal.z);
   vec3 drawn = front(vP, n, across, vLocal.y + 0.5, vBox.y, vBox.z, vBox.w, vSide);
-  vec3 sheet = lit(vP, n, vec3(0.022, 0.027, 0.035) * vBox.w, 0.35);
+  // out of the rack its flanks show: brushed sheet with a row of pressed ribs
+  float rib = 0.7 + 0.3 * smoothstep(0.2, 0.5, abs(fract(vLocal.x * 5.0) - 0.5));
+  vec3 sheet = lit(vP, n, vec3(0.085, 0.1, 0.125) * vBox.w * rib, 0.7);
   vec3 unitColor = air(mix(sheet, drawn, step(n.x * vSide, -0.5)), vP);
 
   // as the box of the wall it will be (the engine's shading, core/matter.js)
@@ -169,8 +189,8 @@ void main() {
   col = mix(col, uFog, 1.0 - exp(-pow(dist * uDensity, 1.6)));
 
   // while it draws out, its arrises light up first
-  float becoming = smoothstep(0.2, 0.46, vK);
-  vec3 both = mix(unitColor + vec3(0.02, 0.4, 0.75) * edge * smoothstep(0.08, 0.3, vK) * 0.4, col, becoming);
+  float becoming = smoothstep(0.3, 0.6, vK); // it stays metal while it slides and draws out
+  vec3 both = mix(unitColor + vec3(0.02, 0.2, 0.38) * edge * smoothstep(0.14, 0.4, vK) * 0.22, col, becoming);
   gl_FragColor = vec4(both, 1.0);
 }`;
 

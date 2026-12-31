@@ -124,9 +124,10 @@ export const SMALL = 0.3;
 // Where the packet is (relative to the stage, or null to leave it on the fixed path) and how big.
 export function packetPose(u, plan, home, tall, calm = false) {
   const near = waiting(tall);
-  const go = io(span(u, 3.0, 4.7));
+  const go = io(span(u, 3.0, 4.9));
   let p = mix3(home, near, go);
-  let scale = lerp(1, SMALL, go);
+  // it draws in first and travels small: its bright faces do not sweep across the frame
+  let scale = lerp(1, SMALL, io(span(u, 2.2, 3.5)));
   if (!plan) return { p, scale };
   const tau = u - plan.at;
   if (tau <= 0) return { p, scale };

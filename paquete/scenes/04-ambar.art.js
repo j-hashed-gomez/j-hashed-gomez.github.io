@@ -383,8 +383,8 @@ void main() {
     mirror = vec3(0.004, 0.014, 0.024) * (0.4 + shelf) * post * exp(-wall * 0.07);
   } else {
     vec3 c = p + R * roof;
-    float strip = exp(-pow((abs(c.x) - 1.1) * 5.0, 2.0)) * smoothstep(0.02, 0.2, abs(fract((c.z - 10.2) / ${f(RACKS.pitch)}) - 0.5) * -1.0 + 0.45);
-    mirror += COLD * strip * 0.55 * exp(-roof * 0.045);
+    float strip = exp(-pow((abs(c.x) - 1.1) * 4.0, 2.0)) * step(-37.0, c.z);
+    mirror += COLD * strip * 0.32 * exp(-roof * 0.045);
   }
   float door = (-38.6 - p.z) / min(R.z, -1e-4);
   vec3 d = p + R * door;
@@ -407,7 +407,7 @@ void main() {
 const STRIP_FRAG = /* glsl */`
 varying vec3 vP, vN;
 void main() {
-  vec3 col = COLD * (vN.y < -0.5 ? 1.15 : 0.12);
+  vec3 col = COLD * (vN.y < -0.5 ? 0.85 : 0.1);
   gl_FragColor = vec4(air(col, vP) * (1.0 - uLeave), 1.0);
 }`;
 
@@ -615,10 +615,9 @@ export function createAisle(THREE, { shared }) {
   add(steel);
 
   // the strips of light overhead
-  const strips = new THREE.InstancedMesh(unitBox.clone(), shader(THREE, PLAIN_VERT, STRIP_FRAG, { ...shared, uShrink: { value: 1 } }), RACKS.count * 2);
-  for (let k = 0; k < RACKS.count; k++) {
-    for (let s = 0; s < 2; s++) strips.setMatrixAt(k * 2 + s, m.makeScale(0.11, 0.05, 2.1).setPosition(s ? 1.1 : -1.1, 5.1, rackZ(k)));
-  }
+  // (unbroken: travelling under dashes made the light beat)
+  const strips = new THREE.InstancedMesh(unitBox.clone(), shader(THREE, PLAIN_VERT, STRIP_FRAG, { ...shared, uShrink: { value: 1 } }), 2);
+  for (let s = 0; s < 2; s++) strips.setMatrixAt(s, m.makeScale(0.07, 0.05, 50).setPosition(s ? 1.1 : -1.1, 5.1, -13.5));
   add(strips);
 
   const door = add(new THREE.Mesh(new THREE.PlaneGeometry(16, 12), shader(THREE, PLAIN_VERT, DOOR_FRAG, { ...shared, uDrop: { value: 70 } },
@@ -651,7 +650,8 @@ export function createAisle(THREE, { shared }) {
       deviceMesh.visible = !s.departing;
       mirrored.visible = s.quality > 0;
       mist.forEach((sheet, i) => { sheet.visible = s.quality > 1 || (s.quality > 0 ? i % 2 === 0 : i === 2 || i === 4); });
-      amount.value = s.quality > 1 ? 1 : 1.6;
+      // a tall frame looks down on more of the floor: less of it
+      amount.value = (s.quality > 1 ? 1 : 1.6) * (s.tall ? 0.55 : 1);
     },
     dispose() { fronts.dispose(); },
   };
