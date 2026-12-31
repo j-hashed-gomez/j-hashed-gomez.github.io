@@ -205,7 +205,7 @@ export default function createScene(ctx) {
       const plan = outcome(decision);
       const tau = plan ? u - plan.at : -1;
       state = { u, plan, tau, dur };
-      const mix = u > HANDED ? frame.mix : 0; // only the way out takes the aisle apart
+      const mix = u > dur / 2 ? frame.mix : 0; // only the way out takes the aisle apart
 
       direct(frame, plan, tau);
 
@@ -231,7 +231,7 @@ export default function createScene(ctx) {
       const quality = frame.quality ?? 2;
       const departing = mix > 0;
       aisle.update({
-        in: smooth(-0.2, 1.5, u), height, quality, departing, mine: plan?.carried ?? 20,
+        in: smooth(-0.2, 1.5, u), surge: 1 - smooth(1.5, 3.2, u), height, quality, departing, mine: plan?.carried ?? 20,
         run: plan && tau >= plan.times.exit ? clamp((tau - plan.times.exit) / (calm ? 0.01 : 1.5)) : -1,
       });
       gear.update({ u, plan, tau, lang, calm, hover: buttons?.pick ?? 0 });
@@ -242,7 +242,7 @@ export default function createScene(ctx) {
       gear.objects[0].scale.setScalar(Math.max(0.001, 1 - smooth(0.18, 0.42, mix)));
       gear.objects[0].visible = mix < 0.42;
       leaving.update({ mix, height, on: departing });
-      group.visible = u > -0.7;
+      group.visible = u > -0.1;
       buttons?.show(u >= CUE_FROM && !plan && mix === 0 && u < dur - 3.6);
 
       return { open: 0, cube: offset, scale, matter: u < HANDED };

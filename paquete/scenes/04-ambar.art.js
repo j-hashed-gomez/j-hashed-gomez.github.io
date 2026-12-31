@@ -232,7 +232,7 @@ void main() {
 const LED_VERT = /* glsl */`
 attribute vec4 aLed, aFlow; // x y z side ; period, start, burst, vlan
 attribute float aLink;
-uniform float uMirror, uRes;
+uniform float uMirror, uRes, uSurge;
 varying vec3 vColor;
 varying vec2 vUv;
 void main() {
@@ -242,14 +242,14 @@ void main() {
   float train = step(since, aFlow.z);
   // frames within the train: the light answers to each one
   float frame = uCalm > 0.5 ? 1.0 : step(0.38, fract(since * 7.0));
-  float level = aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9;
+  float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0);
   vec3 c = vlanColor(aFlow.w);
   vColor = c * level * kept(aFlow.w, p) * uPower * (1.0 - uLeave);
   float d = distance(uCam, p);
   vColor *= exp(-pow(d / 50.0, 1.7));
   // never smaller than a pixel and a half: dimmer instead of sparkling
   float unit = d / (projectionMatrix[1][1] * uRes * 0.5);
-  vec2 size = vec2(0.056, 0.032);
+  vec2 size = vec2(0.056, 0.032) * (1.0 + uSurge * 0.8);
   vec2 drawn = max(size, vec2(unit * 1.5));
   vColor *= (size.x * size.y) / (drawn.x * drawn.y) * 0.5 + 0.5;
   vec2 grow = uMirror > 0.5 ? vec2(2.6, 7.0) : vec2(1.0);
@@ -506,6 +506,19 @@ function tubes(THREE, list, radius, segments) {
   return geo;
 }
 
+// Stage 3 files its envelopes into these too, so they are where it expects them
+// (the same curve as WORLDS.aisle).
+function bundles() {
+  return [[-3.2, 10], [-2.6, 30], [2.4, 10], [3.1, 10]].map(([x, vlan], b) => {
+    const way = [];
+    for (let i = 0; i < 74; i += 2) {
+      const z = 10 - i * 0.68;
+      way.push([x, 3.6 + b * 0.18 - Math.abs(Math.sin((z + b * 2) * 0.42)) * 0.5, z]);
+    }
+    return { way, radius: 0.019, vlan, period: 2.3 + b * 0.4, phase: b * 0.7, burst: 0.35 };
+  });
+}
+
 export function createAisle(THREE, { shared }) {
   const fronts = new THREE.CanvasTexture(paintFronts());
   fronts.anisotropy = 8;
@@ -550,17 +563,18 @@ export function createAisle(THREE, { shared }) {
   // and the two ends of every flow, exactly where its fibre leaves the face
   for (const e of ends) put([Math.sign(e.p[0]) * (FACE_X - 0.008), e.p[1], e.p[2]], Math.sign(e.p[0]), e, 0);
   const uRes = { value: 800 };
+  const uSurge = { value: 0 };
   const ledGeo = instanced(THREE, new THREE.PlaneGeometry(1, 1), link.length, {
     aLed: [4, new Float32Array(led)], aFlow: [4, new Float32Array(ledFlow)], aLink: [1, new Float32Array(link)],
   });
-  const ledMat = (mirror) => shader(THREE, LED_VERT, LED_FRAG, { ...shared, uMirror: { value: mirror }, uRes }, {
+  const ledMat = (mirror) => shader(THREE, LED_VERT, LED_FRAG, { ...shared, uMirror: { value: mirror }, uRes, uSurge }, {
     transparent: true, depthWrite: false, depthTest: !mirror, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
   add(new THREE.Mesh(ledGeo, ledMat(0)), 3);
   const mirrored = add(new THREE.Mesh(ledGeo, ledMat(1)), 2);
 
-  // fibre
-  const fibre = add(new THREE.Mesh(tubes(THREE, traffic, 0.011, 90), shader(THREE, FIBRE_VERT, FIBRE_FRAG, { ...shared })));
+  // fibre, and the four bundles that sag between the trays
+  const fibre = add(new THREE.Mesh(tubes(THREE, [...traffic, ...bundles()], 0.011, 90), shader(THREE, FIBRE_VERT, FIBRE_FRAG, { ...shared })));
   const uRun = { value: -1 }, uMine = { value: new THREE.Color() };
   const way = { way: PATH, period: 1, phase: 0, burst: 0, vlan: 20 };
   const path = add(new THREE.Mesh(tubes(THREE, [way], 0.034, 240), shader(THREE, FIBRE_VERT, PATH_FRAG, { ...shared, uRun, uMine })));
@@ -607,7 +621,9 @@ export function createAisle(THREE, { shared }) {
   }
   add(strips);
 
-  const door = add(new THREE.Mesh(new THREE.PlaneGeometry(16, 12), shader(THREE, PLAIN_VERT, DOOR_FRAG, { ...shared, uDrop: { value: 70 } })));
+  const door = add(new THREE.Mesh(new THREE.PlaneGeometry(16, 12), shader(THREE, PLAIN_VERT, DOOR_FRAG, { ...shared, uDrop: { value: 70 } },
+    // only light: before it comes on there is no dark shape standing there
+    { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), 2);
   door.position.set(0, FLOOR + 6, -38.7);
 
   const amount = { value: 1 };
@@ -627,6 +643,7 @@ export function createAisle(THREE, { shared }) {
     update(s) {
       uIn.value = s.in;
       uRes.value = s.height;
+      uSurge.value = s.surge;
       uRun.value = s.run < 0 ? -1 : s.run * pathLength;
       uMine.value.setRGB(...VL[s.mine]);
       floorColor.value.setRGB(...VL[s.mine]);
@@ -635,7 +652,6 @@ export function createAisle(THREE, { shared }) {
       mirrored.visible = s.quality > 0;
       mist.forEach((sheet, i) => { sheet.visible = s.quality > 1 || (s.quality > 0 ? i % 2 === 0 : i === 2 || i === 4); });
       amount.value = s.quality > 1 ? 1 : 1.6;
-      fibre.geometry.setDrawRange(0, Infinity);
     },
     dispose() { fronts.dispose(); },
   };
