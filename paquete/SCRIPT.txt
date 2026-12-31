@@ -90,12 +90,13 @@ Shots     1.6-7.2 SILENCE: very wide, a hewn block on a wet plain, lamps and low
           foot, its top out of frame, the packet tiny beside it, no words · low and close for
           the blows · pulls back with the burst · drifts slowly round the running system.
 Action    Strike it.
-Record    The packet rams it twice. The first blow leaves a hairline of light; the second sends
-          it across the face; it bursts into hundreds of cubes that stop in the air instead of
-          falling, gather into blocks of replicas, link up and serve requests.
+Record    The packet rams it twice. Each blow dents the stone and throws chips and dust; the
+          light splits it along the stones it is made of. It bursts into hundreds of cubes that
+          stop in the air instead of falling, fly in waves into blocks of replicas, link up one
+          by one and serve requests, and one service grows new replicas.
 Sound     Drone held back, a dull blow, a heavier one, rising strain, the burst and glass, a
-          click as each service docks, then a quiet steady figure.
-Becomes   The cubes flatten and their matter settles into layers above and below you.
+          click as each service docks, a rising run as one grows, a quiet steady figure.
+Becomes   Each service glides, whole, to an image layer of the next world and lays itself in it.
 
 7. 2021 · RED HAT, OPENSHIFT · 16 s — the image
 Rhythm    Precise: one layer, one beat.
