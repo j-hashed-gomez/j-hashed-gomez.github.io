@@ -27,7 +27,7 @@ const SHOTS = {
   low: view(844 / 390, [0.5, 0.2, 10], [0.2, -0.15, -6], 42, {
     title: { screen: [2.7, -0.9, -30, 9], cube: [0.2, 1.1, 0], meter: [-4.2, -1.5, 1.6, 3.6] },
     // beside the card when it comes; until then the volume control has that side
-    load: { screen: [3.3, 0.9, -6, 8.4], cube: [5.6, 0.6, 1.6], meter: [-4.2, -1.5, 1.6, 3.6] },
+    load: { screen: [3.0, 0.9, -6, 8.0], cube: [5.3, 0.6, 1.6], meter: [-4.2, -1.5, 1.6, 3.6] },
   }),
   tall: view(390 / 844, [0, 0.2, 14], [0, 0, -6], 52, {
     title: { screen: [0, -0.4, -30, 7], cube: [0, 0.3, 0], meter: [0, -3.8, 1, 3.8] },
