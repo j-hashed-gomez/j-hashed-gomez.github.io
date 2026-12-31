@@ -1,0 +1,148 @@
+// Stage 1. Run from the repository root:  node --test paquete/_tests/*.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { packetAt, ascii, REQUEST, TAPE_WINDOW, tapeLoads } from '../core/packet.js';
+import { STAGES, OUT } from '../core/timeline.js';
+import {
+  CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
+} from '../scenes/01-spectrum.tape.js';
+import { tube, onTube, warp, loadedCode, emit, typed, INK } from '../scenes/01-spectrum.art.js';
+import { pixels, hasGlyph } from '../scenes/01-spectrum.font.js';
+import { mixAt } from '../scenes/01-spectrum.sound.js';
+
+const block = packetAt(0).bytes;
+
+// Reads the tape back the way the machine does: by the length of each pulse.
+function decode({ cells }) {
+  const runs = [];
+  for (const c of cells) {
+    if (runs.length && runs[runs.length - 1].code === c) runs[runs.length - 1].n++;
+    else runs.push({ code: c, n: 1 });
+  }
+  assert.deepEqual(runs.slice(0, 2), [{ code: RED, n: CELLS.sync }, { code: CYAN, n: CELLS.sync }]);
+  const bits = [];
+  for (let i = 2; i < runs.length; i += 2) {
+    assert.equal(runs[i].code, YELLOW);
+    assert.equal(runs[i + 1].code, BLUE);
+    assert.equal(runs[i].n, runs[i + 1].n, 'the two pulses of a bit are equal');
+    bits.push(runs[i].n === CELLS.one ? 1 : 0);
+  }
+  return Array.from({ length: bits.length / 8 }, (_, k) => bits.slice(k * 8, k * 8 + 8).reduce((a, b) => (a << 1) | b, 0));
+}
+
+test('the stripes are the real block: flag, request and checksum, one pulse length per bit', () => {
+  const read = decode(tapeMap(block));
+  assert.deepEqual(read, block);
+  assert.equal(read[0], 0xff);
+  assert.deepEqual(read.slice(1, -1), ascii(REQUEST));
+  assert.equal(read.reduce((a, b) => a ^ b, 0), 0, 'parity closes the block');
+  assert.equal(tapeMap(block).starts.length, block.length);
+});
+
+test('the volume window decides whether the tape loads, and the packet records it', () => {
+  assert.equal(tapeLoads(AUTO_LEVEL), 1);
+  assert.equal(tapeLoads(TAPE_WINDOW[0] - 1), 2);
+  assert.equal(tapeLoads(TAPE_WINDOW[1] + 1), 2);
+  assert.deepEqual(packetAt(0).record, { volume: null, loads: 1 });
+  assert.deepEqual(packetAt(0, { volume: 15 }).record, { volume: 15, loads: 2 });
+  assert.match(packetAt(0, { volume: 90 }).note.es, /volumen 90 % · cargado a la segunda/);
+  assert.match(packetAt(0, { volume: 60 }).note.en, /volume 60%$/);
+  assert.deepEqual(packetAt(0, { volume: 15 }).bytes, block, 'the decision changes no byte of the block');
+});
+
+test('the wheel sweeps through both sides of the window, the same way every time', () => {
+  const seen = [];
+  for (let u = METER_FROM; u < AUTO; u += 0.05) seen.push(sweep(u));
+  assert.ok(Math.min(...seen) < TAPE_WINDOW[0] - 20 && Math.max(...seen) > TAPE_WINDOW[1] + 15);
+  const good = seen.filter((v) => tapeLoads(v) === 1).length / seen.length;
+  assert.ok(good > 0.3 && good < 0.55, `a good moment is ${Math.round(good * 100)}% of the time`);
+  assert.equal(sweep(0), AUTO_LEVEL);
+  assert.equal(sweep(8.2), sweep(8.2));
+});
+
+test('nobody can lose: every moment and level ends loaded before the scene leaves', () => {
+  const leave = STAGES[0].dur - OUT;
+  assert.ok(HINT_FROM < AUTO && AUTO < leave - 4);
+  for (let at = 0; at <= AUTO; at += 0.2) {
+    for (const level of [1, 30, 42, 60, 78, 90, 100]) {
+      const p = plan(at, level);
+      const end = (p.second ?? p.first).end;
+      assert.ok(end <= leave + 0.1, `loaded at ${end.toFixed(2)} (at ${at}, level ${level})`);
+      const s = stateAt(leave + 0.2, { at, value: level, by: 'visitor' });
+      assert.deepEqual([s.phase, s.bytes, s.error], ['done', TEXT_BYTES.length, 0]);
+      assert.ok(s.front > 0.99);
+    }
+  }
+});
+
+test('a wrong volume shows the report, rewinds and loads again', () => {
+  const d = { at: 7, value: 15, by: 'visitor' };
+  const p = plan(7, 15);
+  const phases = [];
+  for (let u = 7; u < 16; u += 0.05) {
+    const s = stateAt(u, d);
+    if (phases[phases.length - 1] !== s.phase) phases.push(s.phase);
+    assert.ok(s.error >= 0 && s.error <= 1);
+  }
+  assert.deepEqual(phases, ['pilot', 'sync', 'data', 'error', 'rewind', 'sync', 'data', 'done']);
+  assert.equal(stateAt(p.fail + 0.8, d).error, 1);
+  assert.ok(stateAt(p.fail + 0.8, d).bytes < 8, 'only a few bytes got in');
+  const good = { at: 7, value: 60, by: 'visitor' };
+  for (let u = 7; u < 16; u += 0.1) assert.equal(stateAt(u, good).error, 0);
+});
+
+test('left alone it sets itself and loads; before that nothing has started', () => {
+  assert.deepEqual([stateAt(3, null).phase, stateAt(3, null).bytes, stateAt(3, null).front], ['pilot', 0, 0]);
+  assert.equal(stateAt(AUTO + 3, { at: AUTO, value: 1, by: 'auto' }).level, AUTO_LEVEL);
+  // once the next stage is on screen the engine gives no decision
+  assert.equal(stateAt(19.5, null, 19).phase, 'done');
+});
+
+test('the tube closes on itself and its walls face inwards', () => {
+  for (const portrait of [false, true]) {
+    const t = tube(portrait);
+    const start = onTube(t, 0), end = onTube(t, t.length - 1e-6);
+    assert.ok(Math.hypot(start[0] - end[0], start[1] - end[1]) < 1e-3);
+    let before = start;
+    for (let s = 0.1; s < t.length; s += 0.1) {
+      const p = onTube(t, s);
+      assert.ok(Math.hypot(p[0] - before[0], p[1] - before[1]) < 0.11, 'no gaps');
+      assert.ok(p[0] * p[2] + p[1] * p[3] < 0, 'the normal points to the axis');
+      before = p;
+    }
+  }
+  const straight = warp(3, 2, 8);
+  assert.deepEqual(straight.map((v) => Math.round(v * 1000) / 1000), [3, 2, 0]);
+  const map = tapeMap(block);
+  for (let r = 0; r < 140; r++) assert.ok([RED, CYAN, BLUE, YELLOW].includes(loadedCode(map, tube(false), r)));
+});
+
+test('colours reach the screen as the machine had them', () => {
+  const aces = (x) => Math.min(1, Math.max(0, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)));
+  for (const hex of [INK.red, INK.cyan, INK.blue, INK.yellow, INK.white, INK.black]) {
+    emit(hex).forEach((c, i) => {
+      const shown = Math.pow(aces(c * 1.05), 1 / 2.2) * 255;
+      assert.ok(Math.abs(shown - parseInt(hex.substr(1 + i * 2, 2), 16)) < 2, `${hex} channel ${i}: ${shown}`);
+    });
+  }
+  assert.equal(Object.keys(INK).length, 15);
+});
+
+test('its own letters cover every text the screen and the control print', () => {
+  const texts = [REQUEST.replace(/\r\n/g, ''), 'Bytes: GET /jose', 'R Tape loading error, 0:1', '0 OK, 0:1', 'LOAD ""', 'VOLUMEN VOLUME << 0123456789%'];
+  for (const c of texts.join('')) assert.ok(hasGlyph(c), `missing ${JSON.stringify(c)}`);
+  for (const c of 'AgpqyjM0') for (const [x, y] of pixels(c)) assert.ok(x >= 0 && x < 8 && y >= 0 && y < 8);
+  assert.deepEqual(typed(TEXT_BYTES.length).slice(0, 4), REQUEST.split('\r\n').slice(0, 4));
+});
+
+test('the sound follows what is on screen', () => {
+  const at = (u, value) => mixAt(u, stateAt(u, value === undefined ? null : { at: 7, value, by: 'visitor' }));
+  assert.ok(at(3).pilot > 0 && at(3).data === 0);
+  assert.ok(at(9, 60).data > 0 && at(9, 60).pilot === 0);
+  assert.ok(at(9, 75).data > at(9, 45).data);
+  assert.ok(at(9, 95).drive > 4 && at(9, 60).drive === 1);
+  const fail = plan(7, 15).fail;
+  assert.deepEqual([at(fail + 0.5, 15).data, at(fail + 0.5, 15).pilot], [0, 0]);
+  assert.ok(at(plan(7, 15).rewind + 0.3, 15).whir > 0);
+  assert.deepEqual([at(16, 60).pilot, at(16, 60).data], [0, 0]);
+});
