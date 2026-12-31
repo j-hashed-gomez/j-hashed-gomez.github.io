@@ -28,7 +28,7 @@ vec3 untone(vec3 s) {
 
 export const Z0 = 13; // the nearest ring, behind the camera
 export const SYNC_RING = 30;
-export const SPEED = { data: 3, pilot: 11 }; // cells per second: under three changes a second anywhere
+export const SPEED = { data: 2, pilot: 8 }; // cells per second: under three changes a second anywhere
 
 export function tube(portrait) {
   const cell = 0.4;
@@ -147,8 +147,8 @@ void main() {
   }
   float high = code == ${CYAN} || code == ${YELLOW} ? 1.0 : -1.0;
   vec3 col = uTone[code];
-  // the head: one thin white ring running into the tube
-  col = mix(col, vec3(0.75), step(abs(r - front), 1.0) * step(0.001, uFront) * step(uFront, 0.999));
+  // the head: one thin pale ring running into the tube
+  col = mix(col, vec3(0.22), step(abs(r - front), 1.0) * step(0.001, uFront) * step(uFront, 0.999));
   // a weak signal loses pixels
   col *= 1.0 - step(h2, uDrop) * 0.9;
   float face = 1.0 - 0.3 * max(n.y * -1.0, 0.0) - 0.16 * max(n.y, 0.0);
@@ -173,7 +173,9 @@ void main() {
   float chosen = step(h3, 0.56);
   float column = floor(hash(h1 * 31.0) * 8.0), level = floor(hash(h2 * 57.0) * 23.0), row = floor(hash(h3 * 91.0) * 15.0);
   // the lowest courses land first
-  float fly = uCalm > 0.5 ? step(2.2, uT) : smoothstep(0.0, 1.0, (uT - 1.0 - delay * 0.4 - level * 0.042) / 1.5);
+  // (calm: no flight; a few at a time they fade out here and in there)
+  float swap = 1.3 + h1 * 1.4;
+  float fly = uCalm > 0.5 ? step(swap, uT) : smoothstep(0.0, 1.0, (uT - 1.0 - delay * 0.4 - level * 0.042) / 1.5);
   size.y += grow * uCell * (0.6 + 1.9 * h2 * h2) * (1.0 - fly);
   p += normal * grow * size.y * 0.5 * (1.0 - fly);
   float side = q.x < 0.0 ? -1.0 : 1.0;
@@ -187,10 +189,11 @@ void main() {
   deep = normalize(cross(tangent, normal));
   size = mix(size, vec3(0.32, 0.14, 0.3), fly * chosen);
   size *= 1.0 - (1.0 - chosen) * smoothstep(0.0, 0.7, uT - 1.3 - delay);
+  size *= mix(1.0, smoothstep(0.0, 0.45, abs(uT - swap)), uCalm * chosen);
   // gone as the cabinets themselves arrive
-  size *= 1.0 - smoothstep(0.0, 1.0, uCalm > 0.5 ? uT - 3.0 : uT - 3.9 - h1 * 0.4);
+  size *= 1.0 - smoothstep(0.0, 1.0, uCalm > 0.5 ? uT - 3.4 : uT - 3.9 - h1 * 0.4);
   // nothing in the lens, and nothing in front of the packet while flying
-  size *= mix(1.0, smoothstep(2.0, 9.0, distance(p, cameraPosition - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz)), smoothstep(0.0, 0.5, fly));
+  size *= mix(1.0, smoothstep(2.0, 9.0, distance(p, cameraPosition - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz)), smoothstep(0.3, 1.2, uT));
 
   // phosphor: a few steps of one green, the lamps among them bright
   float lamp = step(0.9, hash(h1 * 13.0 + h2));

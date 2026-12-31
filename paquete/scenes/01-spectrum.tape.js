@@ -45,6 +45,8 @@ export function sweep(u) {
 }
 
 export const WINDOW = TAPE_WINDOW;
+// Seconds the reading head takes to run the length of the tube: unhurried, but home before leaving.
+const reach = (from) => Math.min(1.7, 15.3 - from);
 
 // The load as a function of the decision: when each thing happens, in seconds of the scene.
 export function plan(at, level) {
@@ -73,7 +75,7 @@ export function stateAt(u, decided, dur = 19) {
   const second = p.second && u >= p.rewind;
   const a = second ? p.second : p.first;
   s.attempt = second ? 1 : 0;
-  s.front = smooth(a.data, a.data + 1.1, u);
+  s.front = smooth(a.data, a.data + reach(a.data), u);
   const full = TEXT_BYTES.length;
   const share = clamp((u - a.data - 0.25) / Math.max(0.1, a.end - a.data - 0.25));
   s.bytes = Math.floor(share * full);
@@ -91,8 +93,8 @@ export function stateAt(u, decided, dur = 19) {
   if (p.second && u >= p.rewind - 0.3 && u < p.second.sync) s.error = Math.min(s.error || (second ? 1 : 0), 1 - smooth(p.rewind - 0.3, p.rewind + 0.1, u));
   if (second && u < p.second.sync) {
     s.phase = 'rewind';
-    s.rewinding = smooth(p.rewind, p.rewind + 0.7, u);
-    s.front = smooth(p.first.data, p.first.data + 1.1, p.fail) * (1 - s.rewinding);
+    s.rewinding = smooth(p.rewind, p.rewind + 0.95, u);
+    s.front = smooth(p.first.data, p.first.data + reach(p.first.data), p.fail) * (1 - s.rewinding);
     s.bytes = Math.round(7 * (1 - s.rewinding));
   }
   if ((p.ok || second) && u >= a.end) {

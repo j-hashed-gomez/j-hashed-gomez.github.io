@@ -18,9 +18,9 @@ const SHOTS = {
   wide: {
     title: { eye: [0.9, 0.5, 11.4], aim: [0, -1.0, -6], fov: 46, screen: [2.7, -0.9, -30, 8], cube: [0, 0, 0], meter: [0, -2.35, 1, 4.6] },
     ready: { eye: [0, 0.3, 9.4], aim: [0, -0.7, -5], fov: 43, screen: [2.0, -0.6, -22, 7], cube: [0, 0.15, 0], meter: [0, -2.05, 1, 4.6] },
-    load: { eye: [-0.5, 0.2, 10], aim: [-0.2, -0.15, -6], fov: 42, screen: [1.7, 0.15, -6, 8.4], cube: [-4.0, -0.5, 1.6], meter: [-3.9, -2.3, 1.6, 3.4] },
-    card: { eye: [-1.2, 0.2, 10.6], aim: [-1.5, -0.1, -6], fov: 43, screen: [1.9, 0.6, -6, 8], cube: [4.1, -1.6, 1.0], meter: [-3.9, -2.75, 1.6, 3.4] },
-    error: { eye: [0, 0.1, 10], aim: [0, 0, -6], fov: 42, screen: [1.7, 0.1, -2, 8.8], cube: [-5.3, 1.3, 0.5], meter: [-3.9, -1.5, 1.2, 3.2] },
+    load: { eye: [0.5, 0.2, 10], aim: [0.2, -0.15, -6], fov: 42, screen: [-1.4, 0.15, -6, 8.4], cube: [4.2, -0.5, 1.6], meter: [4.0, -2.3, 1.6, 3.4] },
+    card: { eye: [-0.3, 0.2, 10.6], aim: [-0.5, -0.1, -6], fov: 43, screen: [0.7, 0.7, -6, 7.8], cube: [4.7, -1.4, 1.0], meter: [4.0, -2.3, 1.6, 3.4] },
+    error: { eye: [0, 0.1, 10], aim: [0, 0, -6], fov: 42, screen: [-1.7, 0.1, -2, 8.8], cube: [5.1, 1.3, 0.5], meter: [4.0, -1.5, 1.2, 3.2] },
   },
   tall: {
     title: { eye: [0.4, 0.5, 14], aim: [0, -1.4, -6], fov: 54, screen: [0, -0.4, -30, 6], cube: [0, 0.3, 0], meter: [0, -2.4, 1, 3.6] },
@@ -38,17 +38,14 @@ export function composition(set, s, u, calm) {
   const p = s.plan;
   let shot = mixShot(set.title, set.ready, ease((u - 1) / (METER_FROM - 1)));
   if (p) {
-    shot = mixShot(shot, set.load, ease((u - p.first.sync) / 1.6));
+    shot = mixShot(shot, set.load, ease((u - p.first.sync) / 2.4));
     if (!p.ok) {
       const gone = ease((u - p.fail + 0.05) / 0.6) * (1 - ease((u - p.rewind - 0.1) / 1.0));
       shot = mixShot(shot, set.error, calm ? Math.round(gone) : gone);
     }
   }
-  const k = ease((u - 11.4) / 1.4);
-  shot = mixShot(shot, set.card, k);
-  // on its way across a wide screen the packet passes under the words, not over them
-  if (set === SHOTS.wide) shot.cube[1] -= 1.5 * Math.sin(Math.PI * k);
-  return shot;
+  // the packet is already on the right, clear of the side the card comes in on
+  return mixShot(shot, set.card, ease((u - 11.2) / 2.4));
 }
 
 export default function createScene(ctx) {
