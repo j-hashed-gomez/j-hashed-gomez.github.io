@@ -183,6 +183,9 @@ void main() {
     s *= mix(1.0, smoothstep(1.5, 8.0, distance(p, cameraPosition)), mid);
   }
   c.rgb *= 1.0 - mid * 0.35 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
+  // the camera flies between the pieces here: the near ones stay dim so they cannot strobe
+  float transit = smoothstep(0.0, 0.12, uMix) * (1.0 - smoothstep(0.88, 1.0, uMix));
+  c.rgb *= mix(1.0, 0.12 + 0.88 * smoothstep(9.0, 28.0, distance(p, cameraPosition)), transit);
 
   vec3 local = turn(q, position * s);
   vec4 world = vec4(p + local, 1.0);
