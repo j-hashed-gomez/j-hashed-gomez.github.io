@@ -21,13 +21,14 @@ import { LOOKS } from './scenes/worlds.js';
 
 const params = readParams(location.search);
 const data = window.CV_DATA;
-let lang = pickLanguage(params.lang, document.cookie, navigator.language);
+let lang = pickLanguage(params.lang, document.cookie);
 const remember = () => { document.cookie = `selectedLanguage=${lang};max-age=31536000;path=/;SameSite=Lax`; };
 if (params.lang) remember();
 
 function refuse(message) {
   const s = STRINGS[lang];
   document.documentElement.lang = lang;
+  document.body.classList.remove('booting');
   document.body.classList.add('refused');
   document.getElementById('refusal-text').textContent = s[message];
   document.getElementById('refusal-cv').textContent = s.cv;
@@ -59,9 +60,23 @@ function start() {
   const sky = createSky();
   const matter = createMatter();
   const dust = createDust();
-  const journey = createJourney();
-  const rings = createRings();
-  world.add(sky.mesh, matter.mesh, dust.mesh, journey.mesh, rings.mesh);
+  world.add(sky.mesh, matter.mesh, dust.mesh);
+  // The closing line stands upright on tall and on short screens, where the response sits beside it.
+  const upright = () => innerHeight > innerWidth || innerHeight <= 520;
+  let vertical = upright();
+  let journey = null;
+  let rings = null;
+  function layLine() {
+    for (const old of [journey, rings]) {
+      if (!old) continue;
+      world.remove(old.mesh);
+      old.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    }
+    journey = createJourney(vertical);
+    rings = createRings(vertical);
+    world.add(journey.mesh, rings.mesh);
+  }
+  layLine();
   const cube = createCube();
   const post = createPost(renderer);
 
@@ -86,7 +101,7 @@ function start() {
       group.position.fromArray(ANCHORS[i]);
       group.visible = false;
       world.add(group);
-      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm() };
+      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical };
     },
     release(ctx) {
       ctx.group.traverse((o) => {
@@ -221,16 +236,27 @@ function start() {
     dirty = true;
   }
   resize();
-  addEventListener('resize', resize);
+  addEventListener('resize', () => {
+    resize();
+    if (vertical === upright()) return;
+    // the screen turned: the line and the stages built around it are laid out again
+    vertical = upright();
+    layLine();
+    for (const i of stages.held()) stages.drop(i);
+    matter.forget();
+    fallbacks.clear();
+  });
   const pace = { sum: 0, frames: 0, good: 0 };
+  // Judged over at least two seconds, however slow the frames are.
   function adapt(dt) {
-    if (frozen || params.quality !== null || document.hidden || dt > 0.25) return;
+    if (frozen || params.quality !== null || document.hidden || dt > 5) return;
     pace.sum += dt;
-    if (++pace.frames < 90) return;
+    pace.frames++;
+    if (pace.sum < 2 || pace.frames < 3) return;
     const mean = pace.sum / pace.frames;
     pace.sum = pace.frames = 0;
     const budget = touch ? 1 / 30 : 1 / 60;
-    if (mean > budget * 1.3 && level > 0) { level--; pace.good = 0; resize(); }
+    if (mean > budget * 1.3 && level > 0) { level = mean > budget * 4 ? 0 : level - 1; pace.good = 0; resize(); }
     else if (mean < budget * 1.08 && level < 2 && ++pace.good >= 4) { level++; pace.good = 0; resize(); }
   }
 
@@ -251,23 +277,25 @@ function start() {
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
   // What must stay uncovered: the whole line once unfolded, otherwise the cube and its layers.
-  function subject(size, open, unfold) {
+  function subject(size, open, line) {
     camera.updateMatrixWorld();
     cube.group.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const around = (centre, radius) => [right, up].flatMap((axis) => [-1, 1].map((s) => centre.clone().addScaledVector(axis, s * radius)));
     const points = [];
-    if (unfold > 0) {
-      for (let s = 0; s <= 9; s += 0.125) points.push(new THREE.Vector3().fromArray(journeyPoint(s)));
-      for (const a of ANCHORS) points.push(...around(new THREE.Vector3().fromArray(a), 11));
+    if (line) {
+      for (let s = 0; s <= 9; s += 0.125) points.push(new THREE.Vector3().fromArray(journeyPoint(s, vertical)));
+      for (let s = 0; s <= 9; s++) points.push(...around(new THREE.Vector3().fromArray(journeyPoint(s, vertical)), 16));
       return screenBox(points, size);
     }
-    if (open < 0.45) points.push(...around(cube.group.position, 1.6 * cube.group.scale.x));
+    points.push(...around(cube.group.position, 1.6 * cube.group.scale.x));
     if (open > 0.02) {
       for (const p of cube.panes()) {
+        if (p.body) continue;
+        const half = 0.35 + 0.65 * open;
         for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) {
-          points.push(new THREE.Vector3(p.centre[0] * open + sx * p.w, p.centre[1] * open + sy * p.h, p.centre[2] * open).applyMatrix4(cube.group.matrixWorld));
+          points.push(new THREE.Vector3(p.centre[0] * open + sx * p.w * half, p.centre[1] * open + sy * p.h * half, p.centre[2] * open).applyMatrix4(cube.group.matrixWorld));
         }
       }
     }
@@ -278,12 +306,20 @@ function start() {
     return box;
   }
   let framing = null;
-  function compose(at, size, { open, unfold }) {
-    const { top, bottom, words } = ui.reserved(at, { failed: stages.failed(at.i), unfold });
+  // Place the cube where the shot wants it; then, if words are on screen (or the packet is
+  // open), move and zoom just enough that nothing covers it and nothing leaves the frame.
+  function compose(at, size, shot, { open, unfold, hint }) {
+    const line = unfold > 0 || revealAt(at.t) > 0.97;
+    const d0x = -shot.x * size.width / 2, d0y = shot.y * size.height / 2;
+    camera.setViewOffset(size.width, size.height, d0x, d0y, size.width, size.height);
+    camera.updateProjectionMatrix();
+    const { top, bottom, words } = ui.reserved(at, { failed: stages.failed(at.i), unfold, hint });
     framing = null;
-    if (!words && open <= 0) return;
-    const box = subject(size, open, unfold);
-    const alone = fit(box, { x: 8, y: top, w: size.width - 16, h: bottom - top }, size.width, size.height, Math.min(1, open * 2));
+    // while pulling out, ease into keeping the whole line inside the frame
+    const pull = line ? 1 : smooth(0.6, 0.97, revealAt(at.t));
+    if (!words && open <= 0 && pull <= 0) return;
+    const box = subject(size, open, pull > 0);
+    const alone = fit(box, { x: 8, y: top, w: size.width - 16, h: bottom - top }, size.width, size.height, Math.max(pull, Math.min(1, open * 2)));
     let { zoom, dx, dy } = alone;
     if (words) {
       const free = freeArea({ ...size, top, bottom, words: words.box, centred: words.centred });
@@ -293,9 +329,9 @@ function start() {
       dy = lerp(alone.dy, beside.dy, words.k);
     }
     camera.zoom = zoom;
-    camera.setViewOffset(size.width, size.height, dx, dy, size.width, size.height);
+    camera.setViewOffset(size.width, size.height, dx + d0x * zoom, dy + d0y * zoom, size.width, size.height);
     camera.updateProjectionMatrix();
-    framing = { id: words?.id ?? null, words: words?.box ?? null, top, size, open, unfold };
+    framing = { id: words?.id ?? null, words: words?.box ?? null, top, size, open, line: pull > 0 };
   }
 
   function draw() {
@@ -320,7 +356,7 @@ function start() {
     const decision = decisionFor(i, action, u);
     const size = { width: innerWidth, height: innerHeight };
     const portrait = size.height > size.width;
-    const shot = shotAt(at.t, { calm: calm(), portrait, aspect: size.width / size.height });
+    const shot = shotAt(at.t, { calm: calm(), portrait, vertical, aspect: size.width / size.height });
     camera.aspect = size.width / size.height;
     camera.fov = shot.fov;
     camera.zoom = 1;
@@ -348,15 +384,6 @@ function start() {
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; }
     }
 
-    // Camera a little further back while the packet is open, so every layer fits.
-    if (open > 0) {
-      const extra = portrait ? 0.12 : 0.1;
-      camera.position.add(projector.set(0, 0, shot.dist * extra * open).applyQuaternion(camera.quaternion));
-    }
-    // Leave room below the cube for the words.
-    const titled = 1 - smooth(5.5, 8.5, at.t);
-    camera.translateY(-shot.dist * ((portrait ? 0.075 : 0.03) + titled * (portrait ? 0.02 : 0.08)) * (1 - reveal));
-    camera.translateY(-shot.dist * (portrait ? 0.12 : 0.095) * open);
     camera.updateMatrixWorld();
 
     const time = calm() ? at.t * 0.3 : at.t;
@@ -364,33 +391,35 @@ function start() {
     cube.group.position.set(home[0], home[1] + Math.sin(time * 0.8) * 0.08, home[2]);
     // Seen from far away it stays a bright point at the end of the line.
     cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25));
-    const look = { accent: hexOf(lookA.accent, lookB.accent, k) };
-
+    const accent = hexOf(lookA.accent, lookB.accent, k);
+    const mu = matter.uniforms;
+    blend(lookA.key, lookB.key, k, mu.uKey.value);
+    blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
     const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, open, time, t: at.t, look,
+    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+      style: stages.scene(heading)?.style ?? 0, open, time, t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
-    compose(at, size, { open, unfold });
+    compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
 
-    const mu = matter.uniforms;
+    mu.uGrammar.value = from;
+    mu.uCube.value.copy(cube.group.position);
     mu.uMix.value = from === to ? 0 : mix;
     mu.uTime.value = time;
     mu.uCalm.value = calm() ? 1 : 0;
     mu.uDensity.value = lerp(lerp(lookA.density, lookB.density, k), 0.0004, reveal);
-    blend(lookA.key, lookB.key, k, mu.uKey.value);
     blend(lookA.rim, lookB.rim, k, mu.uRim.value);
     blend(lookA.haze, lookB.haze, k, mu.uFog.value).multiplyScalar(0.55);
 
     blend(lookA.bg, lookB.bg, k, sky.uniforms.uBg.value);
-    blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value);
     projector.copy(cube.group.position).project(camera);
     sky.uniforms.uFocus.value.set(projector.x * 0.5 + 0.5, projector.y * 0.5 + 0.5);
     sky.uniforms.uAspect.value = camera.aspect;
     projector.set(camera.position.x, camera.position.y - 2, camera.position.z - 1000).project(camera);
     sky.uniforms.uHorizon.value = clamp(projector.y * 0.5 + 0.5, -0.5, 1.5);
 
-    dust.uniforms.uColor.value.set(`#${look.accent}`).multiplyScalar(0.4 * (1 - reveal * 0.6));
+    dust.uniforms.uColor.value.set(`#${accent}`).multiplyScalar(0.4 * (1 - reveal * 0.6));
     dust.uniforms.uScale.value = (height * camera.zoom) / (2 * Math.tan((camera.fov * Math.PI) / 360));
     dust.uniforms.uTime.value = time;
     journey.uniforms.uReveal.value = reveal;
@@ -408,7 +437,7 @@ function start() {
     ui.update({
       at, packet, panes: cube.panes(), open, unfold, action, decision, failed: stages.failed(i), reveal, heading,
       project(what) {
-        if (typeof what === 'number') projector.fromArray(ANCHORS[what]);
+        if (typeof what === 'number') projector.fromArray(journeyPoint(what, vertical));
         else {
           cube.group.updateMatrixWorld();
           projector.fromArray(what).applyMatrix4(cube.group.matrixWorld);
@@ -426,7 +455,8 @@ function start() {
   function tick(now) {
     if (!running) return;
     requestAnimationFrame(tick);
-    const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+    // real time, so a slow machine sees the same film; capped only against long stalls
+    const dt = last === null ? 0 : Math.min(1, (now - last) / 1000);
     adapt(last === null ? 0 : (now - last) / 1000);
     last = now;
     if (!frozen) {
@@ -456,6 +486,7 @@ function start() {
     dirty = false;
     try {
       draw();
+      document.body.classList.remove('booting');
       // Ready once what is on screen is really there.
       const at = locate(state.t);
       if ([at.from, at.to].every((j) => stages.scene(j) || stages.failed(j))) document.body.dataset.ready = String(at.t.toFixed(2));
@@ -478,11 +509,12 @@ function start() {
   window.paquete = {
     // Where the words and the subject ended up, to check that they never overlap.
     layout() {
-      return framing && { id: framing.id, words: framing.words, top: framing.top, subject: subject(framing.size, framing.open, framing.unfold) };
+      return framing && { id: framing.id, words: framing.words, top: framing.top, subject: subject(framing.size, framing.open, framing.line) };
     },
     render(t) {
       state.t = clamp(t, 0, TOTAL);
       draw();
+      document.body.classList.remove('booting');
     },
     get t() { return state.t; },
     get held() { return stages.held(); },

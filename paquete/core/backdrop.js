@@ -70,10 +70,10 @@ export function createDust() {
   return { mesh: points, uniforms: material.uniforms };
 }
 
-export function createJourney() {
+export function createJourney(vertical) {
   const curve = new THREE.Curve();
-  curve.getPoint = (k, target = new THREE.Vector3()) => target.fromArray(journeyPoint(k * 9));
-  const geo = new THREE.TubeGeometry(curve, 1400, 1.0, 8, false);
+  curve.getPoint = (k, target = new THREE.Vector3()) => target.fromArray(journeyPoint(k * 9, vertical));
+  const geo = new THREE.TubeGeometry(curve, 1200, 1.1, 8, false);
   const uv = geo.attributes.uv;
   const colors = new Float32Array(uv.count * 3);
   const a = new THREE.Color();
@@ -105,13 +105,13 @@ export function createJourney() {
 }
 
 // Each era leaves a ring on the line, where it happened. They only exist in the final view.
-export function createRings() {
-  const geo = new THREE.TorusGeometry(10.5, 0.55, 8, 64);
+export function createRings(vertical) {
+  const geo = new THREE.TorusGeometry(9, 0.8, 8, 64);
   const group = new THREE.Group();
   const rings = ANCHORS.map((anchor, i) => {
     const material = new THREE.MeshBasicMaterial({ color: `#${ERA_COLORS[i]}`, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
     const ring = new THREE.Mesh(geo, material);
-    ring.position.fromArray(anchor);
+    ring.position.fromArray(journeyPoint(i, vertical));
     group.add(ring);
     return ring;
   });

@@ -1,4 +1,4 @@
-// The packet. The only source of the bytes shown on screen (and, later, written to jose.pcap).
+// The packet: the only source of the bytes shown on screen.
 // Addresses are reserved for documentation: RFC 5737 (IPv4), RFC 7042 (MAC), RFC 2606 (names).
 
 export const ADDR = {
@@ -77,8 +77,9 @@ export function packetAt(stage, decisions = {}) {
       { es: 'bloque de cinta: marca, datos y paridad', en: 'tape block: flag, data and parity' });
   }
   if (stage === 1) {
-    const lines = REQUEST.split('\r\n').filter(Boolean);
-    return build('ebcdic', lines.map((l, i) => [i ? l.split(':')[0].toUpperCase() : 'GET', ebcdic(l)]),
+    // every line with its CR LF, and the empty line that ends the request
+    const lines = REQUEST.match(/[^\n]*\n/g);
+    return build('ebcdic', lines.map((l, i) => [i === 0 ? 'GET' : l === '\r\n' ? 'CRLF' : l.split(':')[0].toUpperCase(), ebcdic(l)]),
       { es: 'la misma petición en EBCDIC (CP037)', en: 'the same request in EBCDIC (CP037)' });
   }
   const vlan = stage === 3 || stage === 4 ? (decisions.vlan ?? DEFAULTS.vlan) : null;

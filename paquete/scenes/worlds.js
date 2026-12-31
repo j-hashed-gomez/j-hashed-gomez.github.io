@@ -9,12 +9,12 @@ const rgb = (hex, k = 1) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i,
 export const LOOKS = [
   { bg: '020206', haze: '0c0718', key: 'ffffff', rim: '6a86a0', accent: '3fe8ff', density: 0.05 },
   { bg: '000301', haze: '03190b', key: 'a8ffc0', rim: '39ff7a', accent: '39ff7a', density: 0.042 },
-  { bg: '030305', haze: '1d1206', key: 'ffe0b0', rim: 'ffb04a', accent: 'ffb04a', density: 0.03 },
-  { bg: '010407', haze: '05202c', key: 'bfe4ff', rim: '29c7ff', accent: '29c7ff', density: 0.045 },
+  { bg: '030305', haze: '1d1206', key: 'ffe0b0', rim: 'ffb04a', accent: 'ffb04a', density: 0.018 },
+  { bg: '010407', haze: '05202c', key: 'bfe4ff', rim: '29c7ff', accent: '29c7ff', density: 0.034 },
   { bg: '050001', haze: '1c0306', key: 'ffc0c0', rim: 'ff2d4a', accent: 'ff4058', density: 0.026 },
-  { bg: '010102', haze: '0a0b10', key: 'c8d4ff', rim: '8ea2ff', accent: 'ffd9a0', density: 0.022 },
+  { bg: '010102', haze: '0a0b10', key: 'c8d4ff', rim: '8ea2ff', accent: 'ffd9a0', density: 0.012 },
   { bg: '040203', haze: '1a080b', key: 'ffffff', rim: 'ff6a5a', accent: 'ff5a4a', density: 0.032 },
-  { bg: '01030a', haze: '0a1a3a', key: 'b8ccff', rim: '5aa0ff', accent: '4fd0ff', density: 0.028 },
+  { bg: '01030a', haze: '0a1a3a', key: 'b8ccff', rim: '5aa0ff', accent: '4fd0ff', density: 0.015 },
   { bg: '020208', haze: '120a2a', key: 'd8d0ff', rim: '9a7bff', accent: '34f0c8', density: 0.03 },
   { bg: '010208', haze: '0b1024', key: 'ffffff', rim: 'bcd8ff', accent: 'cfe6ff', density: 0.02 },
 ];
@@ -174,8 +174,8 @@ function laser(f) {
 
 function monolith(f) {
   const r = f.rand;
-  const stone = rgb('2c3446', 0.8), light = rgb('ffc478');
-  const S = 1.14, yaw = 0.42, centre = [0, 1.5, -15];
+  const stone = rgb('465270', 0.85), light = rgb('ffc478');
+  const S = 1.75, yaw = 0.42, centre = [0, 6, -24];
   const place = (x, y, z) => [centre[0] + x * Math.cos(yaw) + z * Math.sin(yaw), centre[1] + y, centre[2] - x * Math.sin(yaw) + z * Math.cos(yaw)];
   // The block itself: 12 x 18 x 10 stones, set so close it reads as one mass.
   for (let ix = 0; ix < 12; ix++) {
@@ -191,7 +191,7 @@ function monolith(f) {
   const crack = (x, y, angle, steps, width) => {
     for (let i = 0; i < steps; i++) {
       angle += (r() - 0.5) * 1.1;
-      const len = 0.28 + r() * 0.34;
+      const len = 0.45 + r() * 0.52;
       const nx = x + Math.cos(angle) * len, ny = y + Math.sin(angle) * len;
       if (Math.abs(nx) > 6 * S || Math.abs(ny) > 9 * S) return;
       const w = width * (1 - (i / steps) * 0.75);
@@ -205,12 +205,12 @@ function monolith(f) {
       x = nx; y = ny;
     }
   };
-  crack(0.6, -1.2, 1.7, 34, 0.085);
-  crack(0.6, -1.2, -1.45, 26, 0.085);
-  crack(1.0, 2.0, 0.35, 14, 0.04);
-  crack(0.1, 0.6, 3.0, 16, 0.04);
-  crack(0.5, -4.0, -0.3, 12, 0.035);
-  crack(0.9, 5.2, 2.6, 10, 0.03);
+  crack(0.6, -3.5, 1.7, 34, 0.15);
+  crack(0.6, -3.5, -1.45, 26, 0.15);
+  crack(1.2, 0.0, 0.35, 14, 0.07);
+  crack(0.1, -2.0, 3.0, 16, 0.07);
+  crack(0.5, -8.0, -0.3, 12, 0.06);
+  crack(0.9, 6.0, 2.6, 10, 0.05);
 }
 
 function layers(f) {
@@ -241,12 +241,12 @@ function city(f) {
   const concrete = rgb('121c34'), beacon = rgb('4fd0ff');
   for (let ix = 0; ix < 17; ix++) {
     for (let iz = 0; iz < 16; iz++) {
-      const x = (ix - 8) * 1.9 + (r() - 0.5) * 0.5;
-      const z = 9 - iz * 2.6 + (r() - 0.5) * 0.8;
+      const x = (ix - 8) * 3.1 + (r() - 0.5) * 0.9;
+      const z = 14 - iz * 3.9 + (r() - 0.5) * 1.2;
       let h = 0.8 + Math.pow(r(), 2.2) * 7.5;
       if (Math.abs(x) < 4.5 && z > -9) h = Math.min(h, 3.6);
       if (z > 2) h = Math.min(h, 2.4);
-      const w = 0.8 + r() * 0.7;
+      const w = 1.4 + r() * 1.2;
       const floors = 9;
       for (let k = 0; k < floors; k++) {
         const taper = k > 6 && h > 4 ? 0.7 : 1;
@@ -278,19 +278,30 @@ function fleet(f) {
   });
 }
 
-function line(f) {
+function line(f, ctx) {
   const r = f.rand;
   const o = ANCHORS[9];
-  const rel = (p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+  const teal = rgb('34f0c8'), violet = rgb('8a6bff');
+  // The line of forty years. Near the arrival it is still five strands, braiding into one.
   for (let i = 0; i < 2600; i++) {
-    const s = (i / 2600) * 9;
-    const p = journeyPoint(s);
-    const a = i * 0.21;
-    // the last stretch is where the camera stands until it pulls out: keep it faint
-    const near = 1 - 0.75 * Math.max(0, (s - 8.6) / 0.4);
-    const c = rgb(ERA_COLORS[Math.round(s)]);
-    const rad = 2.5 + r() * 3;
-    f.add(rel([p[0] + Math.cos(a) * rad, p[1] + Math.sin(a) * rad - 0.2, p[2]]), [0.2 * near, 0.2 * near, 0.9 + r() * 1.2], [c[0] * near, c[1] * near, c[2] * near], 0.9);
+    const near = i < 1100;
+    const s = near ? 9 - ((i + 0.5) / 1100) * 1.1 : ((i - 1100) / 1500) * 7.9;
+    const p = journeyPoint(s, ctx.vertical);
+    const q = journeyPoint(Math.min(9, s + 0.01), ctx.vertical);
+    const back = journeyPoint(Math.max(0, s - 0.01), ctx.vertical);
+    const dir = [q[0] - back[0], q[1] - back[1]];
+    const len = Math.hypot(...dir) || 1;
+    const angle = Math.atan2(dir[1], dir[0]);
+    const side = [-dir[1] / len, dir[0] / len];
+    const dist = (9 - s) * 45;
+    const strand = i % 5;
+    const radius = near ? 3.4 * Math.min(1, Math.max(0, (dist - 1) / 18)) : 3 + r() * 4;
+    const ph = strand * 1.2566 + dist * 0.3;
+    const c = near ? (strand % 2 ? violet : teal) : rgb(ERA_COLORS[Math.round(s)]);
+    const off = Math.cos(ph) * radius;
+    const size = near ? [1.0, 0.07, 0.07] : [1.2 + r() * 1.6, 0.3, 0.3];
+    f.add([p[0] - o[0] + side[0] * off, p[1] - o[1] + side[1] * off, p[2] - o[2] + Math.sin(ph) * radius * (near ? 1 : 0.3)],
+      size, c, near ? 0.75 : 0.9, [0, 0, 1, angle]);
   }
 }
 

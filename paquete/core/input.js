@@ -13,6 +13,8 @@ export function createInput(surface, on) {
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const control = e.target.closest?.('button, a');
+    // inside a panel that scrolls, the arrows and paging keys belong to the panel
+    if (e.target.closest?.('.scrolls') && /^(Arrow|Page|Home|End| )/.test(e.key)) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') on.step(4);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') on.step(-4);
     else if (e.key === 'Home') on.jump(0);

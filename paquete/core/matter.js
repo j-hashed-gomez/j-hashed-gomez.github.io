@@ -8,7 +8,8 @@ precision highp float;
 attribute vec3 aPA, aSA, aPB, aSB;
 attribute vec4 aQA, aCA, aQB, aCB, aSeed;
 uniform float uMix, uTime, uCalm;
-uniform int uMotionA, uMotionB;
+uniform int uMotionA, uMotionB, uGrammar;
+uniform vec3 uCube;
 uniform vec3 uOriginA, uOriginB;
 varying vec3 vNormal, vWorld, vLocal, vSize;
 varying vec4 vColor;
@@ -56,31 +57,132 @@ void move(int motion, vec3 O, inout vec3 p, inout vec3 s, inout vec4 q, inout ve
   }
 }
 
+// Each boundary has its own way of turning one world into the next (see SCRIPT.txt).
+// Matter leaves A, passes through a shape W of its own, and settles into B.
+vec4 about(vec3 axis, float a) { return vec4(axis * sin(a * 0.5), cos(a * 0.5)); }
+float ease3(float a, float b, float x) { return smoothstep(a, b, x); }
+
 void main() {
   vec3 pa = aPA, sa = aSA, pb = aPB, sb = aSB;
   vec4 qa = aQA, ca = aCA, qb = aQB, cb = aCB;
   move(uMotionA, uOriginA, pa, sa, qa, ca);
   move(uMotionB, uOriginB, pb, sb, qb, cb);
+  vec3 A = uOriginA, B = uOriginB;
+  int g = uCalm > 0.5 ? -1 : uGrammar;
 
-  float k = clamp(uMix * 1.7 - aSeed.x * 0.7, 0.0, 1.0);
-  k = k * k * (3.0 - 2.0 * k);
-  float mid = sin(k * 3.14159265);
-  vec3 p = mix(pa, pb, k);
-  vec3 s = mix(sa, sb, k);
-  vec4 q = normalize(mix(qa, dot(qa, qb) < 0.0 ? -qb : qb, k));
-  vec4 c = mix(ca, cb, k);
+  vec3 W = mix(pa, pb, 0.5), Ws = mix(sa, sb, 0.5);
+  vec4 Wq = vec4(0.0, 0.0, 0.0, 1.0);
+  vec3 tint = mix(ca.rgb, cb.rgb, 0.5);
+  float glow = mix(ca.a, cb.a, 0.5);
+  float order = aSeed.x, spread = 0.7;
 
-  if (uCalm < 0.5 && mid > 0.0) {
-    vec3 axis = mix(uOriginA, uOriginB, k);
-    vec2 out2 = p.xy - axis.xy;
-    float ang = aSeed.y * 6.2832 + k * 2.6;
-    p.xy += normalize(out2 + 0.001) * mid * (1.6 + aSeed.z * 3.0) + vec2(cos(ang), sin(ang)) * mid * 1.4;
-    s = mix(s, vec3(min(s.x, 0.16), min(s.y, 0.16), max(s.z, 0.5 + aSeed.z)), mid * 0.75);
-    c.a += mid * aSeed.w * aSeed.w * 0.6;
-    c.rgb *= 1.0 - mid * 0.45 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
-    s *= mix(1.0, smoothstep(2.0, 9.0, distance(p, cameraPosition)), mid);
-    q = normalize(mix(q, vec4(0.0, 0.0, 0.0, 1.0), mid));
+  if (g == 0) {
+    // pixels gain depth, turn phosphor and stack, from the floor up, into columns
+    float side = aSeed.z < 0.5 ? -1.0 : 1.0;
+    float col = floor(fract(aSeed.z * 7.31) * 2.0);
+    float row = floor(aSeed.y * 15.0);
+    float level = floor(aSeed.x * 14.0);
+    W = vec3(B.x + side * (4.8 + col * 2.6), B.y - 4.6 + level * 0.66, B.z + 34.0 - row * 3.4);
+    Ws = vec3(1.3, 0.6, 3.1);
+    tint = vec3(0.012, 0.13, 0.04) * (0.7 + 0.6 * step(0.5, fract(level * 0.5))); glow = 0.25;
+    order = level / 14.0 * 0.9 + aSeed.y * 0.1; spread = 0.3;
+  } else if (g == 1) {
+    // panels hinge flat into envelopes, in a domino run, and pour downhill
+    order = clamp((A.z + 10.0 - pa.z) / 44.0 + aSeed.y * 0.08, 0.0, 1.0); spread = 0.9;
+    W = vec3(mix(pa.x, pb.x, 0.35), A.y + 1.6 + (pa.y - A.y) * 0.45, mix(pa.z, pb.z, 0.45));
+    Ws = vec3(0.85, 0.035, 0.56);
+    Wq = about(vec3(0.0, 0.0, 1.0), (pa.x < A.x ? -1.0 : 1.0) * 0.22);
+    tint = vec3(0.19, 0.11, 0.035); glow = 0.5;
+  } else if (g == 2) {
+    // envelopes stand on edge and slide, unit after unit, into their slots
+    float lane = pb.x < B.x ? -1.0 : 1.0;
+    float unit = floor(aSeed.y * 14.0);
+    W = vec3(B.x + lane * 3.1, B.y - 3.6 + floor(aSeed.z * 9.0) * 0.8, mix(A.z - 12.0, B.z + 8.0, unit / 13.0));
+    Ws = vec3(0.07, 0.62, 1.7);
+    Wq = vec4(0.0, 0.0, 0.0, 1.0);
+    tint = mix(vec3(0.5, 0.2, 0.03), vec3(0.02, 0.3, 0.55), aSeed.w) * 0.55; glow = 0.7;
+    order = aSeed.z * 0.75 + aSeed.y * 0.25; spread = 0.65;
+  } else if (g == 3) {
+    // units thin into wires of light the camera flies along, then the wires string a wall
+    // two flat beds of parallel wires, above and below, like trunking
+    float lane = floor(aSeed.z * 30.0);
+    float deck = mod(lane, 2.0) < 0.5 ? -1.0 : 1.0;
+    float across = floor(lane * 0.5) - 7.0;
+    W = vec3(B.x + across * 1.15, B.y + deck * (3.3 + abs(across) * 0.12), mix(A.z - 4.0, B.z + 8.0, floor(aSeed.y * 9.0) / 8.0));
+    Ws = vec3(0.028, 0.028, 8.4);
+    tint = across < 0.0 ? vec3(0.02, 0.45, 0.85) : vec3(0.95, 0.04, 0.09); glow = 0.55;
+    order = aSeed.x; spread = 0.3;
+  } else if (g == 4) {
+    // beams shorten into stones that close ranks, all at once, into one block
+    vec3 heart = B + vec3(0.0, 6.0, -24.0);
+    W = heart + (pb - heart) * 1.45;
+    Ws = sb * 0.62; Wq = qb;
+    // still warm from the beams, cooling into stone as they close
+    tint = mix(vec3(0.13, 0.012, 0.03), vec3(0.04, 0.055, 0.12), step(0.5, aSeed.w)); glow = 0.45;
+    order = aSeed.x; spread = 0.12;
+  } else if (g == 5) {
+    // stones flatten into wide sheets that settle above and below, then draw in
+    W = vec3(B.x + (pb.x - B.x) * 1.7, pb.y, B.z + (pb.z - B.z) * 1.7);
+    Ws = vec3(sb.x * 1.6, 0.03, sb.z * 1.6); Wq = qb;
+    tint = cb.rgb * 1.4; glow = cb.a * 0.6 + 0.1;
+    order = clamp(abs(pb.y - B.y) / 7.0, 0.0, 1.0); spread = 0.9;
+  } else if (g == 6) {
+    // layers drop to the ground as floor plates and the floors raise a city, bottom up
+    W = vec3(pb.x, B.y - 5.6, pb.z);
+    Ws = vec3(sb.x * 1.1, 0.07, sb.z * 1.1);
+    tint = vec3(0.08, 0.22, 0.6); glow = 0.9;
+    order = clamp((pb.y - B.y + 7.0) / 9.0, 0.0, 1.0) * 0.85 + aSeed.y * 0.15; spread = 1.4;
+  } else if (g == 7) {
+    // towers come apart into small packets that file into their lanes
+    W = vec3(pb.x, mix(pa.y, pb.y, 0.5) + 1.2, pa.z);
+    Ws = vec3(0.2); glow = 1.0; tint = cb.rgb;
+    order = 1.0 - clamp((pa.y - A.y + 7.0) / 10.0, 0.0, 1.0) * 0.8 - aSeed.y * 0.2; spread = 1.0;
+  } else if (g == 8) {
+    // five lanes twist round one another and close into a single strand
+    float strand = floor(aSeed.z * 5.0);
+    float len = aSeed.y * 44.0;
+    float r = 3.6 * smoothstep(1.0, 20.0, len);
+    float ph = strand * 1.2566 + len * 0.3 - uTime * 0.7;
+    vec3 dir = normalize(vec3(-1.0, 0.36, 0.0));
+    vec3 side = vec3(-dir.y, dir.x, 0.0);
+    W = B + dir * len + side * cos(ph) * r + vec3(0.0, 0.0, sin(ph) * r);
+    Ws = vec3(1.1, 0.075, 0.075);
+    Wq = about(vec3(0.0, 0.0, 1.0), atan(dir.y, dir.x));
+    tint = mod(strand, 2.0) < 0.5 ? vec3(0.02, 0.8, 0.55) : vec3(0.28, 0.14, 1.0); glow = 0.8;
+    order = aSeed.x; spread = 0.35;
   }
+
+  float k = clamp(uMix * (1.0 + spread) - order * spread, 0.0, 1.0);
+  // there, a hold in which the intermediate shape can be seen, and on
+  float h1 = ease3(0.0, 0.4, k), h2 = ease3(0.62, 1.0, k);
+  float mid = sin(k * 3.14159265);
+  vec3 p; vec3 s; vec4 q; vec4 c;
+  if (g < 0) {
+    float e = k * k * (3.0 - 2.0 * k);
+    p = mix(pa, pb, e); s = mix(sa, sb, e);
+    q = normalize(mix(qa, dot(qa, qb) < 0.0 ? -qb : qb, e));
+    c = mix(ca, cb, e);
+  } else {
+    // two eased legs that overlap, so nothing stops dead in the middle
+    p = mix(mix(pa, W, h1), pb, h2);
+    s = mix(mix(sa, Ws, h1), sb, h2);
+    vec4 q1 = normalize(mix(qa, dot(qa, Wq) < 0.0 ? -Wq : Wq, h1));
+    q = normalize(mix(q1, dot(q1, qb) < 0.0 ? -qb : qb, h2));
+    c = mix(mix(ca, vec4(tint, glow), h1), cb, h2);
+    if (g == 1) {
+      // swung on their lower edge as they fold down
+      float swing = sin(h1 * 3.14159265) * (pa.x < A.x ? -1.0 : 1.0);
+      q = normalize(q + about(vec3(0.0, 0.0, 1.0), swing * 1.5) - vec4(0.0, 0.0, 0.0, 1.0));
+      p.y += sin(h2 * 3.14159265) * 1.1;
+    }
+    if (g == 7) p.y += sin(h2 * 3.14159265) * 0.8;
+    // keep the way clear: nothing through the cube, nothing in the lens
+    vec3 d = p - uCube;
+    float l = length(d);
+    if (l < 3.2) p = uCube + d / max(l, 0.001) * mix(l, 3.2, mid);
+    s *= mix(1.0, smoothstep(1.5, 8.0, distance(p, cameraPosition)), mid);
+  }
+  c.rgb *= 1.0 - mid * 0.35 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
 
   vec3 local = turn(q, position * s);
   vec4 world = vec4(p + local, 1.0);
@@ -129,7 +231,7 @@ void main() {
     vec2 f = abs(fract(g * vec2(5.0, 6.0) + 0.5) - 0.5);
     float h = fract(sin(dot(cell + floor(vWorld.xz * 0.6), vec2(12.9898, 78.233)) + vSeed * 17.0) * 43758.5453);
     float lit = step(0.72, h) * step(f.x, 0.26) * step(f.y, 0.22);
-    col += mix(vec3(1.0, 0.55, 0.18), vec3(0.2, 0.75, 1.0), step(0.91, h)) * lit * 0.85;
+    col += mix(vec3(1.0, 0.55, 0.18), vec3(0.2, 0.75, 1.0), step(0.91, h)) * lit * 1.5;
   }
   if (motion == 2 && n.y > 0.5) {
     // the flap of an envelope
@@ -165,7 +267,7 @@ export function createMatter() {
     fragmentShader: FRAG,
     uniforms: {
       uMix: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 }, uDensity: { value: 0.03 },
-      uMotionA: { value: 0 }, uMotionB: { value: 0 },
+      uMotionA: { value: 0 }, uMotionB: { value: 0 }, uGrammar: { value: 0 }, uCube: { value: new THREE.Vector3() },
       uOriginA: { value: new THREE.Vector3() }, uOriginB: { value: new THREE.Vector3() },
       uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     },

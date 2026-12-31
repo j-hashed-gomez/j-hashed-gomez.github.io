@@ -6,6 +6,9 @@ import { hex, hexdump } from './packet.js';
 import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
+// When each stage's card comes in (seconds into the stage).
+export const CARD_FROM = [12, 9.2, 9, 9.2, 9.8, 12, 8, 9.6, 7, 2.6];
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -102,7 +105,6 @@ export function createUI({ data, on, touch }) {
     }));
     $('btn-see').textContent = s.seeCv;
     $('btn-again').textContent = s.again;
-    $('finale-note').textContent = s.recreation;
   }
 
   function hexView(packet) {
@@ -147,13 +149,32 @@ export function createUI({ data, on, touch }) {
     }
     show(box, open > 0.7 ? (open - 0.7) / 0.3 : 0);
     if (open <= 0.7) return;
-    panes.forEach((p, i) => {
-      const node = box.children[i];
+    const portrait = innerHeight > innerWidth;
+    panes.forEach((p) => {
+      const node = box.children[p.index];
       if (!node) return;
-      const portrait = innerHeight > innerWidth;
       const [cx, cy, cz] = p.centre.map((v) => v * open);
-      const [x, y] = project([portrait ? cx - p.w / 2 : cx, cy + p.h / 2, cz]);
-      node.style.transform = portrait ? `translate(${x}px, ${y - 4}px) translate(0, -100%)` : `translate(${x}px, ${y - 10}px) translate(-50%, -100%)`;
+      // the body's name hangs under the cube; each header's sits on its own pane
+      const [x, y] = p.body ? project([0, -1.55, 0]) : project([portrait ? cx - p.w / 2 : cx, cy + p.h / 2, cz]);
+      const align = p.body ? 'translate(-50%, 0)' : portrait ? 'translate(0, -100%)' : 'translate(-50%, -100%)';
+      node.style.transform = `translate(${x}px, ${p.body ? y + 6 : y - 6}px) ${align}`;
+    });
+  }
+
+  // Year labels on the final line: above or below their ring, never on top of one another.
+  function placeMarks(marks, project) {
+    const placed = [];
+    STAGES.forEach((s, k) => {
+      const [x, y] = project(k);
+      const node = marks.children[k];
+      const w = node.offsetWidth, h = node.offsetHeight;
+      const tries = [[-w / 2, k % 2 ? 12 : -12 - h], [-w / 2, k % 2 ? -12 - h : 12], [14, -h / 2], [-14 - w, -h / 2]];
+      const free = tries.map(([dx, dy]) => ({ x: x + dx, y: y + dy, w, h }))
+        .find((a) => placed.every((b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y));
+      node.style.visibility = free ? '' : 'hidden';
+      if (!free) return;
+      placed.push(free);
+      node.style.transform = `translate(${free.x.toFixed(1)}px, ${free.y.toFixed(1)}px)`;
     });
   }
 
@@ -162,12 +183,11 @@ export function createUI({ data, on, touch }) {
   function timing(at, failed) {
     const { t, i, u, dur } = at;
     // The last stage keeps its second half for the response, so its card comes early.
-    const last = i === STAGES.length - 1;
-    const from = i === 0 ? 10 : last ? IN + 1 : Math.max(IN + 1.6, dur * 0.4);
-    const until = last ? 7.8 : dur - OUT + 1.4;
+    const from = CARD_FROM[i];
+    const until = i === STAGES.length - 1 ? 7.8 : dur - OUT + 1.4;
     const has = !failed && card(i);
     return {
-      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.8, t) },
+      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
       card: {
         v: has ? smooth(from, from + 0.8, u) * (1 - smooth(until - 0.6, until, u)) : 0,
         k: has ? smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)) : 0,
@@ -177,34 +197,61 @@ export function createUI({ data, on, touch }) {
 
   const boxOf = (node) => ({ x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight });
 
+  // The one-line hint: how visible it is (v) and whether room is held for it (k).
+  function hintAt(at, { action, decision, failed }) {
+    if (!action || decision || failed) return { v: 0, k: 0 };
+    // a hint that is not acted on goes away before the card arrives; it does not nag
+    const end = Math.min(action.auto, action.from + 4.6, CARD_FROM[at.i] - 1.1);
+    const clear = 1 - timing(at, false).intro.v;
+    $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
+    return {
+      v: smooth(action.from, action.from + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
+      k: smooth(action.from - 0.8, action.from, at.u) * (1 - smooth(end, end + 0.8, at.u)),
+    };
+  }
+
   // The words that need room at this instant, as { k, box, centred }, and the usable height.
-  function reserved(at, { failed, unfold }) {
+  function reserved(at, { failed, unfold, hint }) {
+    const root = document.documentElement.style;
+    const header = $('btn-cv').getBoundingClientRect().bottom;
+    const route = $('route').getBoundingClientRect().top;
+    root.setProperty('--head', `${Math.ceil(header + 8)}px`);
+    root.setProperty('--foot', `${Math.ceil(innerHeight - route + 6)}px`);
     const when = timing(at, failed);
-    const top = $('btn-cv').getBoundingClientRect().bottom + 8;
-    const bottom = $('route').getBoundingClientRect().top - 6;
+    const top = header + 8;
+    const bottom = route - 6;
     let words = null;
     if (unfold > 0) {
       finale();
       const node = $('finale');
       const box = boxOf(node);
-      box.x -= box.w / 2; // centred with a CSS translate
-      words = { k: smooth(0, 0.5, unfold), box, centred: true, id: 'finale' };
+      const centred = getComputedStyle(node).translate !== 'none';
+      if (centred) box.x -= box.w / 2; // centred with a CSS translate
+      words = { k: smooth(0, 0.5, unfold), box, centred, id: 'finale' };
     } else if (when.intro.k > 0) {
       const box = boxOf($('intro'));
       box.x -= box.w / 2;
       words = { k: when.intro.k, box, centred: true, id: 'intro' };
     } else if (when.card.k > 0) {
       words = { k: when.card.k, box: boxOf($('card')), centred: false, id: 'card' };
+    } else if (hint.k > 0) {
+      const box = boxOf($('hint'));
+      box.x -= box.w / 2;
+      words = { k: hint.k, box, centred: true, id: 'hint' };
     }
     return { top, bottom, words };
   }
 
   return {
     reserved,
+    hintAt,
     setLanguage,
     setSound,
     hexOpen: (open) => {
+      const was = !$('hex').hidden;
       $('hex').hidden = !open;
+      // the panel takes the keyboard so it can be scrolled, and gives it back when closed
+      if (open && !was) $('hex').focus({ preventScroll: true });
       document.body.classList.toggle('hex-open', open);
       $('btn-hex').setAttribute('aria-pressed', String(open));
     },
@@ -218,19 +265,15 @@ export function createUI({ data, on, touch }) {
       const intro = when.intro.v;
       show($('intro'), intro);
       show($('card'), when.card.v);
-      $('card').style.transform = `translateY(${((1 - when.card.v) * 14).toFixed(1)}px)`;
+      $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
 
-      let hint = 0;
-      if (action && !decision && !failed) {
-        hint = smooth(action.from, action.from + 0.6, u) * (1 - smooth(action.auto - 0.3, action.auto, u));
-        $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
-      }
-      show($('hint'), hint * (1 - intro));
+      show($('hint'), hintAt(at, { action, decision, failed }).v);
 
       finale();
       const unfolded = smooth(0.4, 1, unfold);
       show($('finale'), unfolded);
-      $('finale').style.transform = `translateY(${((1 - unfolded) * 40).toFixed(1)}px)`;
+      // it unfolds upwards from its lower edge
+      $('finale').style.clipPath = unfolded < 1 ? `inset(${((1 - unfolded) * 100).toFixed(1)}% 0 0 0)` : 'none';
 
       ticks.forEach((b, k) => {
         b.classList.toggle('on', k === heading);
@@ -249,10 +292,7 @@ export function createUI({ data, on, touch }) {
       show(marks, markOpacity);
       if (markOpacity > 0) {
         if (!marks.childElementCount) marks.append(...STAGES.map((s) => el('span', '', String(s.year))));
-        STAGES.forEach((s, k) => {
-          const [x, y] = project(k);
-          marks.children[k].style.transform = `translate(${x}px, ${y}px) translate(-50%, ${k % 2 ? '14px' : '-30px'})`;
-        });
+        placeMarks(marks, project);
       }
     },
   };

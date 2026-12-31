@@ -1,10 +1,9 @@
-// Same language mechanism as the rest of the site: ?lang wins and is remembered in the
-// CV's cookie; otherwise that cookie; otherwise the browser language.
-export function pickLanguage(forced, cookie, browser) {
+// Same language as the CV (resume.js): its cookie, otherwise English. ?lang wins and is
+// remembered in that cookie.
+export function pickLanguage(forced, cookie) {
   if (forced) return forced;
-  const m = cookie.match(/(?:^|;\s*)selectedLanguage=(es|en)/);
-  if (m) return m[1];
-  return /^es\b/i.test(browser || '') ? 'es' : 'en';
+  const m = cookie.match(/(?:^|; )selectedLanguage=([^;]*)/);
+  return m && (m[1] === 'es' || m[1] === 'en') ? m[1] : 'en';
 }
 
 export const STRINGS = {

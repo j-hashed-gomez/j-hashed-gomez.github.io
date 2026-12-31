@@ -8,7 +8,12 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="paquete/paquete.css">
 </head>
-<body>
+<body class="booting">
+  <div id="boot">
+    <p><b>GET /jose</b></p>
+    <p id="boot-text" role="status">Cargando… · Loading…</p>
+    <a href="resume.html">Ir al CV · Go to the CV</a>
+  </div>
   <canvas id="stage" role="img" aria-label="GET /jose"></canvas>
 
   <header class="bar">
@@ -40,10 +45,9 @@
     <p id="finale-role"></p>
     <p class="actions"><a id="btn-see" href="resume.html"></a><button type="button" id="btn-again"></button></p>
     <ol id="finale-jobs"></ol>
-    <p class="note" id="finale-note"></p>
   </section>
 
-  <aside id="hex" class="scrolls" hidden>
+  <aside id="hex" class="scrolls" tabindex="0" aria-labelledby="hex-title" hidden>
     <h2 id="hex-title"></h2>
     <p id="hex-note"></p>
     <ul id="hex-legend"></ul>
@@ -67,6 +71,20 @@
   </noscript>
 
   <script src="resume-data.js"></script>
-  <script type="module" src="paquete/main.js"></script>
+  <script>
+    // If any part of the journey cannot be loaded, say so and offer the CV.
+    function paqueteFailed() {
+      if (!document.body.classList.contains('booting')) return;
+      document.getElementById('boot-text').textContent =
+        'No se ha podido cargar el viaje. · The journey could not be loaded.';
+    }
+    addEventListener('error', paqueteFailed);
+    setTimeout(function () {
+      if (document.body.classList.contains('booting')) {
+        document.getElementById('boot-text').textContent = 'Sigue cargando… · Still loading…';
+      }
+    }, 15000);
+  </script>
+  <script type="module" src="paquete/main.js" onerror="paqueteFailed()"></script>
 </body>
 </html>

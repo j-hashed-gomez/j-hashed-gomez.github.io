@@ -1,4 +1,4 @@
-// Stage 5. Replace this file to build the stage in full (see ../SCENES.txt).
+// Stage 5.
 import transit from './transit.js';
 
-export default transit('laser');
+export default transit('laser', { self: 3.8, style: 0 });

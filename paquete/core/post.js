@@ -84,7 +84,7 @@ export function createPost(renderer) {
       mips.forEach((m, i) => {
         down.uniforms.tMap.value = source.texture;
         down.uniforms.uTexel.value.set(1 / source.width, 1 / source.height);
-        down.uniforms.uCut.value = i ? 0 : 0.7;
+        down.uniforms.uCut.value = i ? 0 : 0.78;
         draw(down, m);
         source = m;
       });

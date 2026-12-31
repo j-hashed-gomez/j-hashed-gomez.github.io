@@ -1,4 +1,5 @@
-// Stage 6. Replace this file to build the stage in full (see ../SCENES.txt).
+// Stage 6.
 import transit from './transit.js';
 
-export default transit('monolith');
+// The hint waits until the silence has been heard.
+export default transit('monolith', { style: 2, from: 9 });

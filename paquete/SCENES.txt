@@ -1,7 +1,7 @@
 BUILDING A SCENE
 
-Each stage lives in its own file, scenes/NN-name.js. Replace that file; nothing in core/,
-main.js or paquete.html needs to change. Read SCRIPT.txt for what each scene has to be.
+Each stage is one module, scenes/NN-name.js. It plugs into the engine through the interface
+below; SCRIPT.txt describes what each scene shows.
 
   export default function createScene(ctx) { return { ... }; }
 
@@ -17,9 +17,10 @@ ctx
 
 The object you return (all members optional)
   look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
+  style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
   cue                the single action: { id, hint, from, auto, hold?, value? }
                        from  seconds into the stage when the hint appears
-                       auto  seconds when it happens by itself
+                       auto  seconds when it happens by itself (Infinity: only by hand)
                        hint  'open' or 'unfold' (texts in core/i18n.js)
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
@@ -38,7 +39,7 @@ frame
 
 Rules
   * update() must be a pure function of frame: no accumulation, no clocks. ?t= depends on it.
-  * The camera path is fixed. Keep the space between camera and cube clear.
+  * The camera path and shots are fixed (core/path.js). Keep camera-to-cube space clear.
   * Never more than 3 flashes a second. In the calm version, no shakes or rushes.
   * New text goes in both languages.
   * A scene that throws is skipped; do not rely on that.
@@ -46,7 +47,8 @@ Rules
 Matter
   makeForm(anchor, motion, seed) gives 2600 boxes: form.add(position, size, linearRGB, glow,
   turn), then form.finish(). Coordinates are relative to the anchor. motion picks a GPU
-  animation (MOTION in core/form.js). The engine morphs one form into the next by itself.
+  animation (MOTION in core/form.js). The engine turns each form into the next, with a
+  different movement at every boundary (core/matter.js).
 
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en

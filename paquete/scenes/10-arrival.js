@@ -1,5 +1,5 @@
 // Stage 10, the arrival: seen from outside, the journey is one line of light, and the
-// response unfolds from it. The closing action replaces "open the packet".
+// response unfolds from it.
 import transit from './transit.js';
 
 const base = transit('line');

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { STAGES, STARTS, TOTAL, IN, OUT, landing, locate } from '../core/timeline.js';
-import { stageCoord, shotAt, pointAt, ANCHORS } from '../core/path.js';
+import { stageCoord, shotAt, pointAt, journeyPoint, ANCHORS, SHOTS } from '../core/path.js';
 import { ADDR, REQUEST, ascii, ebcdic, checksum, ethernetFrame, packetAt, hexdump, tapeBlock } from '../core/packet.js';
 import { readParams } from '../core/params.js';
 import { pickLanguage, STRINGS, stageCard } from '../core/i18n.js';
@@ -14,6 +14,7 @@ import { createStages } from '../core/stages.js';
 import { rng, monotone } from '../core/math.js';
 import { MATTER, makeForm } from '../core/form.js';
 import { tapeSamples } from '../core/audio.js';
+import { arrange } from '../core/cube.js';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 
@@ -55,7 +56,11 @@ test('one camera path: forward only, without jumps', () => {
   }
   assert.equal(stageCoord(TOTAL), 9);
   ANCHORS.forEach((a, i) => pointAt(i).forEach((v, k) => assert.ok(Math.abs(v - a[k]) < 1e-9)));
+  for (const vertical of [false, true]) journeyPoint(9, vertical).forEach((v, k) => assert.ok(Math.abs(v - ANCHORS[9][k]) < 1e-9));
   assert.deepEqual(shotAt(42.5), shotAt(42.5));
+  for (let i = 0; i < 10; i++) {
+    for (const key of SHOTS[i]) assert.ok(key[0] >= 0 && key[0] <= STAGES[i].dur, `shot outside stage ${i + 1}`);
+  }
 });
 
 test('monotone interpolation never overshoots', () => {
@@ -133,8 +138,8 @@ test('URL parameters fix time, language and decisions', () => {
 test('language: URL, then the CV cookie, then the browser', () => {
   assert.equal(pickLanguage('en', 'selectedLanguage=es', 'es-ES'), 'en');
   assert.equal(pickLanguage(null, 'a=1; selectedLanguage=es', 'en-GB'), 'es');
-  assert.equal(pickLanguage(null, '', 'es-ES'), 'es');
-  assert.equal(pickLanguage(null, '', 'fr-FR'), 'en');
+  assert.equal(pickLanguage(null, ''), 'en'); // resume.js's default, whatever the browser says
+  assert.equal(pickLanguage(null, 'selectedLanguage=fr'), 'en');
   assert.deepEqual(Object.keys(STRINGS.es), Object.keys(STRINGS.en));
 });
 
@@ -194,4 +199,28 @@ test('no unseeded randomness, wall clock or outside requests in the piece', () =
   const page = fs.readFileSync(path.join(root, 'paquete.html'), 'utf8');
   assert.match(page, /<meta name="robots" content="noindex, nofollow">/);
   assert.doesNotMatch(page, /https?:\/\//);
+});
+
+test('the EBCDIC view holds the whole request, line ends included', () => {
+  const p = packetAt(1);
+  assert.equal(p.bytes.length, REQUEST.length);
+  assert.deepEqual(p.bytes, ebcdic(REQUEST));
+});
+
+test('closed, about twenty bytes read clearly; opened, only the headers leave', () => {
+  for (const stage of [0, 1, 2, 4]) {
+    for (const style of [0, 1, 2]) {
+      for (const portrait of [false, true]) {
+        const a = arrange(packetAt(stage), portrait, style);
+        const clear = a.clear.filter((c) => c > 0).length;
+        assert.ok(clear >= 18 && clear <= 20, `${clear} clear bytes at stage ${stage}`);
+        const body = a.panes.find((p) => p.body);
+        assert.equal(a.panes.filter((p) => p.body).length, 1);
+        a.out.forEach((gone, i) => assert.equal(gone, i >= body.start && i < body.start + body.length ? 0 : 1));
+        // header panes never overlap one another or the body
+        const boxes = a.panes.map((p) => [p.centre[0] - p.w / 2, p.centre[0] + p.w / 2, p.centre[1] - p.h / 2, p.centre[1] + p.h / 2]);
+        boxes.forEach((x, i) => boxes.slice(i + 1).forEach((y) => assert.ok(x[1] <= y[0] || y[1] <= x[0] || x[3] <= y[2] || y[3] <= x[2], `panes overlap, stage ${stage} style ${style} portrait ${portrait}`)));
+      }
+    }
+  }
 });

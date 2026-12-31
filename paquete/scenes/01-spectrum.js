@@ -1,4 +1,4 @@
-// Stage 1. Replace this file to build the stage in full (see ../SCENES.txt).
+// Stage 1.
 import transit from './transit.js';
 
-export default transit('tape');
+export default transit('tape', { style: 2 });

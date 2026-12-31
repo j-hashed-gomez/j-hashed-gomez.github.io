@@ -124,11 +124,13 @@ export function createAudio() {
     // Called every frame with where we are.
     update({ from, to: next, mix, stage, u }) {
       if (!ctx || !on) return;
+      // the silence before the monolith
+      const hush = stage === 5 && u > 1.6 && u < 9.5 ? 0.06 : 1;
       beds.forEach((g, i) => {
         let v = 0;
         if (i === from) v += BEDS[i].gain * (1 - mix);
         if (i === next) v += BEDS[i].gain * mix;
-        to(g.gain, v);
+        to(g.gain, v * hush, hush < 1 ? 0.6 : 0.25);
       });
       to(tape.gain, stage === 0 ? 0.06 * (1 - mix) * Math.min(1, u / 2) : 0, 0.15);
       const surge = Math.sin(Math.PI * mix) ** 2;
