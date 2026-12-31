@@ -18,22 +18,20 @@ const LEAVE = 15.4; // the pixels start to go
 // The camera does not move between them: stripes this strong would shimmer if it did.
 const view = (of, eye, aim, fov, shots) => ({ of, ...Object.fromEntries(Object.entries(shots).map(([name, shot]) => [name, { eye, aim, fov, ...shot }])) });
 const SHOTS = {
-  // on a desktop and a phone held upright the card comes in below: nothing has to move for it
+  // the card comes in below the screen: nothing has to move for it
   wide: view(16 / 9, [0.5, 0.2, 10], [0.2, -0.15, -6], 42, {
     title: { screen: [2.7, -0.9, -30, 9], cube: [0.2, 0.7, 0], meter: [4.0, -2.3, 1.6, 3.4] },
     load: { screen: [-1.4, 1.0, -6, 8.8], cube: [4.2, 0.0, 1.6], meter: [4.0, -2.3, 1.6, 3.4] },
-    card: { screen: [-1.4, 1.0, -6, 8.8], cube: [4.2, 0.0, 1.6], meter: [4.0, -2.3, 1.6, 3.4] },
   }),
   // a phone on its side: the words take much of the height, so things stand higher
   low: view(844 / 390, [0.5, 0.2, 10], [0.2, -0.15, -6], 42, {
-    title: { screen: [2.7, -0.9, -30, 9], cube: [0.2, 1.1, 0], meter: [4.4, -1.4, 1.6, 3.6] },
-    load: { screen: [-2.2, 0.3, -6, 9.8], cube: [4.8, 1.3, 1.6], meter: [4.6, -1.5, 1.6, 3.6] },
-    card: { screen: [4.1, 1.6, -6, 9.0], cube: [7.5, -1.0, 1.0], meter: [4.6, -1.5, 1.6, 3.6] },
+    title: { screen: [2.7, -0.9, -30, 9], cube: [0.2, 1.1, 0], meter: [-4.2, -1.5, 1.6, 3.6] },
+    // beside the card when it comes; until then the volume control has that side
+    load: { screen: [3.3, 0.9, -6, 8.4], cube: [5.6, 0.6, 1.6], meter: [-4.2, -1.5, 1.6, 3.6] },
   }),
   tall: view(390 / 844, [0, 0.2, 14], [0, 0, -6], 52, {
     title: { screen: [0, -0.4, -30, 7], cube: [0, 0.3, 0], meter: [0, -3.8, 1, 3.8] },
     load: { screen: [0, -0.3, -3, 7.0], cube: [0, 3.7, 0], meter: [0, -3.8, 1, 3.8] },
-    card: { screen: [0, -0.3, -3, 7.0], cube: [0, 3.7, 0], meter: [0, -3.8, 1, 3.8] },
   }),
 };
 
@@ -42,13 +40,9 @@ export const widen = (fov, of, aspect) => (aspect >= of ? fov : (Math.atan(Math.
 
 const mixShot = (a, b, k) => Object.fromEntries(Object.keys(a).map((key) => [key, Array.isArray(a[key]) ? a[key].map((v, i) => lerp(v, b[key][i], k)) : lerp(a[key], b[key], k)]));
 
-// The composition at second u.
-export function composition(set, s, u) {
-  // once the title has gone the machine's screen comes up out of the depth
-  let shot = mixShot(set.title, set.load, ease((u - 2.6) / 2.6));
-  // the packet is already on the right, clear of the side the card comes in on
-  return mixShot(shot, set.card, ease((u - 11.2) / 2.4));
-}
+// The composition at second u: once the title has gone the machine's screen comes up out of the
+// depth, and there it stays.
+export const composition = (set, u) => mixShot(set.title, set.load, ease((u - 2.6) / 2.6));
 
 export default function createScene(ctx) {
   const { THREE, anchor, group } = ctx;
@@ -116,7 +110,7 @@ export default function createScene(ctx) {
       const s = stateAt(u, decided, ctx.dur);
       now = { u, state: s };
       const set = setNow();
-      const shot = composition(set, s, u);
+      const shot = composition(set, u);
       direct(frame, shot, set.of, u);
 
       const leaving = u - LEAVE;

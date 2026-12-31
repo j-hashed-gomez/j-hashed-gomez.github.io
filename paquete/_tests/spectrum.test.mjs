@@ -171,8 +171,8 @@ test('a narrower frame keeps the whole width that was composed, and a wider one 
 
 test('the screen rises once and then stays where it is, so that its stripes never drift', () => {
   const at = (x) => ({ screen: [x, 0, -6, 9] });
-  const set = { title: at(1), load: at(2), card: at(2) };
-  const where = (u) => composition(set, null, u).screen[0];
+  const set = { title: at(1), load: at(2) };
+  const where = (u) => composition(set, u).screen[0];
   assert.equal(where(2), 1);
   for (const u of [5.3, 9, 12, 15]) assert.equal(where(u), 2);
 });
