@@ -34,14 +34,14 @@ const SHOTS = {
 const mixShot = (a, b, k) => Object.fromEntries(Object.keys(a).map((key) => [key, Array.isArray(a[key]) ? a[key].map((v, i) => lerp(v, b[key][i], k)) : lerp(a[key], b[key], k)]));
 
 // The composition at second u.
-export function composition(set, s, u, calm) {
+export function composition(set, s, u) {
   const p = s.plan;
   let shot = mixShot(set.title, set.ready, ease((u - 1) / (METER_FROM - 1)));
   if (p) {
     shot = mixShot(shot, set.load, ease((u - p.first.sync) / 2.4));
     if (!p.ok) {
       const gone = ease((u - p.fail + 0.05) / 0.6) * (1 - ease((u - p.rewind - 0.1) / 1.0));
-      shot = mixShot(shot, set.error, calm ? Math.round(gone) : gone);
+      shot = mixShot(shot, set.error, gone);
     }
   }
   // the packet is already on the right, clear of the side the card comes in on
@@ -110,25 +110,27 @@ export default function createScene(ctx) {
       const decided = frame.decision && frame.decision.by === 'auto' ? { ...frame.decision, value: AUTO_LEVEL } : frame.decision;
       const s = stateAt(u, decided, ctx.dur);
       now = { u, state: s };
-      const shot = composition(set, s, u, calm);
+      const shot = composition(set, s, u);
       direct(frame, shot, u);
 
       const leaving = u - LEAVE;
       // on the second try the wheel is where it should be
       const level = s.attempt ? lerp(s.level, AUTO_LEVEL, smooth(s.plan.rewind, s.plan.rewind + 0.6, u)) : s.level;
       const weak = clamp((42 - level) / 34), loud = clamp((level - 78) / 22);
-      const pace = calm ? 0.25 : 1;
+      const pace = calm ? 0.1 : 1;
       const U = art.tunnel.uniforms;
       U.uRoll.value = Math.min(u, HOLD) * SPEED.pilot * pace;
       // the data moves a pixel at a time; in the calm version it stays where it ends
       U.uDrift.value = (calm ? HOLD : s.drift) * SPEED.data;
+      // calm: no reading head runs down the tube; it dims, the signal changes, and it returns
       U.uFront.value = calm ? Math.round(s.front) : s.front;
+      const dip = calm ? 0.12 + 0.88 * Math.abs(2 * s.front - 1) ** 0.7 : 1;
       U.uAmp.value = 0.08 + 0.64 * (level / 100);
       art.tunnel.flat((frame.quality ?? 2) === 0);
       U.uDrop.value = weak * 0.55;
       U.uTear.value = (calm ? 0.3 : 0.7) * loud;
       // the signal goes quiet behind the machine's report
-      U.uGain.value = lerp(1 - weak * 0.62, 0.05, s.error);
+      U.uGain.value = lerp(1 - weak * 0.62, 0.05, s.error) * dip;
       U.uT.value = Math.max(0, leaving);
       U.uCalm.value = calm ? 1 : 0;
       art.tunnel.mesh.visible = leaving < 4.9;
