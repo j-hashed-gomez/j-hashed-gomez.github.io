@@ -2,12 +2,13 @@
 // it gives way into hundreds of cubes that do not fall: they find their places, link up
 // and keep working. Everything drawn here is a function of the frame.
 import { makeForm } from '../core/form.js';
-import { shotAt, pointAt, stageCoord } from '../core/path.js';
+import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, monotone } from '../core/math.js';
 import {
-  CUE_FROM, AUTO, EARLIEST, FIRST, SECOND, BURST, ORDER, SETTLED, BLOCK, GROUND, STRIKE, NODE,
+  CUE_FROM, AUTO, EARLIEST, FIRST, SECOND, BURST, ORDER, SETTLED, BLOCK, GROUND, STRIKE,
   cubes, throwOf, services, slots, assign, links,
 } from './06-monolith.layout.js';
+import { WORLDS } from './worlds.js';
 import { grain, facets, fracture } from './06-monolith.maps.js';
 import { createArt } from './06-monolith.art.js';
 import { createSound } from './06-monolith.sound.js';
@@ -20,18 +21,23 @@ const rgb = (hex) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i, 2), 16
 // Before the blow the time is that of the scene; after it, seconds since the strike.
 const SHOTS = {
   wide: {
-    silence: [[1.6, [-43, -3.4, 40], [-3, 14.5, -20], 40], [8, [-32, -3.8, 29], [-2, 11.5, -19], 40]],
-    action: [[0, [10, -1.2, 19], [-1, 4.6, -14], 40], [2.05, [9, -1.6, 15], [-1, 3.6, -14], 40], [3.2, [8, -0.8, 17.5], [-0.5, 4, -14], 42],
-      [4.6, [1, 2.5, 46], [-1, 10, -22], 46], [7.4, [-17, 4, 35], [-6, 9.5, -24], 44], [11, [-10, 6, 31], [-7, 9.5, -24], 44], [17, [10, 8, 30], [-6, 9.5, -24], 44]],
+    silence: [[1.6, [-27, -4.5, 20], [-1.5, 14.5, -13], 48], [8, [-20, -4.2, 16], [0.5, 11.5, -12], 48]],
+    action: [[0, [11, -1.6, 17], [-1.5, 4.2, -14], 42], [2.05, [10, -1.9, 13.5], [-1.5, 3.2, -14], 42], [3.2, [9, -1.2, 16.5], [-0.8, 3.8, -14], 44],
+      // back, and then slowly round the system
+      [4.6, [5, 3, 39], [-1, 10, -22], 46], [7.6, [19, 5, 27], [-2, 10, -22], 45], [11, [4, 7, 33], [-2, 10.5, -22], 45],
+      [14.5, [-16, 8, 28], [-1, 10.5, -22], 45], [18, [-21, 9, 24], [0, 11, -22], 45]],
+    calm: [[0, [-13, -2, 26], [-4, 11, -16], 46], [1, [-6, 5, 44], [-2, 10.5, -22], 46]],
   },
   tall: {
-    silence: [[1.6, [-32, -3.6, 74], [-7, 21, -19], 50], [8, [-26, -4, 64], [-6.5, 19, -19], 50]],
-    action: [[0, [5, -1.5, 25], [0, 4, -14], 50], [2.05, [4.5, -1.8, 21], [0, 3, -14], 50], [3.2, [3.5, -1, 24], [0, 3.6, -14], 52],
-      [4.6, [0.5, 6, 62], [0, 16, -24], 55], [7.4, [-10, 7, 56], [-1, 16, -24], 53], [11, [-6, 9, 54], [-1, 16.5, -24], 53], [17, [7, 10, 52], [0, 16.5, -24], 53]],
+    silence: [[1.6, [-30, -4.6, 52], [-12, 20, -16], 56], [8, [-24, -4.4, 45], [-10, 18, -16], 56]],
+    action: [[0, [6, -1.8, 23], [-0.5, 4, -14], 52], [2.05, [5.5, -2.1, 19], [-0.5, 3, -14], 52], [3.2, [4, -1.2, 23], [0, 3.6, -14], 54],
+      [4.6, [3, 14, 62], [0, 15, -24], 55], [7.6, [9, 21, 56], [0, 14, -24], 53], [11, [3, 23, 57], [0, 14.5, -24], 53],
+      [14.5, [-8, 22, 55], [0, 14.5, -24], 53], [18, [-11, 22, 53], [0, 14.5, -24], 53]],
+    calm: [[0, [-10, -2, 44], [-2, 16, -18], 54], [1, [-4, 6, 61], [0, 16, -24], 54]],
   },
 };
 const curves = (keys) => [0, 1, 2, 3, 4, 5, 6].map((c) => monotone(keys.map(([t, eye, aim, fov]) => [t, [...eye, ...aim, fov][c]])));
-const RIGS = Object.fromEntries(Object.entries(SHOTS).map(([k, v]) => [k, { silence: curves(v.silence), action: curves(v.action) }]));
+const RIGS = Object.fromEntries(Object.entries(SHOTS).map(([k, v]) => [k, { silence: curves(v.silence), action: curves(v.action), calm: curves(v.calm) }]));
 
 // Where the packet goes to strike: [seconds since the strike, offset from its place, easing].
 const inOut = (k) => k * k * (3 - 2 * k);
@@ -51,6 +57,26 @@ export function dash(tau) {
   return a.map((v, n) => lerp(v, b[n], k));
 }
 
+// A blow is felt as a stop: the picture holds for three frames where it lands, then catches up.
+const HOLD = 0.1, CATCH = 0.5;
+export function impact(tau) {
+  for (const at of [FIRST, SECOND]) {
+    const s = tau - at;
+    if (s > 0 && s < CATCH) return at + 0.004 + Math.max(0, s - HOLD) * ((CATCH - 0.004) / (CATCH - HOLD));
+  }
+  return tau;
+}
+
+// The packet flattens against the stone and springs back.
+export function squash(tau) {
+  let k = 0;
+  for (const [at, size] of [[FIRST, 0.24], [SECOND, 0.36]]) {
+    const s = tau - at;
+    if (s > 0 && s < 0.8) k += size * Math.cos(s * 24) * Math.exp(-s * 7) * (1 - s / 0.8);
+  }
+  return [1 + k, 1 - k * 0.85];
+}
+
 // The fracture: how far the light has run, how wide it is and how hot.
 export function crackAt(tau, calm) {
   const grow = settle(clamp((tau - FIRST) / 0.7)) * 0.2 + clamp((tau - FIRST - 0.7) / 0.6) * 0.04
@@ -64,7 +90,6 @@ export function crackAt(tau, calm) {
 
 export default function createScene(ctx) {
   const { THREE, anchor, group } = ctx;
-  const portrait = typeof innerWidth === 'number' && innerHeight > innerWidth;
   let art = null;
   let sound = null;
   let forms = null;
@@ -78,8 +103,8 @@ export default function createScene(ctx) {
   const plain = new THREE.PerspectiveCamera();
   const look3 = new THREE.Quaternion();
 
-  function buildForms(list, places) {
-    const stone = rgb('1c2236'), blue = rgb('1a4cb0');
+  function buildForms() {
+    const stone = rgb('1c2236');
     // arriving: the stones close into the block and end just inside its faces
     // the engine lights stone by its 'crack' motion: the same light on the way in
     const arriving = makeForm(anchor, 'crack', 100 + ctx.index);
@@ -108,28 +133,26 @@ export default function createScene(ctx) {
     tile(2, front - 2.2, -w / 2 + 1.5, w / 2 - 1.5, GROUND, top - 1.5, 30, 42);
     for (const side of [-1, 1]) tile(0, side * (w / 2 - 2.2), front - d + 1.5, front - 2.5, GROUND, top - 1.5, 15, 42);
     arriving.finish();
-    // leaving: the same matter is inside every node, ready to lift off
-    const leaving = makeForm(anchor, 'none', 300 + ctx.index);
-    for (const place of places) {
-      for (let k = 0; k < 4; k++) {
-        leaving.add([place.p[0] + (k & 1 ? 0.14 : -0.14), place.p[1] + (k & 2 ? 0.16 : -0.16), place.p[2]], [NODE * 0.34, NODE * 0.34, NODE * 0.4],
-          [blue[0] * 0.3, blue[1] * 0.3, blue[2] * 0.3], 0.5, place.yaw);
-      }
-    }
+    // leaving: the next world's own matter, exactly as it will build it, so that once the
+    // cubes have laid themselves down in its layers nothing moves when it takes over
+    const world = WORLDS.layers;
+    const leaving = makeForm(ANCHORS[ctx.index + 1], world.motion, 100 + ctx.index + 1);
+    world.build(leaving, ctx);
     leaving.finish();
     return { in: arriving, out: leaving };
   }
 
   // The camera: the engine's own path on the way in and out, this scene's in between.
-  function direct(frame, u, tau) {
+  function direct(frame, u, tau, real) {
     const { camera, calm } = frame;
     const weight = smooth(0.1, 3.6, u) * (1 - smooth(18, 21.8, u));
     if (weight <= 0) return;
     const tall = camera.aspect < 1;
     const set = RIGS[tall ? 'tall' : 'wide'];
     const before = set.silence.map((c) => c(u));
-    const after = set.action.map((c) => c(calm ? Math.max(tau, 0) * 0.35 + (tau > 0 ? smooth(BURST, BURST + 3, tau) * 6 : 0) : tau));
-    const turn = calm ? smooth(BURST - 1, BURST + 2.5, tau) : smooth(-0.05, 1.1, tau);
+    // for less movement: one slow travel from near the stone to the system, and stay
+    const after = calm ? set.calm.map((c) => c(smooth(BURST - 1, BURST + 3, tau))) : set.action.map((c) => c(tau));
+    const turn = calm ? smooth(0, 2.5, tau) : smooth(-0.05, 1.1, tau);
     const v = before.map((x, n) => lerp(x, after[n], turn));
 
     // the same shot the engine took, to keep the visitor's own glance and its framing
@@ -141,19 +164,27 @@ export default function createScene(ctx) {
 
     eye.set(v[0] + anchor[0], v[1] + anchor[1], v[2] + anchor[2]);
     aim.set(v[3] + anchor[0], v[4] + anchor[1], v[5] + anchor[2]);
+    // while the card is up on a wide screen, the system sits above and to the right of it
+    const card = tall ? 0 : smooth(13.4, 15.6, u) * (1 - smooth(19.4, 20.6, u)) * smooth(BURST + 1, BURST + 3, tau);
+    eye.sub(aim).multiplyScalar(1 + 0.3 * card).add(aim);
     rig.position.copy(eye);
     rig.lookAt(aim);
     // the engine offsets the frame to place the cube; turn back so that the aim is centred
     const tan = Math.tan((v[6] * Math.PI) / 360);
     rig.rotateY(-Math.atan(shot.x * tan * camera.aspect));
     rig.rotateX(Math.atan(shot.y * tan));
+    rig.rotateY(Math.atan(0.22 * card * tan * camera.aspect));
+    rig.rotateX(-Math.atan(0.25 * card * tan));
     if (!calm) {
-      for (const [at, size] of [[FIRST, 0.006], [SECOND, 0.01], [BURST, 0.012]]) {
-        const s = tau - at;
-        if (s <= 0 || s > 1) continue;
-        const amp = size * Math.exp(-s * 6) * (1 - s);
-        rig.rotateX(Math.sin(s * 34) * amp);
-        rig.rotateZ(Math.sin(s * 27) * amp * 0.5);
+      // each blow throws the camera back and rattles it, hardest at the moment of contact
+      for (const [at, size, back] of [[FIRST, 0.022, 1.1], [SECOND, 0.036, 2], [BURST, 0.02, 1.2]]) {
+        const s = real - at;
+        if (s < 0 || s > 0.9) continue;
+        const k = Math.exp(-s * 6.5) * (1 - s / 0.9) * smooth(0, 0.02, s);
+        const wave = Math.cos(Math.max(0, s - HOLD) * 34);
+        rig.rotateX(size * k * wave);
+        rig.rotateZ(size * k * wave * 0.6);
+        rig.translateZ(back * k);
       }
     }
 
@@ -170,13 +201,13 @@ export default function createScene(ctx) {
 
     async load() {
       const list = cubes();
-      const throws = throwOf(list);
-      const groups = services(list.length, portrait);
+      // laid out for the shape of the screen: a turned one gets a new scene from the engine
+      const groups = services(list.length, typeof innerWidth === 'number' && innerHeight > innerWidth);
       const net = links(groups);
       const places = assign(list, slots(groups));
-      art = createArt(THREE, { noise: grain(), rock: facets(), crack: fracture(), list, throws, slots: groups, places, links: net, portrait });
+      art = createArt(THREE, { noise: grain(), rock: facets(), crack: fracture(24, list), list, throws: throwOf(list), groups, places, net });
       group.add(...art.objects);
-      forms = buildForms(list, places);
+      forms = buildForms();
       gateDocks = groups;
       sound = createSound(gateDocks);
     },
@@ -187,17 +218,28 @@ export default function createScene(ctx) {
       const { t, u, calm, camera } = frame;
       // once the next stage is on screen the decision is no longer given: everything has settled
       const struck = frame.decision ? Math.max(frame.decision.at, EARLIEST) : u >= ctx.dur ? AUTO : null;
-      const tau = struck === null ? -1 : u - struck;
+      const real = struck === null ? -1 : u - struck;
+      // the stone, the packet and the camera stop for an instant at each blow
+      const tau = struck === null ? -1 : calm ? real : impact(real);
       lastStrike = struck;
       lastU = u;
       const tb = tau - BURST;
       const broken = struck !== null && tb >= 0;
       const arriving = u < 1.6;
 
-      direct(frame, u, tau);
+      direct(frame, u, tau, real);
 
-      const offset = dash(tau);
-      const time = calm ? t * 0.3 : t;
+      // the packet goes and strikes; with less movement it only leans in, once
+      let offset = calm ? FACE.map((v) => v * 0.3 * smooth(0, FIRST, tau) * (1 - smooth(BURST, BURST + 2, tau))) : dash(tau);
+      // asked before the stone is whole, it answers at once: it draws back and waits, taut
+      const early = frame.decision && frame.decision.at < EARLIEST ? frame.decision.at : null;
+      if (early !== null && tau < 0.45) {
+        const ready = smooth(early, early + 0.3, u) * (calm ? 0.3 : 1);
+        const windup = [-0.6, 0.7, 2.6];
+        offset = offset.map((v, n) => lerp(v, windup[n], ready * (1 - smooth(0, 0.45, tau))));
+        if (!calm) offset[0] += Math.sin(u * 47) * 0.05 * ready * (1 - smooth(0, 0.3, tau));
+      }
+      const time = calm ? t * 0.3 : tau > FIRST ? t - (real - tau) : t;
       const home = pointAt(stageCoord(t));
       const U = art.uniforms;
       U.uCubePos.value.set(home[0] - anchor[0] + offset[0], home[1] - anchor[1] + offset[1] + Math.sin(time * 0.8) * 0.08, home[2] - anchor[2] + offset[2]);
@@ -209,19 +251,26 @@ export default function createScene(ctx) {
       U.uWidth.value = crack.width;
       U.uHeat.value = crack.heat * (broken ? Math.exp(-tb * 1.4) : 1);
       const ring = tau >= SECOND ? (tau - SECOND) / 0.9 : (tau - FIRST) / 0.9;
-      U.uRing.value = ring > 0 && ring < 1 && !calm ? ring : 0;
+      // an early strike is also answered by the stone: one ripple while the packet holds back
+      const heard = early !== null && tau < FIRST ? (u - early) / 0.9 : 0;
+      U.uRing.value = calm ? 0 : ring > 0 && ring < 1 ? ring : heard > 0 && heard < 1 ? heard : 0;
       U.uBurst.value = broken ? tb : -1;
       U.uArrive.value = u;
       U.uStrike.value = calm ? -1 : tau;
+      U.uDent.value = struck === null ? -9 : tau;
+      U.uLive.value = calm ? 0 : 1;
       U.uCalm.value = calm ? 1 : 0;
+      U.uBright.value = camera.aspect < 1 ? 0.6 : 1;
       U.uBlue.value = broken ? smooth(ORDER, SETTLED, tb) : 0;
       U.uPresence.value = smooth(-2.8, 0.6, u) * (1 - smooth(19, 22.8, u));
       U.uSolid.value = arriving ? smooth(0.2, 1.4, u) : broken ? 1 - smooth(0, 0.35, tb) : 1;
-      U.uLeave.value = smooth(ctx.dur - 3.6, ctx.dur - 1.2, u);
+      // folded into the next world's layers by the time it takes over, then gone beneath it
+      U.uLeave.value = smooth(ctx.dur - 4.4, ctx.dur - 1.4, u);
+      U.uGone.value = smooth(ctx.dur - 0.2, ctx.dur + 0.4, u);
       const quality = frame.quality ?? 2;
       U.uMist.value = 1 - (broken ? smooth(0, 2.5, tb) * 0.72 : 0);
       // on the lowest level, only the band that lies on the ground
-      art.mist.geometry.instanceCount = quality > 0 ? 3 : 1;
+      art.mist.geometry.instanceCount = quality > 0 ? 5 : 1;
       const height = frame.height ?? 800;
       const tan = Math.tan((camera.fov * Math.PI) / 360);
       U.uScale.value = height / (2 * tan);
@@ -231,16 +280,23 @@ export default function createScene(ctx) {
       // straining against its own weight just before it goes
       const shake = !calm && !broken && tau > SECOND ? Math.pow(clamp((tau - SECOND) / (BURST - SECOND)), 3) * 0.07 : 0;
       art.block.position.set(BLOCK.centre[0] + Math.sin(tau * 71) * shake, BLOCK.centre[1], BLOCK.centre[2] + Math.sin(tau * 53) * shake);
-      art.pieces.visible = arriving || broken;
-      art.mirror.visible = broken && quality > 0 && U.uLeave.value < 0.6;
+      art.pieces.visible = (arriving || broken) && U.uGone.value < 1;
+      art.mirror.visible = broken && quality > 0 && U.uLeave.value < 0.3;
+      art.trails.visible = broken && quality > 0 && tb > ORDER && tb < SETTLED + 0.3;
       art.mist.visible = U.uPresence.value > 0;
       art.sky.visible = art.ground.visible = art.lamps.visible = U.uPresence.value > 0;
       art.dust.visible = tau > 0 && !calm && u < ctx.dur;
       art.dust.geometry.setDrawRange(0, quality > 0 ? Infinity : 700);
-      art.lines.visible = broken && tb > ORDER;
+      art.shards.visible = !calm && tau > FIRST && tau < SECOND + 3.2;
+      art.puffs.visible = !calm && (arriving || (tau > FIRST && tau < SECOND + 3.2));
+      art.lines.visible = broken && tb > ORDER && U.uLeave.value < 0.5;
       art.heart.visible = broken && tb < 4;
+      art.asks.visible = broken && tb > SETTLED - 0.9 && U.uLeave.value < 0.1;
+      if (art.asks.visible) art.ask(tb, calm ? 0.5 : 1);
+      else U.uHit.value.forEach((v) => v.set(-9, 0));
 
-      return { open: 0, cube: offset, matter: frame.mix > 0 };
+      // the next world's matter is shown only once the cubes lie exactly where it is
+      return { open: 0, cube: offset, squash: calm ? null : squash(tau), matter: frame.mix > 0 && (u < 6 || u > ctx.dur - 0.2) };
     },
 
     sound(graph) { sound?.play(graph, lastU, lastStrike); },
