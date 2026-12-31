@@ -383,13 +383,15 @@ function start() {
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
-      if (ctx) ctx.group.visible = onScreen;
+      if (ctx) ctx.group.visible = onScreen && !stages.failed(j);
       if (!onScreen) { entered.delete(stages.scene(j)); continue; }
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
         decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
+      // one that failed half way through is not left half drawn behind what stands in for it
+      if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter = out.matter !== false; }
     }
