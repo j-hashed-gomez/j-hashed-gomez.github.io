@@ -77,13 +77,14 @@ void main() {
   float order = aSeed.x, spread = 0.7;
 
   if (g == 0) {
-    // pixels gain depth, turn phosphor and stack, from the floor up, into columns
-    float side = aSeed.z < 0.5 ? -1.0 : 1.0;
+    // pixels gain depth, turn phosphor and stack, from the floor up, into columns: each keeps
+    // to its own side and its own height, so no two paths cross
+    float side = pa.x < A.x ? -1.0 : 1.0;
     float col = floor(fract(aSeed.z * 7.31) * 2.0);
     float row = floor(aSeed.y * 15.0);
-    float level = floor(aSeed.x * 14.0);
+    float level = floor(clamp((pa.y - A.y + 7.0) / 14.0, 0.0, 0.999) * 14.0);
     W = vec3(B.x + side * (4.8 + col * 2.6), B.y - 4.6 + level * 0.66, B.z + 34.0 - row * 3.4);
-    Ws = vec3(1.3, 0.6, 3.1);
+    Ws = vec3(0.6, 0.5, 2.4);
     tint = vec3(0.022, 0.24, 0.072) * (0.7 + 0.6 * step(0.5, fract(level * 0.5))); glow = 0.25;
     order = level / 14.0 * 0.9 + aSeed.y * 0.1; spread = 0.3;
   } else if (g == 1) {
