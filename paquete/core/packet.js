@@ -58,6 +58,9 @@ export function tapeBlock(data) {
 }
 
 export const DEFAULTS = { vlan: 20, dport: 443 };
+// What the trunk of stage 4's switch carries. A frame tagged with any other VLAN is
+// dropped at that port, and only one of these gets any further.
+export const TRUNK_VLANS = [10, 20];
 
 // What the packet is at a given stage (0..9), with the visitor's decisions applied.
 // Returns { encoding, bytes, layers: [{ name, start, length }], note: {es,en} }.
@@ -82,13 +85,18 @@ export function packetAt(stage, decisions = {}) {
     return build('ebcdic', lines.map((l, i) => [i === 0 ? 'GET' : l === '\r\n' ? 'CRLF' : l.split(':')[0].toUpperCase(), ebcdic(l)]),
       { es: 'la misma petición en EBCDIC (CP037)', en: 'the same request in EBCDIC (CP037)' });
   }
-  const vlan = stage === 3 || stage === 4 ? (decisions.vlan ?? DEFAULTS.vlan) : null;
+  // Stage 3 is the frame as sent (vlan: null is the frame before the switch tags it); past
+  // the switch only a carried VLAN exists, and a dropped frame has been sent once more.
+  const asked = decisions.vlan === undefined ? DEFAULTS.vlan : decisions.vlan;
+  const refused = asked !== null && !TRUNK_VLANS.includes(asked);
+  const vlan = stage === 3 ? asked : stage === 4 ? (refused ? DEFAULTS.vlan : asked) : null;
+  const resent = stage >= 3 && (decisions.resent === true || (stage > 3 && refused));
   const smtp = stage === 2;
   const payload = ascii(smtp ? 'RCPT TO:<jose@example.net>\r\n' : REQUEST);
   // TTL drops one hop per era from stage 3 on.
   const ttl = 64 - Math.max(0, stage - 2);
   const dport = smtp ? 25 : stage === 4 ? (decisions.dport ?? DEFAULTS.dport) : 80;
-  const f = ethernetFrame({ payload, vlan, ttl, dport });
+  const f = ethernetFrame({ payload, vlan, ttl, dport, id: resent ? 1987 : 1986 });
   return build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
