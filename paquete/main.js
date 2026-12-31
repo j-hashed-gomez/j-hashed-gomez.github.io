@@ -156,8 +156,10 @@ function start() {
     if (!action) return null;
     const fixed = state.decisions[keyOf(i, action)] ?? params.decisions[keyOf(i, action)];
     if (fixed) {
-      const at = fixed.at ?? action.from;
-      return u >= at ? { value: fixed.value, at, by: 'visitor' } : null;
+      // an action that may be repeated keeps every attempt made so far
+      const tries = fixed.tries?.filter((x) => x <= u);
+      const at = tries ? tries.at(-1) : fixed.at ?? action.hintFrom ?? action.from;
+      return at !== undefined && u >= at ? { value: fixed.value, at, by: 'visitor', ...(tries && { tries }) } : null;
     }
     return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;
   }
@@ -191,11 +193,13 @@ function start() {
       const at = locate(state.t);
       const action = actionNow;
       // The response only unfolds once the journey is in view.
-      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' ? action.from : Math.min(action.from, 1))) return;
+      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' || action.strict ? action.from : Math.min(action.from, 1))) return;
       const current = decisionFor(at.i, action, at.u);
       // Acting again once it has closed opens it again.
-      if (current && at.u < current.at + (action.hold ?? Infinity)) return;
-      state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u };
+      const again = current && action.again?.(current, at.u);
+      if (current && !again && at.u < current.at + (action.hold ?? Infinity)) return;
+      const tries = again ? { tries: [...(current.tries ?? [current.at]), at.u] } : null;
+      state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u, ...tries };
       stages.call(at.i, 'action', action.value ?? 1, at.u);
       if (!action.quiet) audio.act(); // the scene may have its own answer
       dirty = true;
@@ -394,7 +398,7 @@ function start() {
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; at.card = out.card; }
       // the scene on screen, or one still handing over, may draw the matter itself
       if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
     }
