@@ -5,6 +5,11 @@ import {
   BLOCK, GROUND, STRIKE, ORDER, NODE, SKEW, TRAVEL, FIRST, SECOND, TIERS, ASK, EVERY, LEG, LAYER_TONES, snaps, replicas, asked, route, folds,
 } from './06-monolith.layout.js';
 import { CRACK_REACH } from './06-monolith.maps.js';
+import { ANCHORS } from '../core/path.js';
+import { FLOOR, INNER_Z, INNER } from './05-atos.plan.js';
+
+// where stage 5 stands, seen from here
+const PERIMETER = ANCHORS[4].map((v, n) => v - ANCHORS[5][n]);
 
 const f = (n) => n.toFixed(4);
 const linear = (hex, k = 1) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i, 2), 16) / 255, 2.2) * k);
@@ -267,7 +272,7 @@ uniform float uBurst, uArrive, uLeave, uGone, uMirror;
 uniform vec2 uHit[12];
 ${DENT}
 varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone;
-varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway;
+varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vHeat;
 
 vec3 spinned(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
 
@@ -286,19 +291,43 @@ void main() {
   if (uBurst <= 0.0 && aRest.w < 0.0) size = 0.0;
 
   vAway = 0.0;
-  // coming together: course on course from the ground up, each one heavier the nearer it gets
+  // coming from the perimeter: every beam of stage 5's inner wall turns into a rod of this
+  // stone, the rods fly ahead and close ranks, from the middle outwards, into the block
+  vec3 slim = vec3(1.0);
+  vHeat = 0.0;
   if (uArrive < 1.6 && aRest.w > 0.0) {
-    float course = clamp((rest.y - GROUND) / ${f(BLOCK.h)}, 0.0, 1.0);
-    float k = clamp((uArrive + 2.6 - course * 2.2 - seed * 0.18) / 1.25, 0.0, 1.0);
-    float in_ = pow(min(k / 0.86, 1.0), 2.4);
-    vec3 heart = vec3(0.0, 6.0, -24.0);
-    vec3 from = heart + (rest - heart) * vec3(1.45, 1.0, 1.45) + vec3((seed - 0.5) * 5.0, 9.0 + seed * 4.0, 7.0);
-    p = mix(from, rest, in_);
-    // it lands, gives a little, and stays
-    p.y -= sin(clamp((k - 0.86) / 0.14, 0.0, 1.0) * 3.14159265) * 0.35;
-    angle = (1.0 - in_) * aVel.w * 0.3;
-    size = full * smoothstep(0.0, 0.18, k);
-    vAway = 1.0 - smoothstep(0.75, 1.0, k);
+    // the pieces of one column of the block, one rank deep, make one rod
+    float col = clamp(floor((rest.x + ${f(BLOCK.w / 2)}) / 4.0), 0.0, ${f(INNER.cols - 1)});
+    float rank = clamp(floor((${f(BLOCK.front)} - rest.z) / 4.0), 0.0, ${f(INNER.ranks - 1)});
+    float outward = (abs(col - ${f((INNER.cols - 1) / 2)}) - 0.5) / 4.0;
+    float lock = -0.25 + 1.55 * outward + rank * 0.07;
+    vec3 from = vec3(
+      ${f(PERIMETER[0])} + (col - ${f((INNER.cols - 1) / 2)}) * ${f(INNER.pitch)},
+      ${f(PERIMETER[1] + FLOOR)} + (rest.y - GROUND) * ${f(INNER.height / BLOCK.h)},
+      ${f(PERIMETER[2] + INNER_Z)} - rank * ${f(INNER.rankPitch)});
+    float travel = smoothstep(-3.15, lock - 0.15, uArrive);
+    float close = pow(clamp((uArrive - lock + 1.0) / 1.0, 0.0, 1.0), 2.6);
+    float born = smoothstep(-3.6, -2.85, uArrive);
+    float swell = smoothstep(lock - 2.2, lock - 0.8, uArrive);
+    float wide = mix(mix(0.34, 1.55, swell) * born, full, close);
+    float tall = mix(full * ${f(INNER.height / BLOCK.h)} * 1.02, full, close);
+    p = vec3(mix(from.x, rest.x, close), mix(from.y, rest.y, close), mix(from.z, rest.z, travel));
+    // it strikes its place, gives, and stays
+    p.y -= sin(clamp((uArrive - lock) / 0.22, 0.0, 1.0) * 3.14159265) * 0.28;
+    angle = 0.0;
+    size = full;
+    slim = vec3(wide, tall, wide) / full;
+    // still hot from the beam it was, cooling as it goes
+    vHeat = (1.0 - smoothstep(-2.4, lock, uArrive)) * born;
+    vAway = 1.0 - smoothstep(lock - 0.3, lock, uArrive);
+    if (uCalm > 0.5) {
+      // with less movement nothing flies: each column grows where it belongs
+      p = rest;
+      float grow = smoothstep(lock - 3.3, lock - 1.4, uArrive);
+      slim = vec3(grow, 1.0, grow);
+      size = full * step(0.001, grow);
+      vHeat *= 0.35;
+    }
   }
   // the dent it took goes with the stone for an instant after it breaks
   if (uBurst > 0.0 && aRest.w > 0.0 && rest.z + full * 0.5 > ${f(BLOCK.front - 0.01)}) p.z -= dented(rest.xy) * exp(-tb * 7.0);
@@ -308,7 +337,7 @@ void main() {
   float e1 = smoothstep(0.0, 0.68, w), e2 = smoothstep(0.4, 1.0, w);
   p = mix(p + aMove.xyz * e1, aFold.xyz, e2);
   vec3 slab = aFold.w == 0.0 ? vec3(0.0) : aFold.w > 0.0 ? vec3(aFold.w, 0.11, 1.68) : vec3(1.68, 0.11, -aFold.w);
-  vec3 scale = mix(vec3(size), slab, e2);
+  vec3 scale = mix(vec3(size) * slim, slab, e2);
   // once the engine draws the layers, ours narrow away inside its rows
   scale *= aFold.w > 0.0 ? vec3(1.0, 1.0 - uGone, 1.0 - uGone) : vec3(1.0 - uGone, 1.0 - uGone, 1.0);
   scale *= 1.0 - step(0.999, uGone);
@@ -317,7 +346,8 @@ void main() {
   vec3 local = position * scale - aBevel * bevel;
   // the corner this vertex belongs to: irregular while it is stone
   vec3 corner = rest + sign(position) * 0.5 * full;
-  if (aRest.w > 0.0) local.xy += skew(corner.xy) * (1.0 - smoothstep(0.0, 0.6, o));
+  // the arrises go off square only as the rods close into stone
+  if (aRest.w > 0.0) local.xy += skew(corner.xy) * (1.0 - smoothstep(0.0, 0.6, o)) * smoothstep(0.8, 1.0, min(slim.x, 1.0));
   vec3 axis = aAxis.xyz;
   float yaw = aSvc.w * e * (1.0 - e2);
   if (aRest.w < 0.0) angle = 0.0;
@@ -483,7 +513,7 @@ ${COMMON}
 ${STONE}
 uniform float uBurst, uArrive, uMirror, uBright;
 varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone;
-varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway;
+varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vHeat;
 void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(uCam - vPos);
@@ -513,6 +543,10 @@ void main() {
   float line = smoothstep(1.0 - max(0.075, fwidth(seam) * 1.4), 1.0, seam);
   // coming in, a cold light from the side gives each stone its mass against the sky
   col += vec3(0.018, 0.026, 0.045) * vAway * (0.25 + max(dot(n, normalize(vec3(-0.6, 0.5, 0.6))), 0.0) * 1.3 + pow(1.0 - abs(dot(n, V)), 3.0));
+  // the last of the perimeter's red, leaving the stone by its arrises first
+  // broad patches, not fine veins: these are thin and moving, and must not shimmer
+  float ember = smoothstep(0.34, 0.72, texture2D(uNoise, vec2(vRest.x + vRest.z * 1.7, vRest.y) / 37.0).b);
+  col += vec3(1.0, 0.016, 0.055) * vHeat * (line * 0.3 + ember * 0.3 * vHeat + 0.02);
   // those still waiting their turn fall back into the dark, so that the ones flying stand out
   col *= 1.0 - 0.6 * smoothstep(0.7, 1.7, tb) * (1.0 - smoothstep(0.0, 0.12, vO));
   float flying = sin(vO * 3.14159265) * step(0.001, uBurst);
@@ -1094,7 +1128,8 @@ function createPuffs(THREE, material, quad) {
   });
   for (let k = 0; k < 44; k++) {
     const x = ((k + r()) / 44 - 0.5) * (BLOCK.w + 6);
-    add([x, GROUND + 0.6, BLOCK.front + 0.8 + r()], [(r() - 0.5) * 6, 1 + r() * 2.5, 2 + r() * 6], -1.55 + r() * 1.5, 1.8 + r(), 1.8 + r() * 2.6, 1);
+    // thicker dust where and when the columns strike home: from the middle outwards
+    add([x, GROUND + 0.6, BLOCK.front + 0.8 + r()], [(r() - 0.5) * 6, 1 + r() * 2.5, 2 + r() * 6], -0.45 + Math.abs(x / BLOCK.w) * 3 + r() * 0.3, 1.8 + r(), 1.8 + r() * 2.6, 1);
   }
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = quad.index;
