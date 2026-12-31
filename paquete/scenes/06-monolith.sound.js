@@ -43,6 +43,7 @@ export function createSound(docks) {
     const at = ctx.currentTime + after;
     const src = ctx.createBufferSource();
     src.buffer = hiss(ctx);
+    src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = type;
     filter.Q.value = q;

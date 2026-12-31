@@ -205,28 +205,32 @@ void main() {
   float o = clamp((tb - ${f(ORDER)} - aSlot.w) / 1.7, 0.0, 1.0);
   float e = o * o * o * (o * (o * 6.0 - 15.0) + 10.0);
   if (tb > 0.0) {
+    // it gives way from the blow outwards, not all at once
+    float late = length(rest.xy - vec2(${f(STRIKE[0])}, ${f(STRIKE[1])})) * 0.0065 + fract(seed * 13.7) * 0.07;
+    float freed = max(tb - late * (1.0 - uCalm), 0.0);
     // thrown hard, braked by nothing you can see, never falling
-    float gone = (1.0 - exp(-2.3 * tb)) / 2.3;
-    vec3 v = aVel.xyz * mix(1.0, 0.28, uCalm);
-    vec3 drift = rest + v * gone + vec3(sin(seed * 40.0 + tb * 0.7), cos(seed * 70.0 + tb * 0.6), sin(seed * 23.0 + tb * 0.5)) * 0.3 * smoothstep(0.4, 1.6, tb);
-    drift.y = max(drift.y, GROUND + full * 0.8);
-    angle = (aVel.w * gone + 0.05 * tb) * mix(1.0, 0.15, uCalm) * (1.0 - smoothstep(0.0, 0.55, o));
+    float gone = (1.0 - exp(-2.3 * freed)) / 2.3;
+    // the calm version parts gently, but unevenly: never a tidy grid
+    vec3 v = aVel.xyz * mix(1.0, 0.24, uCalm) + uCalm * 7.0 * vec3(sin(seed * 91.0), cos(seed * 57.0), sin(seed * 33.0));
+    vec3 drift = rest + v * gone + vec3(sin(seed * 40.0 + tb * 0.7), cos(seed * 70.0 + tb * 0.6), sin(seed * 23.0 + tb * 0.5)) * 0.3 * smoothstep(0.4, 1.6, freed);
+    drift.y = max(drift.y, GROUND + full * 0.5);
+    angle = (aVel.w * gone + 0.05 * freed) * mix(1.0, 0.15, uCalm) * (1.0 - smoothstep(0.0, 0.55, o));
     vec3 goal = aSlot.xyz + vec3(0.0, sin(uTime * 0.7 + aSlot.x * 0.23 + aSlot.y * 0.11) * 0.14, sin(uTime * 0.53 + aSlot.x * 0.17) * 0.25);
     p = mix(drift, goal, e);
     p.z += sin(e * 3.14159) * (seed - 0.6) * 5.0 * (1.0 - uCalm);
     // it leaves room for the packet
     vec3 d = p - uCubePos;
     float l = length(d);
-    float room = (2.6 + full * 0.7) * smoothstep(0.0, 0.35, tb);
+    float room = (2.6 + full * 0.7) * smoothstep(0.0, 0.35, freed);
     if (l < room) p = uCubePos + d / max(l, 0.001) * room;
-    size = mix(full * (1.0 - 0.06 * smoothstep(0.0, 0.2, tb)), ${f(NODE)}, smoothstep(0.08, 0.9, o));
+    size = mix(full * (1.0 - 0.06 * smoothstep(0.0, 0.2, freed)), ${f(NODE)}, smoothstep(0.08, 0.9, o));
   }
 
   // leaving: flattened into the next world's layers
   float leave = smoothstep(0.0, 1.0, uLeave * 1.5 - seed * 0.5);
   vec3 scale = vec3(size) * vec3(1.0 + leave * 0.3, 1.0 - leave, 1.0 + leave * 0.3) * (1.0 - smoothstep(0.55, 1.0, leave));
 
-  float bevel = min(size * 0.09, 0.1) * smoothstep(0.0, 0.5, tb) * step(0.0001, size);
+  float bevel = min(size * 0.09, 0.1) * smoothstep(0.0, 0.5, tb - 0.25) * step(0.0001, size);
   vec3 local = position * scale - aBevel * bevel;
   vec3 axis = aAxis.xyz;
   float yaw = aSvc.w * e;

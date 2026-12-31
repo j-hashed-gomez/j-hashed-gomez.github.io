@@ -25,7 +25,7 @@ const SHOTS = {
       [4.6, [1, 2.5, 46], [-1, 10, -22], 46], [7.4, [-17, 4, 35], [-6, 9.5, -24], 44], [11, [-10, 6, 31], [-7, 9.5, -24], 44], [17, [10, 8, 30], [-6, 9.5, -24], 44]],
   },
   tall: {
-    silence: [[1.6, [-34, -3.6, 72], [-3, 19, -19], 50], [8, [-27, -4.2, 57], [-2, 16, -19], 50]],
+    silence: [[1.6, [-32, -3.6, 74], [-7, 21, -19], 50], [8, [-26, -4, 64], [-6.5, 19, -19], 50]],
     action: [[0, [5, -1.5, 25], [0, 4, -14], 50], [2.05, [4.5, -1.8, 21], [0, 3, -14], 50], [3.2, [3.5, -1, 24], [0, 3.6, -14], 52],
       [4.6, [0.5, 6, 62], [0, 16, -24], 55], [7.4, [-10, 7, 56], [-1, 16, -24], 53], [11, [-6, 9, 54], [-1, 16.5, -24], 53], [17, [7, 10, 52], [0, 16.5, -24], 53]],
   },
@@ -93,7 +93,12 @@ export default function createScene(ctx) {
           p[a] = uFrom + (i + 0.5) * du; s[a] = du - 0.04;
           p[b] = vFrom + (j + 0.5) * dv; s[b] = dv - 0.04;
           const k = 0.7 + r() * 0.6;
-          arriving.add(p, s, [stone[0] * k, stone[1] * k, stone[2] * k], 0);
+          // broken stone, not tiles: each one off its line, its own size and turn
+          p[a] += (r() - 0.5) * du * 0.9;
+          p[b] += (r() - 0.5) * dv * 0.9;
+          p[fixed] -= r() * 1.4 * (fixed === 2 ? 1 : Math.sign(at));
+          const size = 0.5 + r() * r() * 1.3;
+          arriving.add(p, [s[0] * size, s[1] * size, s[2] * size], [stone[0] * k, stone[1] * k, stone[2] * k], 0, [r() - 0.5, r() - 0.5, 0.7, r() * 0.9]);
         }
       }
     };
@@ -213,7 +218,9 @@ export default function createScene(ctx) {
       U.uSolid.value = arriving ? smooth(0.2, 1.4, u) : broken ? 1 - smooth(0, 0.35, tb) : 1;
       U.uLeave.value = smooth(ctx.dur - 3.6, ctx.dur - 1.2, u);
       const quality = frame.quality ?? 2;
-      U.uMist.value = quality > 0 ? 1 - (broken ? smooth(0, 2.5, tb) * 0.72 : 0) : 0;
+      U.uMist.value = 1 - (broken ? smooth(0, 2.5, tb) * 0.72 : 0);
+      // on the lowest level, only the band that lies on the ground
+      art.mist.geometry.instanceCount = quality > 0 ? 3 : 1;
       const height = frame.height ?? 800;
       const tan = Math.tan((camera.fov * Math.PI) / 360);
       U.uScale.value = height / (2 * tan);
@@ -225,7 +232,7 @@ export default function createScene(ctx) {
       art.block.position.set(BLOCK.centre[0] + Math.sin(tau * 71) * shake, BLOCK.centre[1], BLOCK.centre[2] + Math.sin(tau * 53) * shake);
       art.pieces.visible = arriving || broken;
       art.mirror.visible = broken && quality > 0 && U.uLeave.value < 0.6;
-      art.mist.visible = U.uMist.value > 0 && U.uPresence.value > 0;
+      art.mist.visible = U.uPresence.value > 0;
       art.sky.visible = art.ground.visible = art.lamps.visible = U.uPresence.value > 0;
       art.dust.visible = tau > 0 && !calm && u < ctx.dur;
       art.dust.geometry.setDrawRange(0, quality > 0 ? Infinity : 700);
