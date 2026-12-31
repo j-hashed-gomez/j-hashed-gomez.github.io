@@ -1,0 +1,175 @@
+// Stage 4 as numbers: the aisle, the switch, the traffic on the fibre and the timing of
+// the one choice. Pure and seeded, so tests can read it. Positions are relative to where
+// the packet rests; the camera looks towards -z.
+import { rng, clamp, lerp, smooth } from '../core/math.js';
+import { TRUNK_VLANS } from '../core/packet.js';
+
+export { TRUNK_VLANS };
+export const VLANS = [10, 20, 30]; // one access port block for each
+export const VLAN_HEX = { 10: '29c7ff', 20: '30ff80', 30: 'ffc930' };
+
+// Seconds into the stage.
+export const CUE_FROM = 4.4; // the ports ask
+export const AUTO = 7.6; // VLAN 20 is chosen by itself
+
+// Seconds after the choice.
+export const ENTER = 0.45; // the frame is inside the switch
+export const CLAMP = 1.2; // the four bytes of the tag are in
+export const TIMES = {
+  right: { wave: 1.95, exit: 2.55, rest: 4.4 },
+  // wrong: offered to the trunk, not carried, silence, the timer runs out, sent again
+  wrong: { offer: 1.75, drop: 2.15, resend: 3.25, clamp: 3.95, wave: 4.35, exit: 4.85, rest: 6.0 },
+};
+export const WAVE_SPEED = 34; // metres a second, the link lights changing outwards
+
+export const FLOOR = -3.81;
+export const RACKS = { count: 16, z0: 9, pitch: 2.9, face: 4.3, depth: 2.3, units: 26, unit: 0.27, low: -3.7 };
+export const rackZ = (k) => RACKS.z0 - k * RACKS.pitch;
+export const unitY = (u) => RACKS.low + u * RACKS.unit;
+
+// The switch: four units of the fifth rack on the right. s runs along its face (screen
+// right, towards the near end of the aisle), v is up, w comes out into the aisle.
+export const SWITCH = { rack: 4, side: 1, unit: 11, units: 4 };
+SWITCH.centre = [RACKS.face, unitY(SWITCH.unit) + (RACKS.unit * (SWITCH.units - 1)) / 2, rackZ(SWITCH.rack)];
+export const onSwitch = (s, v, w = 0) => [SWITCH.centre[0] - w, SWITCH.centre[1] + v, SWITCH.centre[2] + s];
+export const BLOCKS = { 10: -0.74, 20: -0.15, 30: 0.44 }; // where each VLAN's ports are, along s
+export const TRUNK_S = 0.93;
+export const PORT_V = -0.1;
+
+// What one decision (or none) leads to. Returns null until there is one.
+export function outcome(decision) {
+  if (!decision) return null;
+  const chosen = VLANS.includes(decision.value) ? decision.value : 20;
+  const dropped = !TRUNK_VLANS.includes(chosen);
+  const times = dropped ? TIMES.wrong : TIMES.right;
+  return { at: decision.at, chosen, dropped, times, carried: dropped ? 20 : chosen };
+}
+
+// The frame in hand tau seconds after the choice, as arguments for the packet model.
+export function inHand(plan, tau) {
+  if (!plan) return { vlan: null };
+  if (plan.dropped && tau >= plan.times.resend) return tau >= plan.times.clamp ? { vlan: 20, resent: true } : { vlan: null, resent: true };
+  return { vlan: tau >= CLAMP ? plan.chosen : null };
+}
+
+// ---------- the racks ----------
+export const DEVICES = { srv1: 1, srv2: 2, switch: 1, patch: 1, blank: 1, store: 3 };
+const MIX = ['srv1', 'srv1', 'srv1', 'srv2', 'srv2', 'srv2', 'store', 'patch', 'switch', 'blank'];
+
+export function devices() {
+  const r = rng(4011);
+  const out = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < RACKS.count; k++) {
+      const own = side === SWITCH.side && k === SWITCH.rack;
+      let u = 0;
+      while (u < RACKS.units) {
+        if (own && u === SWITCH.unit) { u += SWITCH.units; continue; }
+        const top = own && u < SWITCH.unit ? SWITCH.unit : RACKS.units;
+        let type = MIX[Math.floor(r() * MIX.length)];
+        if (DEVICES[type] > top - u) type = r() < 0.5 ? 'blank' : 'srv1';
+        out.push({ side, k, u, type, units: DEVICES[type], shade: 0.75 + r() * 0.5, seed: r() });
+        u += DEVICES[type];
+      }
+    }
+  }
+  return out;
+}
+
+// ---------- the traffic ----------
+// A flow is a train of frames from one port to another: it leaves a light on the face of
+// one server, climbs to the tray, runs along it and comes down to another. Every blink of
+// an activity light is one of these leaving or arriving.
+export const FLOW_SPEED = 16; // metres a second
+export const TRAY = { x: 2.75, y: 4.05 };
+export function flows(count = 110) {
+  const r = rng(4022);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const side = i % 2 ? 1 : -1;
+    const end = () => {
+      let k = Math.floor(r() * RACKS.count);
+      // keep the switch's own face clear
+      if (side === SWITCH.side && k === SWITCH.rack) k += 1;
+      const u = 1 + Math.floor(r() * (RACKS.units - 2));
+      return { k, u, p: [side * (RACKS.face - 0.02), unitY(u), rackZ(k) + (r() - 0.5) * 1.8] };
+    };
+    const a = end();
+    let b = end();
+    if (b.k === a.k) b = { ...b, k: (b.k + 5) % RACKS.count, p: [b.p[0], b.p[1], rackZ((b.k + 5) % RACKS.count) + 0.4] };
+    const lane = (r() - 0.5) * 0.55;
+    const high = TRAY.y + r() * 0.12;
+    const out1 = side * (RACKS.face - 0.18 - r() * 0.12);
+    const way = [a.p, [out1, a.p[1] + 0.02, a.p[2]], [out1, 3.35, a.p[2]], [side * (TRAY.x + lane), high, a.p[2] - Math.sign(a.p[2] - b.p[2]) * 0.5],
+      [side * (TRAY.x + lane), high, b.p[2] + Math.sign(a.p[2] - b.p[2]) * 0.5], [out1, 3.35, b.p[2]], [out1, b.p[1] + 0.02, b.p[2]], b.p];
+    let length = 0;
+    for (let j = 1; j < way.length; j++) length += Math.hypot(way[j][0] - way[j - 1][0], way[j][1] - way[j - 1][1], way[j][2] - way[j - 1][2]);
+    out.push({ way, length, a: a.p, b: b.p, vlan: VLANS[i % 3], period: 1.7 + r() * 3.4, phase: r() * 8, burst: 0.25 + r() * 0.55 });
+  }
+  return out;
+}
+
+// Whether the port at the start (delay 0) or the end (delay length/speed) is busy at t.
+export const busy = (flow, t, delay = 0) => (((t - flow.phase - delay) % flow.period) + flow.period) % flow.period < flow.burst;
+
+// ---------- the choreography ----------
+const span = (x, a, b) => clamp((x - a) / (b - a));
+const io = (k) => k * k * (3 - 2 * k);
+const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+
+// Where the packet waits at the switch, and at what size.
+export const waiting = (tall) => (tall ? onSwitch(0, 2.3, 0.5) : onSwitch(-1.5, 0.42, 0.75));
+export const SMALL = 0.3;
+
+// Where the packet is (relative to the stage, or null to leave it on the fixed path) and how big.
+export function packetPose(u, plan, home, tall, calm = false) {
+  const near = waiting(tall);
+  const go = io(span(u, 3.0, 4.7));
+  let p = mix3(home, near, go);
+  let scale = lerp(1, SMALL, go);
+  if (!plan) return { p, scale };
+  const tau = u - plan.at;
+  if (tau <= 0) return { p, scale };
+  const T = plan.times;
+  const access = (v) => onSwitch(BLOCKS[v], PORT_V, 0.02);
+  const front = (v) => onSwitch(BLOCKS[v], PORT_V + 0.05, 0.55);
+  const trunk = onSwitch(TRUNK_S, PORT_V, 0.02);
+  const trunkOut = onSwitch(TRUNK_S + 0.12, PORT_V + 0.1, 0.8);
+  // into the chosen port
+  const into = (from, v, k) => ({
+    p: k < 0.55 ? mix3(from, front(v), io(k / 0.55)) : mix3(front(v), access(v), io((k - 0.55) / 0.45)),
+    scale: k < 0.55 ? lerp(SMALL, 0.17, io(k / 0.55)) : lerp(0.17, 0, io((k - 0.55) / 0.45)),
+  });
+  // out of the trunk and back to its place on the path
+  const leave = () => {
+    const out = io(span(tau, T.exit, T.exit + 0.4));
+    const back = io(span(tau, T.exit + 0.45, T.rest));
+    const at = mix3(mix3(trunk, trunkOut, out), home, back);
+    // an arc into the aisle, not a straight line through the rack
+    at[1] += Math.sin(back * Math.PI) * (calm ? 0 : 0.6);
+    return { p: at, scale: lerp(lerp(0, 0.34, out), 1, back) };
+  };
+  if (!plan.dropped) return tau < T.exit ? into(near, plan.chosen, span(tau, 0, ENTER)) : leave();
+  if (tau < T.resend) return into(near, plan.chosen, span(tau, 0, ENTER));
+  if (tau < T.exit) {
+    // the same request again, from where it was sent
+    const k = span(tau, T.resend, T.resend + 0.75);
+    if (tau < T.resend + 0.35) return { p: mix3(onSwitch(-2.2, 0.7, 1.2), near, io(span(tau, T.resend, T.resend + 0.35))), scale: SMALL * smooth(T.resend, T.resend + 0.2, tau) };
+    return into(near, 20, clamp((k - 0.47) / 0.53));
+  }
+  return leave();
+}
+
+// How far the change of link lights has run (metres from the switch), or -1.
+export function waveRadius(u, plan) {
+  if (!plan) return -1;
+  const since = u - plan.at - plan.times.wave;
+  return since < 0 ? -1 : since * WAVE_SPEED;
+}
+
+// The path the frame takes once through: trunk port, up the rack, into the tray, away.
+export const PATH = [
+  onSwitch(TRUNK_S, PORT_V, 0.04), onSwitch(TRUNK_S + 0.12, PORT_V - 0.02, 0.26), onSwitch(TRUNK_S + 0.42, PORT_V + 0.2, 0.2), onSwitch(TRUNK_S + 0.46, PORT_V + 1.3, 0.16),
+  [RACKS.face - 0.4, 3.3, SWITCH.centre[2] + 1.5], [TRAY.x, TRAY.y - 0.06, SWITCH.centre[2]], [TRAY.x - 0.2, TRAY.y - 0.06, -9],
+  [1.2, TRAY.y - 0.2, -20], [0.2, 2.4, -34], [0, 0.4, -37.6],
+];
