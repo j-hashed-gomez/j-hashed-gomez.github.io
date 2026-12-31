@@ -35,6 +35,8 @@ const TEXT = {
 export default function createScene(ctx) {
   const { THREE, anchor, group } = ctx;
   const tall = typeof innerWidth === 'number' && innerHeight > innerWidth;
+  // a sideways phone: the header takes much more of the height
+  const low = !tall && typeof innerHeight === 'number' && innerHeight <= 600;
   const G = gateX(tall);
   let set = null;
   let props = null;
@@ -263,12 +265,12 @@ export default function createScene(ctx) {
       props.seal.show(`seal:${lang}`, () => words([[t.sealed, '#dbe6ff', 1]]), [x, y + r + 0.45, z], held([x, y, z]), sealedFade, 5);
       const read = smooth(T.open, T.open + 0.5, tau) * (1 - smooth(SOLIDIFY - 0.3, SOLIDIFY + 0.3, u));
       const http = String.fromCharCode(...bytesOf(inHand(null, -1, frame.choices), 'HTTP')).split('\r\n');
-      const where = tall ? [G * 0.95, 1.55, -9.4] : [G * 0.95, 1.55, -9.6];
+      const where = tall ? [G * 0.95, 1.55, -9.4] : [G * 0.95, low ? 1.2 : 1.55, -9.6];
       props.readout.show(`http:${lang}`, () => words([
         [t.plain, '#9fd4ff', 0.9],
         [http[0], '#ffffff', 1.25],
         [http[1], '#c9d6ee', 0.95],
-      ], { frame: '#5fa8ff' }), where, 0.27, read, tall ? Math.min(4.4, across(where)) : 6);
+      ], { frame: '#5fa8ff' }), where, low ? 0.25 : 0.27, read, tall ? Math.min(4.4, across(where)) : 6);
     } else {
       props.seal.show('none', () => words([[' ', '#000']]), [0, 0, 0], unit, 0);
       props.readout.show('none', () => words([[' ', '#000']]), [0, 0, 0], unit, 0);
