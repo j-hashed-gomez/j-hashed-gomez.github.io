@@ -370,6 +370,8 @@ export function createCube() {
     const s = sides[side];
     const color = new THREE.Color();
     const order = slots(a);
+    // clear the slots a longer packet used before: the shader reads both sides of a change
+    for (const x of Object.values(s)) x.array.fill(0);
     order.forEach((i, j) => {
       s.pos.array.set(a.closed[i], j * 3);
       s.open.array.set(a.open[i], j * 3);
