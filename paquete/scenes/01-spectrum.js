@@ -25,7 +25,7 @@ const SHOTS = {
   }),
   // a phone on its side: the words take much of the height, so things stand higher
   low: view(844 / 390, [0.5, 0.2, 10], [0.2, -0.15, -6], 42, {
-    title: { screen: [2.7, -0.9, -30, 9], cube: [0.2, 1.1, 0], meter: [-4.2, -1.5, 1.6, 3.6] },
+    title: { screen: [2.7, -0.9, -30, 9], cube: [0.2, 0.9, 0], meter: [-4.2, -1.5, 1.6, 3.6] },
     // beside the card when it comes; until then the volume control has that side
     load: { screen: [3.0, 0.9, -6, 8.0], cube: [5.3, 0.6, 1.6], meter: [-4.2, -1.5, 1.6, 3.6] },
   }),
@@ -42,7 +42,13 @@ const mixShot = (a, b, k) => Object.fromEntries(Object.keys(a).map((key) => [key
 
 // The composition at second u: once the title has gone the machine's screen comes up out of the
 // depth, and there it stays.
-export const composition = (set, u) => mixShot(set.title, set.load, ease((u - 2.6) / 2.6));
+// The packet moves aside only when the title is leaving: before that the engine is fitting it
+// between the words and the edge, and moving it would zoom the whole frame.
+export function composition(set, u) {
+  const shot = mixShot(set.title, set.load, ease((u - 2.6) / 2.6));
+  const k = ease((u - 3.7) / 2);
+  return { ...shot, cube: set.title.cube.map((v, i) => lerp(v, set.load.cube[i], k)) };
+}
 
 export default function createScene(ctx) {
   const { THREE, anchor, group } = ctx;
@@ -180,7 +186,7 @@ export default function createScene(ctx) {
       art.glass.uniforms.uSize.value.set(Math.round((frame.height * camera.aspect)), frame.height);
 
       // only once the screen is off does the packet come back to the middle
-      const back = 1 - smooth(LEAVE + 0.5, LEAVE + 1.6, u);
+      const back = 1 - smooth(LEAVE + 0.5, LEAVE + 2.8, u);
       const cube = shot.cube.map((v) => v * back);
       U.uPacket.value.set(home[0] + cube[0], home[1] + cube[1], home[2] + cube[2]);
       return { open: 0, cube, matter: frame.mix > 0 };

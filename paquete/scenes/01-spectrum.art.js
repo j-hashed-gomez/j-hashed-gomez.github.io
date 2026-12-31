@@ -221,16 +221,16 @@ void main() {
   float turned = uCalm > 0.5 ? smoothstep(0.0, 1.6, uT) : smoothstep(0.45, 1.15, uT - delay);
   float fly = smoothstep(0.0, 1.0, (uT - 1.1 - delay) / 1.3) * (1.0 - uCalm);
 
-  float s = (c + 0.5 + position.x * mix(1.0, 0.86, lift)) * wide;
+  float s = (c + 0.5 + position.x * mix(1.0, 0.9, lift)) * wide;
   float mid = row * ${BLOCK.rings.toFixed(1)} - 0.5 + ${(BLOCK.rings / 2).toFixed(1)};
-  float ring = mid - position.z * ${BLOCK.rings.toFixed(1)} * mix(1.0, 0.86, lift);
+  float ring = mid - position.z * ${BLOCK.rings.toFixed(1)} * mix(1.0, 0.9, lift);
   float z = ${Z0.toFixed(1)} - ring * uDeep;
   vec4 q = onTube(clamp(s, 0.001, wide * ${BLOCK.around.toFixed(1)} - 0.001));
-  float thick = mix(0.015, 0.45, lift);
-  vec3 wall = warp(q.xy + q.zw * (0.015 + lift * 0.8 + position.y * thick), z);
+  float thick = mix(0.015, 0.3, lift);
+  vec3 wall = warp(q.xy + q.zw * (0.015 + lift * 0.4 + position.y * thick), z);
   vec4 heart = onTube((c + 0.5) * wide);
   float middle = ${Z0.toFixed(1)} - mid * uDeep;
-  vec3 centre = warp(heart.xy + heart.zw * (0.015 + lift * 0.8), middle);
+  vec3 centre = warp(heart.xy + heart.zw * (0.015 + lift * 0.4), middle);
 
   // each half of the section unrolls into a face of cabinets: floor lowest, ceiling on top, and
   // every row of blocks stays a row
@@ -263,7 +263,7 @@ void main() {
   vRing = ring;
   // never a mixture of the two lights: the stripes go out, then the phosphor comes on
   // dimmer as soon as they move: strong stripes in motion would shimmer
-  vStripes = max(0.0, 1.0 - turned * 2.0) * (1.0 - 0.8 * smoothstep(0.0, 0.3, uT - delay) * (1.0 - uCalm));
+  vStripes = max(0.0, 1.0 - turned * 2.0) * (1.0 - 0.85 * smoothstep(0.0, 0.25, uT - delay) * (1.0 - uCalm));
   vGreen = max(0.0, turned * 2.0 - 1.0) * (1.0 - gone);
   float id = float(gl_InstanceID);
   float lamp = step(0.86, hash(id * 13.0 + 2.0));
