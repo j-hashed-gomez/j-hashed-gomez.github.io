@@ -7,7 +7,7 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 9.2, 9, 9.2, 9.8, 12, 8, 9.6, 7, 2.6];
+export const CARD_FROM = [12, 9.2, 9, 9.2, 9.8, 15.4, 8, 9.6, 7, 2.6];
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {

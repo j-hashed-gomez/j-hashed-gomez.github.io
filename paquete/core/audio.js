@@ -114,6 +114,8 @@ export function createAudio() {
 
   return {
     get on() { return on; },
+    // For scenes with their own sounds: nothing while the sound is off.
+    graph() { return on && ctx ? { ctx, out: master } : null; },
     toggle() {
       if (!ctx) build();
       on = !on;

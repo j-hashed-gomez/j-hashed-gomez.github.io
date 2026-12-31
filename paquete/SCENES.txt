@@ -18,15 +18,20 @@ ctx
 The object you return (all members optional)
   look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
   style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
-  cue                the single action: { id, hint, from, auto, hold?, value? }
+  cue                the single action: { id, hint, from, auto, hold?, value?, quiet? }
+                       quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
                        auto  seconds when it happens by itself (Infinity: only by hand)
-                       hint  'open' or 'unfold' (texts in core/i18n.js)
+                       hint  'open', 'unfold' or 'strike' (texts in core/i18n.js)
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
-  matter()           this world's form (core/form.js): what it receives and hands over
+  matter(side)       this world's form (core/form.js). side is 'in' (what it receives) or 'out'
+                     (what it hands over); a scene may return the same form for both
   enter()            it has just come on screen
-  update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1 }
+  update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
+                     matter: false }: cube moves the protagonist from its place, matter:false hides
+                     the shared matter while the scene draws its own
+  sound(graph)       after update, for the current stage: { ctx, out } or null while sound is off
   action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
   transitionOut(frame, k)   k goes 0..1 while the next world is built
   dispose()          drop references; geometries and materials in group are freed for you
@@ -35,7 +40,8 @@ frame
   t, u, dur          time in the piece, seconds into this stage (below 0 while arriving), length
   mix                0..1 during a transition
   decision           null, or { value, at, by: 'visitor' | 'auto' }
-  lang, calm, camera
+  lang, calm, camera (a scene may move it, if it gives it back before the boundaries)
+  quality, height    0..2, and the height in pixels of the render target
 
 Rules
   * update() must be a pure function of frame: no accumulation, no clocks. ?t= depends on it.
