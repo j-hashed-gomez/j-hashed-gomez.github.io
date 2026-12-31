@@ -398,6 +398,7 @@ function start() {
       const out = stages.call(j, 'update', frame);
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
+      if (j === i) shrink = out?.scale ?? 1;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; }
       // the scene on screen, or one still handing over, may draw the matter itself

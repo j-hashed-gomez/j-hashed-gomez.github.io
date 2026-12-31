@@ -51,6 +51,10 @@ export function ethernetFrame({ payload, vlan = null, ttl = 64, src = ADDR.clien
   return { eth, ip, tcp, payload };
 }
 
+// What the trunk of stage 4's switch carries. A frame tagged with any other VLAN is
+// dropped at that port, and only one of these gets any further.
+export const TRUNK_VLANS = [10, 20];
+
 // A ZX Spectrum tape block: flag byte 0xFF, data, XOR parity of both.
 export function tapeBlock(data) {
   const body = [0xff, ...data];
@@ -58,9 +62,6 @@ export function tapeBlock(data) {
 }
 
 export const DEFAULTS = { vlan: 20, dport: 443 };
-// What the trunk of stage 4's switch carries. A frame tagged with any other VLAN is
-// dropped at that port, and only one of these gets any further.
-export const TRUNK_VLANS = [10, 20];
 
 // What the packet is at a given stage (0..9), with the visitor's decisions applied.
 // Returns { encoding, bytes, layers: [{ name, start, length }], note: {es,en} }.
