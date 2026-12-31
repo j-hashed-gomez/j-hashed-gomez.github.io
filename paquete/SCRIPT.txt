@@ -7,10 +7,10 @@ the camera and has settled 1.6 s after it. Few colours per scene, dark ground, l
 reason. Calm, then impact. Nothing flashes more than 3 times a second. Breakdowns are
 recreations, said once, quietly.
 
-"Action" is the one thing the visitor does. Untouched, it happens by itself. Failing shows
-what really happens to a packet, then a retransmission. Camera: fixed path; "az" is side
-angle, "el" height. "Shots" are seconds into the scene; the cube moves about the frame
-(thirds, close, tiny) and the camera never cuts between them.
+"Action" is the one thing the visitor does. In this first version the packet opens by itself
+only in a few scenes. Failing shows what really happens to a packet, then a retransmission.
+Camera: fixed path; "az" is side angle, "el" height. "Shots" are seconds into the scene; the
+cube moves about the frame (thirds, close, tiny) and the camera never cuts between them.
 
 The cube is clear glass with thick edges. It keeps one colour, cyan, in every world, and
 reflects that world. About twenty of its bytes read at a time (the start of the request);

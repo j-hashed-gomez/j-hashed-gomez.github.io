@@ -103,8 +103,8 @@ void main() {
 // Near wall: only what glass gives back — reflections, stronger at grazing angles.
 const FRONT_FRAG = /* glsl */`
 precision highp float;
-uniform vec3 uAccent;
-uniform float uFade, uGain;
+uniform vec3 uAccent, uTint;
+uniform float uFade, uGain, uEnv;
 varying vec3 vN, vV, vObj, vPos;
 ENV
 void main() {
@@ -115,8 +115,9 @@ void main() {
   float mx = max(max(abs(vObj.x), abs(vObj.y)), abs(vObj.z));
   float bevel = smoothstep(0.02, 0.3, 1.0 - mx);
   float glint = pow(max(dot(r, normalize(vec3(-0.5, 0.6, 0.62))), 0.0), 90.0) + 0.6 * pow(max(dot(r, normalize(vec3(0.75, -0.2, 0.55))), 0.0), 140.0);
-  vec3 col = env(r) * (fres * 0.9 + bevel * 0.14 + 0.025);
-  col += uAccent * (fres * 0.22 + bevel * 0.07) + vec3(1.0) * (glint * bevel * 1.5 + bevel * fres * 0.25);
+  // the edges and what they reflect take the colour of the era
+  vec3 col = env(r) * uEnv * (fres * 1.15 + bevel * 0.3 + 0.03) * mix(vec3(1.0), uTint * 1.4, 0.5);
+  col += uTint * (fres * 0.34 + bevel * 0.3) + uAccent * (fres * 0.04) + vec3(1.0) * (glint * bevel * 1.5 + bevel * fres * 0.12);
   gl_FragColor = vec4(col * uFade * uGain, 1.0);
 }`.replace('ENV', ENV);
 
@@ -218,6 +219,12 @@ export function arrange(packet, portrait, style = 0) {
   return { count, closed, clear, open, out, panes: [...panes, inside], shownFrom, shown };
 }
 
+// Draw order: the readable bytes first, in reading order, then the dust.
+export function slots({ count, shownFrom, shown }) {
+  const first = Array.from({ length: shown }, (_, k) => shownFrom + k);
+  return [...first, ...Array.from({ length: count }, (_, i) => i).filter((i) => i < shownFrom || i >= shownFrom + shown)];
+}
+
 export function createCube() {
   const scene = new THREE.Scene();
   const group = new THREE.Group(); // always faces the camera
@@ -228,11 +235,11 @@ export function createCube() {
   const shared = {
     tBg: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uAccent: { value: accent }, uTime: { value: 0 },
     uCamRot: { value: new THREE.Matrix3() }, uEraA: { value: 0 }, uEraB: { value: 0 }, uEraMix: { value: 0 },
-    uHaze: { value: new THREE.Color() }, uKey: { value: new THREE.Color() },
+    uHaze: { value: new THREE.Color() }, uKey: { value: new THREE.Color() }, uTint: { value: new THREE.Color() },
   };
   const glass = (half, bend) => {
     const fade = { value: 1 };
-    const uniforms = { ...shared, uFade: fade, uHalf: { value: new THREE.Vector3(...half) }, uBend: { value: bend }, uGain: { value: 1 } };
+    const uniforms = { ...shared, uFade: fade, uHalf: { value: new THREE.Vector3(...half) }, uBend: { value: bend }, uGain: { value: 1 }, uEnv: { value: 1 } };
     const back = new THREE.ShaderMaterial({ vertexShader: GLASS_VERT, fragmentShader: BACK_FRAG, side: THREE.BackSide, uniforms, depthTest: false, depthWrite: false });
     const front = new THREE.ShaderMaterial({ vertexShader: GLASS_VERT, fragmentShader: FRONT_FRAG, uniforms, transparent: true,
       blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
@@ -247,7 +254,9 @@ export function createCube() {
   shellFront.renderOrder = 6;
   // the inner face of the glass wall: a second, faint surface gives it thickness
   const innerMat = glass([0.83, 0.83, 0.83], 0);
-  innerMat.uniforms.uGain.value = 0.28;
+  innerMat.uniforms.uGain.value = 0.8;
+  innerMat.uniforms.uEnv.value = 0.15;
+  innerMat.uniforms.uTint = { value: accent };
   const inner = new THREE.Mesh(roundedBox(1.66, 1.66, 1.66, 0.14), innerMat.front);
   inner.renderOrder = 3;
   shell.add(shellBack, inner, shellFront);
@@ -292,12 +301,14 @@ export function createCube() {
       varying float vDot;
       void main() {
         // Each byte is rewritten at its own moment while one world turns into the next.
-        float k = clamp(uMix * 1.8 - aMeta.y * 0.8, 0.0, 1.0);
+        // A few at a time: each flips quickly, so the others stay readable.
+        float k = clamp((uMix - 0.06 - aMeta.y * 0.8) * 12.0, 0.0, 1.0);
         bool next = k > 0.5;
         vec3 info = next ? aInfoB : aInfoA; // byte, clarity, leaves the body
         float count = next ? uCountB : uCountA;
         float alive = step(aMeta.x, count - 0.5);
-        float flip = 1.0 - sin(k * 3.14159265);
+        // a byte that does not change does not turn
+        float flip = aInfoA.x == aInfoB.x ? 1.0 : 1.0 - sin(k * 3.14159265);
         float clear = info.y, gone = info.z * uOpen;
         vec3 rest = next ? aPosB : aPosA;
         // dust turns with the glass; the readable bytes face the viewer and only breathe
@@ -309,7 +320,7 @@ export function createCube() {
         float dust = clear == 0.0 ? 1.0 - gone : 0.0;
         float size = mix(clear > 0.0 ? 0.19 + 0.12 * clear : 0.3, 0.205, gone) * mix(1.0, 0.18, dust);
         size *= (1.0 + read * 0.1) * length(modelMatrix[0].xyz);
-        mv.xy += position.xy * vec2(size * max(flip, 0.12), size) * alive;
+        mv.xy += position.xy * vec2(size * max(flip, 0.3), size) * alive;
         gl_Position = projectionMatrix * mv;
         float byte = info.x;
         vUv = (vec2(mod(byte, 16.0), 15.0 - floor(byte / 16.0)) + uv) / 16.0;
@@ -344,7 +355,7 @@ export function createCube() {
   // the light it carries, low inside it, and a breath of it in the air around
   const core = sprite(1.3, 2);
   core.position.set(0, -0.62, 0);
-  core.scale.set(1.5, 0.55, 1);
+  core.scale.set(2.0, 0.85, 1);
   const aura = sprite(5.5, 0);
 
   const loaded = [null, null];
@@ -358,13 +369,14 @@ export function createCube() {
     layout[side] = a;
     const s = sides[side];
     const color = new THREE.Color();
-    for (let i = 0; i < a.count; i++) {
-      s.pos.array.set(a.closed[i], i * 3);
-      s.open.array.set(a.open[i], i * 3);
+    const order = slots(a);
+    order.forEach((i, j) => {
+      s.pos.array.set(a.closed[i], j * 3);
+      s.open.array.set(a.open[i], j * 3);
       color.set(layerColor(packet, packet.layers.findIndex((l) => i >= l.start && i < l.start + l.length)));
-      s.color.array.set([color.r, color.g, color.b], i * 3);
-      s.info.array.set([packet.bytes[i], a.clear[i], a.out[i]], i * 3);
-    }
+      s.color.array.set([color.r, color.g, color.b], j * 3);
+      s.info.array.set([packet.bytes[i], a.clear[i], a.out[i]], j * 3);
+    });
     for (const x of Object.values(s)) x.needsUpdate = true;
     (side ? glyphUniforms.uCountB : glyphUniforms.uCountA).value = a.count;
   }
@@ -376,7 +388,7 @@ export function createCube() {
     group,
     // The panes of the layout being shown (the body last), for framing and labels.
     panes: () => layout[showing]?.panes ?? [],
-    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, background, width, height, portrait, camera }) {
+    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera }) {
       load(0, from, portrait, style);
       load(1, to, portrait, style);
       shared.tBg.value = background;
@@ -388,6 +400,7 @@ export function createCube() {
       shared.uEraMix.value = mix;
       shared.uHaze.value.copy(haze);
       shared.uKey.value.copy(key);
+      shared.uTint.value.copy(tint);
       const o = ease(open);
       group.quaternion.copy(camera.quaternion);
       group.scale.multiplyScalar(1 + 0.01 * Math.sin(time * 1.7));
@@ -400,7 +413,7 @@ export function createCube() {
       glyphUniforms.uTime.value = time;
       showing = mix > 0.5 ? 1 : 0;
       const now = layout[showing];
-      glyphUniforms.uRead.value = now.shownFrom + ((t * 5) % now.shown);
+      glyphUniforms.uRead.value = (t * 5) % now.shown;
       panes.forEach((pane, i) => {
         const p = now.panes[i];
         const visible = !!p && !p.body && o > 0.01;
@@ -419,7 +432,7 @@ export function createCube() {
         pane.front.scale.copy(pane.back.scale);
         pane.mat.fade.value = clamp(o * 1.5) * 0.8;
       });
-      core.material.color.copy(accent).multiplyScalar(0.16 + 0.02 * Math.sin(time * 2.1));
+      core.material.color.copy(accent).multiplyScalar(0.34 + 0.03 * Math.sin(time * 2.1));
       aura.material.color.copy(accent).multiplyScalar(0.028);
     },
   };

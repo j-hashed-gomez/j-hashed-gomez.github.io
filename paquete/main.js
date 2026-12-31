@@ -17,8 +17,10 @@ import { createAudio } from './core/audio.js';
 import { createInput } from './core/input.js';
 import { createUI } from './core/ui.js';
 import { clamp, lerp, ease, rng, smooth } from './core/math.js';
-import { LOOKS } from './scenes/worlds.js';
+import { LOOKS, ERA_COLORS } from './scenes/worlds.js';
 
+// The glass takes each era's colour; the last one, white on the line, stays blue here.
+const GLASS_TINT = [...ERA_COLORS.slice(0, 9), '6fd6ff'];
 const params = readParams(location.search);
 const data = window.CV_DATA;
 let lang = pickLanguage(params.lang, document.cookie);
@@ -62,7 +64,7 @@ function start() {
   const dust = createDust();
   world.add(sky.mesh, matter.mesh, dust.mesh);
   // The closing line stands upright on tall and on short screens, where the response sits beside it.
-  const upright = () => innerHeight > innerWidth || innerHeight <= 520;
+  const upright = () => innerHeight > innerWidth || innerHeight <= 600;
   let vertical = upright();
   let journey = null;
   let rings = null;
@@ -265,6 +267,7 @@ function start() {
   const blend = (a, b, k, into) => into.set(`#${a}`).lerp(mixed.set(`#${b}`), k);
   const hexOf = (a, b, k) => blend(a, b, k, new THREE.Color()).getHexString();
   const projector = new THREE.Vector3();
+  const tint = new THREE.Color();
 
   // Screen box of a set of world points.
   function screenBox(points, size) {
@@ -302,7 +305,7 @@ function start() {
     const box = screenBox(points, size);
     // room for the layer names
     box.y -= 24 * open;
-    box.h += 24 * open;
+    box.h += 48 * open;
     return box;
   }
   let framing = null;
@@ -394,17 +397,22 @@ function start() {
     const accent = hexOf(lookA.accent, lookB.accent, k);
     const mu = matter.uniforms;
     blend(lookA.key, lookB.key, k, mu.uKey.value);
-    blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value);
+    // the air lights up a little while the world is in pieces, so it never goes flat black
+    const surge = Math.sin(Math.PI * (from === to ? 0 : mix)) ** 2;
+    blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
     const packet = packetAt(heading, chosen);
     cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
-      style: stages.scene(heading)?.style ?? 0, open, time, t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
+      style: stages.scene(heading)?.style ?? 0, open, time,
+      // half way between two colours it would turn grey: keep it saturated
+      tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
 
     mu.uGrammar.value = from;
     mu.uCube.value.copy(cube.group.position);
+    mu.uResY.value = height;
     mu.uMix.value = from === to ? 0 : mix;
     mu.uTime.value = time;
     mu.uCalm.value = calm() ? 1 : 0;
@@ -427,7 +435,6 @@ function start() {
     journey.mesh.visible = reveal > 0;
     rings.update(reveal, camera);
 
-    const surge = Math.sin(Math.PI * (from === to ? 0 : mix)) ** 2;
     post.render(world, cube.scene, camera, {
       seed: Math.floor(at.t * 24) % 997,
       aberration: 0.009 + (calm() ? 0 : surge * 0.018),
