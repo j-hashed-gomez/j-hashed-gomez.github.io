@@ -8,7 +8,7 @@ import { STARTS } from '../core/timeline.js';
 import { ascii, hex } from '../core/packet.js';
 import { lerp, smooth, monotone } from '../core/math.js';
 import {
-  T451, AUTO, outcome, ride, shutter, diverted, delay, departure, SHOTS,
+  T451, ACT_FROM, WINDOW, AUTO, LEAVES, outcome, again, cardAt, warmth, ride, shutter, diverted, delay, departure, SHOTS,
 } from './03-valnera.plan.js';
 import { session } from './03-valnera.smtp.js';
 import { envelopes, poseAt, racks, homes, riverForm, COUNT, HOMED } from './03-valnera.river.js';
@@ -17,8 +17,7 @@ import { createSound } from './03-valnera.sound.js';
 import { createSlip } from './03-valnera.slip.js';
 
 const look = { bg: '040206', haze: '1a0c08', key: 'ffdcae', rim: 'ffb04a', accent: 'ffb04a', density: 0.018 };
-const HANDOVER = 1.6;
-const LEAVES = 13.2; // when the river starts to file away // from here the shared matter is gone and the envelopes are ours
+const HANDOVER = 1.6; // from here the shared matter is gone and the envelopes are ours
 const LEVELS = [3400, 4800, COUNT]; // the fewest still holds a real letter for every slot
 
 const curves = (keys) => [0, 1, 2, 3, 4, 5, 6].map((c) => monotone(keys.map(([t, eye, aim, fov]) => [t, [...eye, ...aim, fov][c]])));
@@ -67,12 +66,15 @@ export default function createScene(ctx) {
     if (weight <= 0) return;
     const tall = camera.aspect < 1;
     // the calm version keeps to two quiet viewpoints and drifts between them
-    const at = calm && u < 6 ? lerp(3.6, 6, smooth(3, 6, u)) : u;
+    const at = calm && u < 5.4 ? lerp(3.3, 5.4, smooth(2.7, 5.4, u)) : u;
     const v = RIGS[tall ? 'tall' : 'wide'].map((c) => c(at));
     // a small lean in as the shutter lands, and back as it opens
     if (!calm) {
       const lean = smooth(T451 - 0.2, T451 + 0.5, u) * (1 - smooth(plan.retry, plan.retry + 0.8, u));
       for (let n = 0; n < 3; n++) v[n] = lerp(v[n], v[n + 3], lean * 0.1);
+      // and a long slow one towards the open arch, as it is let in
+      const welcome = smooth(plan.retry + 0.2, plan.retry + 2.8, u) * (1 - smooth(12.6, 14.2, u));
+      for (let n = 0; n < 3; n++) v[n] = lerp(v[n], v[n + 3], welcome * (tall ? 0.16 : 0.2));
     }
 
     // the same shot the engine took, to keep the visitor's own glance
@@ -101,7 +103,8 @@ export default function createScene(ctx) {
     look,
     style: 0,
     // the sound answers for itself, so the engine's chime stays quiet
-    cue: { id: 'retry', hint: 'retry', from: 8.0, auto: AUTO, quiet: true },
+    // strict: a press before the refusal has been seen is not an attempt
+    cue: { id: 'retry', hint: 'retry', from: ACT_FROM, strict: true, hintFrom: WINDOW, again, auto: AUTO, quiet: true },
 
     async load() {
       set = envelopes(COUNT);
@@ -136,13 +139,15 @@ export default function createScene(ctx) {
       art.update({
         u, time, calm, cube, anchor,
         presence: smooth(-0.6, 1.5, u) * (1 - smooth(14.6, 17.6, u)),
-        rise: smooth(-0.2, 2.2, u),
+        build: smooth(0.1, 3.4, u),
         down: shutter(u, plan, calm),
         diverted: diverted(u, plan),
-        delay: delay(u, plan),
-        red: smooth(T451, T451 + 0.12, u) * (1 - smooth(plan.retry + 0.45, plan.retry + 0.75, u)),
-        green: smooth(plan.retry + 0.45, plan.retry + 0.8, u),
-        stamps: [u >= T451 + 0.16 ? T451 + 0.16 : null, plan.early !== null && u >= plan.early + 0.2 ? plan.early + 0.2 : null],
+        delay: delay(u),
+        red: smooth(T451, T451 + 0.12, u) * (1 - smooth(plan.retry + 0.35, plan.retry + 1.0, u)),
+        green: smooth(plan.retry + 0.4, plan.retry + 1.2, u),
+        warm: warmth(u, plan),
+        dim: 0.45 * smooth(plan.retry + 0.4, plan.retry + 1.4, u),
+        stamps: [u >= T451 + 0.16 ? T451 + 0.16 : null, plan.early.filter((e) => e + 0.2 <= u).map((e) => e + 0.2).pop() ?? null],
         out,
         grow: smooth(HANDOVER, HANDOVER + 1.6, u),
         keep: Math.round(HOMED * [0.55, 0.8, 1][quality]),
@@ -156,7 +161,7 @@ export default function createScene(ctx) {
       slip?.update(u, decision, frame.lang);
 
       // until HANDOVER the arrival is the shared matter's to draw
-      return { open: 0, cube: offset, matter: u < HANDOVER };
+      return { open: 0, cube: offset, matter: u < HANDOVER, card: cardAt(plan) };
     },
 
     packet: () => carried(last.u, last.decision),

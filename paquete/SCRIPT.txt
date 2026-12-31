@@ -49,10 +49,13 @@ Light     The last of the sun, low behind the bridge; a lantern over each arch (
 Shots     0-4 very wide from above: a spark on the river, the bridge across it · 6-10 low beside
           it, right third, your arch and the dialogue · 12-15 through the arch.
 Action    Try again. First attempt: 451, greylisted, a shutter saying "come back later" and a
-          rubber stamp; a clock fills. Junk that tries the shutter bounces and sinks. A press
-          before the clock is full is refused again; then the queue retries by itself.
+          rubber stamp; a clock runs. Junk that tries the shutter bounces and sinks. A press
+          before the refusal has been seen does nothing; one before the clock is full is
+          refused again and may be repeated; then the queue retries by itself.
 Record    The bridge is mx.example.net:25 and the river goes through its other arches without
           you. The SMTP dialogue prints on a slip, read back from the real frames.
+Welcome   Accepted: the shutter rises slowly and warm light spreads from the arch over water,
+          paper and stone.
 Sound     Paper rush; shutter and dry stamp for 451; a warm chord on 250; riffle and relays.
 Becomes   Only real letters go on: junk goes under, the rest stand on edge in ranks that become
           the aisle, and file into its racks, their stamps turning into link lights.

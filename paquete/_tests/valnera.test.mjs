@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { packetAt, checksum } from '../core/packet.js';
 import { STRINGS } from '../core/i18n.js';
 import { readParams } from '../core/params.js';
-import { T451, WINDOW, AUTO, CARD, outcome, ride, shutter, diverted, delay, departure } from '../scenes/03-valnera.plan.js';
+import { T451, ACT_FROM, WINDOW, AUTO, CARD, outcome, again, ride, shutter, diverted, delay, departure } from '../scenes/03-valnera.plan.js';
 import { session, lines } from '../scenes/03-valnera.smtp.js';
 import { envelopes, poseAt, racks, homes, riverForm, COUNT, HOMED } from '../scenes/03-valnera.river.js';
 import { printed } from '../scenes/03-valnera.slip.js';
@@ -16,7 +16,8 @@ import { events, createSound } from '../scenes/03-valnera.sound.js';
 import { CARD_FROM } from '../core/ui.js';
 
 const hand = (at) => ({ value: 1, at, by: 'visitor' });
-const BRANCHES = { alone: null, auto: { value: 1, at: AUTO, by: 'auto' }, inTime: hand(8.6), tooSoon: hand(3) };
+const twice = { value: 1, at: 7.0, by: 'visitor', tries: [6.0, 7.0] };
+const BRANCHES = { alone: null, auto: { value: 1, at: AUTO, by: 'auto' }, inTime: hand(8.6), tooSoon: hand(6.2), twice };
 const codes = (d) => lines(d).filter((l) => l.who === 'S').map((l) => l.text.slice(0, 3));
 
 test('one refusal then acceptance; a retry that is too early is refused again', () => {
@@ -25,9 +26,14 @@ test('one refusal then acceptance; a retry that is too early is refused again', 
     assert.ok(lines(d).some((l) => l.text.startsWith('250 2.0.0 Ok: queued')));
   }
   assert.equal(codes(BRANCHES.tooSoon).filter((c) => c === '451').length, 2);
+  assert.equal(codes(twice).filter((c) => c === '451').length, 3);
   assert.ok(lines(BRANCHES.tooSoon).some((l) => l.text.startsWith('250 2.0.0 Ok: queued')));
-  assert.deepEqual(outcome(hand(WINDOW)), { early: null, retry: WINDOW });
+  assert.deepEqual(outcome(hand(WINDOW)), { early: [], retry: WINDOW });
   assert.equal(outcome(hand(WINDOW - 0.1)).retry, AUTO);
+  // a press before the refusal has been seen is no attempt, and every later one counts
+  assert.deepEqual(outcome(hand(ACT_FROM - 0.5)), { early: [], retry: AUTO });
+  assert.equal(outcome({ ...hand(8), tries: [6.2, 8] }).retry, 8);
+  assert.ok(again(hand(6.2), 7.2) && !again(hand(6.2), 6.5) && !again(hand(8), 9) && !again(hand(6.2), AUTO));
   assert.equal(outcome(null).retry, AUTO);
   // the refusal is said at its instant, whatever the branch
   for (const d of Object.values(BRANCHES)) assert.ok(Math.abs(lines(d).find((l) => l.text.startsWith('451')).u - T451) < 1e-9);
@@ -35,7 +41,8 @@ test('one refusal then acceptance; a retry that is too early is refused again', 
 
 test('the URL reaches every branch', () => {
   assert.deepEqual(readParams('?d=retry3:1@9').decisions, { retry3: { value: 1, at: 9 } });
-  assert.deepEqual(readParams('?d=retry3:1@3').decisions, { retry3: { value: 1, at: 3 } });
+  assert.deepEqual(readParams('?d=retry3:1@6.2').decisions, { retry3: { value: 1, at: 6.2 } });
+  assert.deepEqual(readParams('?d=retry3:1@6,retry3:1@7.5').decisions, { retry3: { value: 1, at: 7.5, tries: [6, 7.5] } });
   assert.ok(STRINGS.es.retryHint && STRINGS.en.retryHintTouch);
 });
 
@@ -74,14 +81,18 @@ test('tshark follows each connection without complaint, in every branch', (t) =>
 });
 
 test('checksums hold in both directions', () => {
-  for (const f of session(hand(3))) assert.equal(checksum(f.bytes.slice(14, 34)), 0);
+  for (const f of session(hand(6.2))) assert.equal(checksum(f.bytes.slice(14, 34)), 0);
 });
 
 test('the slip prints the bytes as they are said', () => {
   assert.equal(printed(2, null, 'es', 10).length, 0);
   assert.equal(printed(T451, null, 'es', 10).at(-1).kind, 'no');
-  assert.ok(printed(12, hand(3), 'en', 40).some((r) => r.kind === 'gap' && r.text.includes('too soon')));
+  assert.ok(printed(12, hand(6.2), 'en', 40).some((r) => r.kind === 'gap' && r.text.includes('too soon')));
   assert.equal(printed(12, null, 'es', 6).length, 6);
+  // the slip shows the bytes as they are: the whole 451 and the message with its request
+  const all = printed(16, null, 'en', 40).map((r) => r.text);
+  assert.ok(all.includes('451 4.7.1 Greylisting in action, please come back later'));
+  assert.ok(all.includes('GET /jose HTTP/1.1') && all.includes('Subject: GET /jose'));
 });
 
 test('after the crossing every branch is the same, so the hand-over does not depend on the choice', () => {
@@ -108,7 +119,7 @@ test('the packet moves without jumps, and the shutter is down from the refusal t
       }
     }
     assert.equal(shutter(T451 + 0.5, outcome(d), true), 1);
-    assert.equal(delay(outcome(d).retry, outcome(d)) > 0.99, true);
+    assert.equal(delay(outcome(d).retry) > 0.99, true);
   }
 });
 
@@ -133,7 +144,7 @@ test('the river and its arrival form are deterministic', () => {
 test('the sound: silent while off, then rustle, shutter, stamp, chord and filing', () => {
   const kinds = new Set(events(null).map((e) => e.kind));
   for (const k of ['rush', 'paper', 'shutter', 'stamp', 'junk', 'chord', 'relay']) assert.ok(kinds.has(k), k);
-  assert.equal(events(hand(3)).filter((e) => e.kind === 'stamp').length, 2);
+  assert.equal(events(hand(6.2)).filter((e) => e.kind === 'stamp').length, 2);
   const sound = createSound();
   sound.play(null, 1, null);
   sound.play(null, 1.1, null);

@@ -2,6 +2,7 @@
 // are read back from the bytes of the session, never typed here.
 import { clamp, smooth } from '../core/math.js';
 import { lines } from './03-valnera.smtp.js';
+import { outcome } from './03-valnera.plan.js';
 
 const CSS = `
 #valnera-slip { position: fixed; left: var(--edge); top: var(--head, 72px); width: min(390px, 38vw); pointer-events: none; z-index: 1;
@@ -16,6 +17,10 @@ const CSS = `
 #valnera-slip p.no { color: #b3101c; font-weight: 700; }
 #valnera-slip p.ok { color: #14663a; font-weight: 700; }
 #valnera-slip p.gap { display: block; text-align: center; opacity: .6; }
+#valnera-slip p span { min-height: 1.45em; white-space: pre-wrap; }
+@media (orientation: landscape) {
+  body[data-valnera]:not(.hex-open) #card { left: auto; right: var(--edge); }
+}
 @media (orientation: portrait) {
   #valnera-slip { left: 12px; right: 12px; width: auto; font-size: 11px; }
 }
@@ -35,7 +40,8 @@ export function printed(u, decision, lang, keep) {
   const retried = Math.max(...all.map((l) => l.attempt));
   const rows = [];
   let attempt = 0;
-  for (const l of all.slice().sort((a, b) => a.u - b.u)) {
+  // the connections follow one another, and so do their lines
+  for (const l of all) {
     if (l.u > u) break;
     if (l.attempt > attempt) {
       attempt = l.attempt;
@@ -43,7 +49,7 @@ export function printed(u, decision, lang, keep) {
     }
     const code = l.who === 'S' ? l.text.slice(0, 3) : '';
     const kind = code === '451' ? 'no' : code === '250' && attempt > 0 && /queued|2\.1\.5/.test(l.text) ? 'ok' : l.who === 'C' ? 'c' : 's';
-    rows.push({ kind, who: l.who, text: l.text.replace('451 4.7.1 Greylisting in action, please', '451 4.7.1 Greylisted, please') });
+    rows.push({ kind, who: l.who, text: l.text });
   }
   return rows.slice(-keep);
 }
@@ -65,12 +71,15 @@ export function createSlip() {
 
   return {
     update(u, decision, lang) {
-      const opacity = smooth(5.0, 5.5, u) * (1 - smooth(12.3, 13.0, u));
+      // while this stage is up, its card stands on the other side from the slip
+      document.body.dataset.valnera = '';
+      const gone = Math.min(13.4, outcome(decision).retry + 3.8);
+      const opacity = smooth(3.6, 4.2, u) * (1 - smooth(gone - 0.6, gone, u));
       box.style.visibility = opacity > 0.01 ? 'visible' : 'hidden';
       box.style.opacity = clamp(opacity).toFixed(3);
       if (opacity <= 0.01) return;
       const small = innerWidth < 600 || innerHeight < 620;
-      const rows = printed(u, decision, lang, small ? 6 : 10);
+      const rows = printed(u, decision, lang, small ? 10 : 13);
       const next = `${lang}:${JSON.stringify(rows)}`;
       if (next === key) return;
       key = next;
@@ -88,7 +97,7 @@ export function createSlip() {
         return p;
       }));
     },
-    hide() { box.style.visibility = 'hidden'; },
-    dispose() { box.remove(); style.remove(); },
+    hide() { box.style.visibility = 'hidden'; delete document.body.dataset.valnera; },
+    dispose() { this.hide(); box.remove(); style.remove(); },
   };
 }

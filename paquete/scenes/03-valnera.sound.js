@@ -17,11 +17,11 @@ export function events(decision) {
   }
   add(T451 - 0.05, 'shutter');
   add(T451 + 0.18, 'stamp', 1);
-  for (const hit of [7.65, 7.95, 8.3]) add(hit, 'junk', hit);
-  if (plan.early !== null) add(plan.early, 'stamp', 0.8);
+  for (const late of [0.45, 0.75, 1.1]) add(T451 + late, 'junk', T451 + late);
+  for (const refused of plan.early) add(refused, 'stamp', 0.8);
   for (let k = 1; k <= 6; k++) add(T451 + k * 0.13, 'tick', 900 + k * 60);
   add(plan.retry, 'knock');
-  add(plan.retry + 0.45, 'rise');
+  add(plan.retry + 0.4, 'rise');
   add(plan.retry + 0.6, 'chord');
   // filing: faster and faster, then one relay after another as the racks take them
   let at = 13.3;
@@ -123,7 +123,7 @@ export function createSound() {
       const from = last;
       last = u;
       if (!graph || from === null || u <= from || u - from > 0.5) return;
-      const next = decision ? `${decision.by}:${decision.at}` : '';
+      const next = decision ? `${decision.by}:${decision.tries ?? decision.at}` : '';
       if (next !== key) { key = next; cache = events(decision); }
       if (!cache.length) cache = events(decision);
       for (const e of cache) if (e.at > from && e.at <= u) play[e.kind](graph, e);

@@ -1,7 +1,7 @@
 // What stage 3 is drawn with: a sunset, black water, the envelopes, and across the river
 // the bridge of lit arches that is the mail server, with its shutter and its stamp.
 import { clamp, smooth } from '../core/math.js';
-import { GATE_Z, SHUTTER_Z, WATER } from './03-valnera.plan.js';
+import { T451, GATE_Z, SHUTTER_Z, WATER } from './03-valnera.plan.js';
 import { HEAD, LENGTH, SIZE, HOMED } from './03-valnera.river.js';
 import { atlas, notice, refusal, plate } from './03-valnera.paint.js';
 
@@ -13,12 +13,13 @@ const LAMP_Y = 3.95;
 const COMMON = /* glsl */`
 #define GATE ${f(GATE_Z)}
 #define WATER ${f(WATER)}
-uniform float uTime, uPresence, uLampI, uDusk;
+uniform float uTime, uPresence, uLampI, uDusk, uWarm, uBuild;
 uniform vec3 uCube, uLamp;
 const vec3 SUN_DIR = normalize(vec3(-0.11, 0.035, -1.0));
 const vec3 SUN = vec3(1.0, 0.45, 0.13);
 const vec3 AMBER = vec3(1.0, 0.52, 0.16);
 const vec3 CYAN = vec3(0.06, 0.62, 0.85);
+const vec3 GOLD = vec3(1.0, 0.62, 0.22);
 
 // the evening: a thin hot line, plum above it, then night
 vec3 skyColor(vec3 d, float disc) {
@@ -36,6 +37,8 @@ vec3 skyColor(vec3 d, float disc) {
   float band = sin(h * 95.0 + sin(d.x * 7.0) * 2.2 + sin(d.x * 2.3 + 1.7) * 3.0);
   float cloud = smoothstep(0.35, 1.0, band) * smoothstep(0.02, 0.06, h) * (1.0 - smoothstep(0.12, 0.24, h));
   col = mix(col, vec3(0.018, 0.006, 0.016) + vec3(0.16, 0.036, 0.018) * toSun * exp(-h * 9.0), cloud * 0.75);
+  // taken in: the last of the sun comes back up and swells
+  col += uWarm * (vec3(0.11, 0.045, 0.012) * exp(-up * 9.0) * (0.3 + 0.7 * toSun) + SUN * exp(-dist * 11.0) * 0.08 * step(0.0, h));
   if (h < 0.0) col = mix(col, vec3(0.006, 0.003, 0.004), smoothstep(0.0, -0.05, h));
   return col * (1.0 - uDusk);
 }
@@ -52,11 +55,16 @@ vec3 haze(vec3 col, vec3 world, float density) {
 }
 
 // the lantern over each arch; yours changes its mind
-vec3 lampColor(float arch) { return abs(arch) < 1.0 ? uLamp * uLampI : AMBER * 0.85; }
+vec3 lampColor(float arch) { return (abs(arch) < 1.0 ? uLamp * uLampI : AMBER * 0.85) * smoothstep(0.8, 1.0, uBuild); }
 vec3 lampLight(vec3 p) {
   float arch = 8.0 * floor(p.x / 8.0 + 0.5);
   vec3 d = vec3(arch, ${f(LAMP_Y)}, GATE + 1.15) - p;
   return lampColor(arch) / (1.0 + dot(d, d) * 0.55);
+}
+// the warm light that spreads from your arch once it lets you in
+float welcome(vec3 p) {
+  float d = distance(p.xz, vec2(0.0, GATE - 1.0));
+  return uWarm * (1.0 - smoothstep(uWarm * 34.0 - 9.0, uWarm * 34.0 + 3.0, d)) / (1.0 + d * d * 0.006);
 }
 `;
 
@@ -71,7 +79,13 @@ const SKY_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 varying vec3 vDir;
-void main() { gl_FragColor = vec4(skyColor(normalize(vDir), 1.0), uPresence); }`;
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 col = skyColor(d, 1.0);
+  // below the horizon, past the water's last metre: the same air the far water melts into
+  if (d.y < 0.0) col = mix(col, skyColor(normalize(vec3(d.x, 0.012, d.z)), 0.0) * 0.8, smoothstep(0.0, -0.006, d.y));
+  gl_FragColor = vec4(col, uPresence);
+}`;
 
 const WORLD_VERT = /* glsl */`
 varying vec3 vWorld, vN;
@@ -114,7 +128,7 @@ void main() {
     vec3 hit = p + r * reach;
     float arch = 8.0 * floor(hit.x / 8.0 + 0.5);
     float open = step(length(vec2(hit.x - arch, max(hit.y - ${f(ARCH.spring)}, 0.0))), ${f(ARCH.half)});
-    if (hit.y < ${f(ARCH.top)}) col = mix(vec3(0.006, 0.004, 0.005), col, open);
+    if (hit.y < mix(WATER, ${f(ARCH.top)}, uBuild)) col = mix(vec3(0.006, 0.004, 0.005), col, open);
     // the lanterns lie on the water in broken streaks
     vec3 lamp = vec3(arch, ${f(LAMP_Y)}, GATE + 1.1);
     vec3 to = normalize(lamp - p);
@@ -123,7 +137,27 @@ void main() {
   }
   vec3 d = uCube - p;
   col += CYAN * 0.09 / (1.0 + dot(d, d) * 0.22);
+  // a road of gold on the water, out of the open arch
+  float road = exp(-pow(p.x / (2.0 + max(p.z - GATE, 0.0) * 0.22), 2.0)) * step(GATE - 2.0, p.z);
+  col += GOLD * welcome(p) * (0.006 + road * (0.03 + 1.4 * max(slope.y, 0.0)));
   col = haze(col, vWorld, 0.012);
+  // more mail than can be counted, far up and down the river: flecks that blur into one band
+  float beyond = max(1.0 - smoothstep(-48.0, -30.0, p.z), smoothstep(18.0, 30.0, p.z));
+  if (beyond > 0.0) {
+    float mid = p.x - 2.0 * (sin(p.z * 0.07 + 1.3) - sin(GATE * 0.07 + 1.3));
+    float bank = 1.0 - smoothstep(9.0, 19.0, abs(mid));
+    vec2 cell = vec2(mid * 0.95, (p.z + uTime * 1.2) * 1.35);
+    vec2 id = floor(cell);
+    float pick = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
+    vec2 g = abs(fract(cell) - 0.5);
+    float soft = clamp(length(fwidth(cell)), 0.0, 1.0);
+    float paper = step(0.45, pick) * (1.0 - smoothstep(0.3, 0.45, max(g.x, g.y)));
+    paper = mix(paper, 0.42, soft); // too small to tell apart: their average
+    float tone = fract(pick * 7.0);
+    vec3 ink = tone < 0.25 ? vec3(0.22, 0.008, 0.012) : tone < 0.6 ? vec3(0.004, 0.002, 0.002) : vec3(0.20, 0.10, 0.028);
+    // thinner haze than the water's, so the band is still there where the water has melted
+    col = mix(col, haze(ink * (1.0 - uDusk), vWorld, 0.0042), min(paper * 1.5, 1.0) * bank * beyond);
+  }
   gl_FragColor = vec4(col, uPresence);
 }`;
 
@@ -156,7 +190,13 @@ void main() {
   col += SUN * pow(1.0 - abs(dot(n, v)), 4.0) * 0.05;
   vec3 d = uCube - p;
   col += base * CYAN * max(dot(n, normalize(d)), 0.0) * 7.0 / (1.0 + dot(d, d) * 0.3);
+  col += base * GOLD * welcome(p) * 2.2;
   col *= uShade;
+  // the bridge is laid stone by stone, from the water up, as the river forms
+  float order = clamp((p.y - WATER) / (${f(ARCH.top)} - WATER), 0.0, 1.0) * 0.76 + hash(floor(cell) + 7.0) * 0.24;
+  float laid = uBuild * 1.1 - order;
+  if (laid < 0.0) discard;
+  col += AMBER * 0.35 * (1.0 - smoothstep(0.0, 0.09, laid)) * (1.0 - step(0.999, uBuild));
   col = haze(col, vWorld, 0.011);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -185,6 +225,20 @@ void main() {
   gl_FragColor = vec4(lampColor(vArch) * g * smoothstep(1.0, 0.7, d) * uPresence, 1.0);
 }`;
 
+const DOOR_FRAG = /* glsl */`
+precision highp float;
+${COMMON}
+uniform vec3 uAt;
+varying vec3 vWorld;
+void main() {
+  vec3 p = vWorld - uAt;
+  vec2 c = vec2(p.x, p.y + 0.9);
+  float r = length(c * vec2(0.8, 1.0));
+  float rays = 0.75 + 0.25 * sin(atan(c.x, c.y) * 11.0 + uTime * 0.5) * sin(atan(c.x, c.y) * 5.0 - uTime * 0.3);
+  float glow = exp(-r * r * 0.14) * 0.16 + exp(-r * r * 0.8) * 0.04;
+  gl_FragColor = vec4(mix(GOLD, vec3(1.0, 0.86, 0.6), exp(-r * r * 0.4)) * glow * rays * uWarm * uPresence, 1.0);
+}`;
+
 const SHUTTER_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
@@ -211,18 +265,32 @@ void main() {
     vec4 t = texture2D(tNotice, at);
     col = mix(col, t.rgb * (0.16 + lampLight(p) * 0.9), t.a);
   }
-  // the greylisting delay: a ring that fills
-  vec2 c = vec2(p.x + 1.75, h - (WATER_GAP + 5.05));
+  // the greylisting delay: a station clock, its minute hand sweeping once
+  vec2 c = vec2(p.x + 1.62, h - (WATER_GAP + 4.85));
   float r = length(c);
-  float turn = fract(atan(c.x, c.y) / 6.2832);
-  float ring = smoothstep(0.075, 0.05, abs(r - 0.36));
-  vec3 full = mix(AMBER, vec3(0.45, 1.0, 0.62), uOk);
-  col = mix(col, mix(vec3(0.02, 0.015, 0.012), full * 2.2, step(turn, uDelay)), ring);
-  // its hand
-  float a = uDelay * 6.2832;
-  vec2 hand = vec2(sin(a), cos(a));
-  float along = clamp(dot(c, hand), 0.0, 0.25);
-  col = mix(col, full * 1.4, smoothstep(0.04, 0.02, length(c - hand * along)));
+  if (r < 0.62) {
+    float angle = atan(c.x, c.y);
+    float turn = fract(angle / 6.2832);
+    vec3 full = mix(AMBER, vec3(0.45, 1.0, 0.62), uOk);
+    vec3 face = vec3(0.50, 0.43, 0.30) * (0.55 + lampLight(p) * 0.7);
+    // the wedge of time already waited
+    face = mix(face, face * 0.45 + full * 0.35, step(turn, uDelay) * step(r, 0.40));
+    float hour = abs(fract(turn * 12.0 + 0.5) - 0.5) * r * 6.2832 / 12.0;
+    float quarter = abs(fract(turn * 4.0 + 0.5) - 0.5) * r * 6.2832 / 4.0;
+    float marks = max(smoothstep(0.022, 0.012, hour) * step(0.41, r), smoothstep(0.04, 0.025, quarter) * step(0.36, r)) * step(r, 0.50);
+    face = mix(face, vec3(0.012, 0.008, 0.006), marks);
+    float a = uDelay * 6.2832;
+    vec2 minute = vec2(sin(a), cos(a));
+    float a2 = 2.35 + uDelay * 0.5236;
+    vec2 short_ = vec2(sin(a2), cos(a2));
+    float m1 = length(c - minute * clamp(dot(c, minute), -0.07, 0.45));
+    float m2 = length(c - short_ * clamp(dot(c, short_), -0.05, 0.27));
+    face = mix(face, vec3(0.012, 0.008, 0.006), max(smoothstep(0.032, 0.02, m1), smoothstep(0.045, 0.032, m2)));
+    face = mix(face, vec3(0.35, 0.02, 0.02), smoothstep(0.055, 0.04, r));
+    // its brass case
+    face = mix(face, mix(vec3(0.12, 0.075, 0.025), full * 0.8, uOk) * (1.0 + lampLight(p) * 3.0), smoothstep(0.50, 0.52, r));
+    col = mix(col, face, smoothstep(0.62, 0.60, r));
+  }
   col = haze(col, vWorld, 0.011);
   gl_FragColor = vec4(col, 1.0);
 }`.replace(/WATER_GAP/g, f(0.5));
@@ -326,7 +394,7 @@ void main() {
       // on a tall screen the aisle of ranks follows the line of sight, with the packet between
       // its walls: a wall straight ahead would strobe as its rows went by
       float axis = mix(4.5, 0.4 - (aHome.z + 43.0) * 0.14, uTall);
-      vec3 rank = vec3(axis + (aHome.x - 13.0) * uSpread, -1.3 + (aHome.y + 1.7) * 1.3, aHome.z + 43.0);
+      vec3 rank = vec3(axis + (aHome.x - 13.0) * uSpread, mix(-1.3, -3.9, uTall) + (aHome.y + 1.7) * mix(1.3, 1.75, uTall), aHome.z + 43.0);
       vec3 go = mix(p, rank, e1);
       go.y += sin(e1 * 3.14159) * (0.6 + chance * 0.9);
       p = mix(go, aHome.xyz, e2);
@@ -407,6 +475,7 @@ void main() {
   vec3 d = uCube - p;
   light += CYAN * (0.25 + 0.75 * max(dot(n, normalize(d)), 0.0)) * 1.9 / (1.0 + dot(d, d) * 0.42);
   light += lampLight(p) * 2.2;
+  light += GOLD * welcome(p) * 0.4;
   // the lower layers of the pile are in the shade of the upper ones
   light *= mix(0.34, 1.12, smoothstep(-0.28, 0.34, vLayer));
   vec3 col = albedo * light;
@@ -418,7 +487,7 @@ void main() {
   col *= 1.0 - edge * 0.55;
   col = haze(col, vWorld, 0.009);
   // paper rushing past close to the lens stays dim, for the same reason
-  col *= 1.0 - uTall * smoothstep(0.0, 0.2, uOut) * (0.3 + 0.4 * (1.0 - smoothstep(6.0, 30.0, dist)));
+  col *= 1.0 - uTall * smoothstep(0.0, 0.2, uOut) * (0.08 + 0.42 * (1.0 - smoothstep(6.0, 30.0, dist)));
 
   if (vUnit > 0.0) {
     // as the next world draws its boxes, so that the hand-over shows no seam
@@ -449,7 +518,7 @@ export function createArt(THREE, { set, home }) {
   };
   const shared = {
     uTime: { value: 0 }, uPresence: { value: 0 }, uLampI: { value: 1 }, uCube: { value: new THREE.Vector3() },
-    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 },
+    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 }, uWarm: { value: 0 }, uBuild: { value: 1 },
   };
   const over = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   const material = (vertexShader, fragmentShader, uniforms = {}, extra = {}) =>
@@ -465,7 +534,7 @@ export function createArt(THREE, { set, home }) {
   full.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const sky = mesh(full, material(SKY_VERT, SKY_FRAG, {}, { ...over, depthTest: false, depthWrite: false }), -9);
 
-  const plane = new THREE.PlaneGeometry(400, 400);
+  const plane = new THREE.PlaneGeometry(5000, 5000);
   plane.rotateX(-Math.PI / 2);
   plane.translate(0, WATER - 0.55, -60);
   const water = mesh(plane, material(WORLD_VERT, WATER_FRAG, {}, { ...over }), -1);
@@ -523,7 +592,8 @@ export function createArt(THREE, { set, home }) {
 
   // lanterns: an iron cap, and the light itself
   const caps = ARCHES.map((x) => [x, LAMP_Y + 0.27, GATE_Z + 1.12]);
-  bridge.add(instanced(new THREE.ConeGeometry(0.26, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0x050403 }), caps));
+  const hats = instanced(new THREE.ConeGeometry(0.26, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0x050403 }), caps);
+  bridge.add(hats);
   const bulbs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.09, 0.3, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), ARCHES.length);
   const amber = new THREE.Color(1.0, 0.55, 0.18).multiplyScalar(1.5);
   ARCHES.forEach((x, i) => {
@@ -559,6 +629,11 @@ export function createArt(THREE, { set, home }) {
   const name = card(texture(plate()), 3.4, 0.64, 0.5);
   name.position.set(0, ARCH.top - 0.62, GATE_Z + 0.9);
 
+  // what lies beyond the arch: light
+  const doorGeo = new THREE.PlaneGeometry(14, 11);
+  doorGeo.translate(0, 0.6, GATE_Z - 1.1);
+  const door = mesh(doorGeo, material(WORLD_VERT, DOOR_FRAG, {}, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 1);
+
   // ---------- envelopes ----------
   const box = new THREE.BoxGeometry(1, 1, 1, 4, 1, 1);
   const geo = new THREE.InstancedBufferGeometry();
@@ -585,7 +660,7 @@ export function createArt(THREE, { set, home }) {
   const envelopes = mesh(geo, envMat);
 
   // the junk that tries your shutter and never comes back
-  const strays = [[14, 7.65, -1.2], [17, 7.95, 1.3], [12, 8.3, 0.2]].map(([cell, hit, x]) => {
+  const strays = [[14, T451 + 0.45, -1.2], [17, T451 + 0.75, 1.3], [12, T451 + 1.1, 0.2]].map(([cell, hit, x]) => {
     const mat = material(ENV_VERT, ENV_FRAG, { tAtlas, ...next, uLook: { value: new THREE.Vector4(cell, 2, 1.35, 0) } }, { defines: { HERO: 1 } });
     const m = mesh(box, mat);
     return { m, hit, x };
@@ -603,11 +678,11 @@ export function createArt(THREE, { set, home }) {
 
   const lampAmber = new THREE.Color(1.0, 0.55, 0.18);
   const lampRed = new THREE.Color(1.0, 0.04, 0.03);
-  const lampGreen = new THREE.Color(0.66, 0.9, 0.46);
+  const lampGreen = new THREE.Color(1.0, 0.84, 0.44);
   const tone = new THREE.Color();
 
   return {
-    objects: [sky, water, bridge, shutter, ...stamps, name, envelopes, ...strays.map((s) => s.m)],
+    objects: [sky, water, bridge, door, shutter, ...stamps, name, envelopes, ...strays.map((s) => s.m)],
     speak,
     // state: everything that moves, already worked out by the scene
     update(s) {
@@ -618,7 +693,7 @@ export function createArt(THREE, { set, home }) {
       // your lantern: amber, red at the refusal, green once it lets you in
       tone.copy(lampAmber).lerp(lampRed, s.red).lerp(lampGreen, s.green);
       shared.uLamp.value.copy(tone);
-      shared.uLampI.value = 1 + 0.15 * s.red - 0.3 * s.green;
+      shared.uLampI.value = 1 + 0.15 * s.red - 0.3 * s.green - s.dim * 0.5;
       bulbs.setColorAt(ARCHES.indexOf(0), tone.multiplyScalar(1.7));
       bulbs.instanceColor.needsUpdate = true;
 
@@ -633,15 +708,19 @@ export function createArt(THREE, { set, home }) {
       U.uSpread.value = s.tall ? 0.62 : 1;
       U.uTall.value = s.tall ? 1 : 0;
       // and night falls sooner there, so that the swarm does not flicker against the sunset
-      shared.uDusk.value = s.tall ? 0.7 * smooth(0, 0.22, s.out) : 0;
+      shared.uDusk.value = s.tall ? 0.5 * smooth(0, 0.22, s.out) : 0;
       geo.instanceCount = s.count;
       envelopes.visible = s.envelopes;
 
       sky.visible = water.visible = s.presence > 0;
-      // the bridge rises out of the water as the river forms, and is left behind
-      bridge.visible = s.rise > 0 && s.u < 16.4;
-      bridge.position.y = -(1 - s.rise) * 9;
-      name.visible = bridge.visible && s.rise > 0.99;
+      shared.uWarm.value = s.warm;
+      shared.uBuild.value = s.build;
+      door.visible = s.warm > 0.001;
+      // the bridge is built as the river forms, and is left behind
+      bridge.visible = s.build > 0 && s.u < 16.4;
+      bulbs.visible = hats.visible = s.build > 0.85;
+      glows.material.uniforms.uSize.value = 2.4 * smooth(0.8, 1, s.build) * (1 + 0.5 * s.warm);
+      name.visible = bridge.visible && s.build > 0.98;
       shutter.visible = s.down > 0.001;
       shutterMat.uniforms.uDown.value = s.down;
       shutterMat.uniforms.uDelay.value = s.delay;
@@ -651,7 +730,7 @@ export function createArt(THREE, { set, home }) {
       stamps.forEach((st, i) => {
         const at = s.stamps[i];
         const since = at === null ? -1 : s.u - at;
-        st.visible = since >= 0 && s.down > 0.02 && lift < 3.4;
+        st.visible = since >= 0 && s.down > 0.02 && lift < 3.4 && s.warm < 0.4;
         if (!st.visible) return;
         const slam = s.calm ? 1 : 1 + 1.5 * Math.pow(1 - clamp(since / 0.14), 2);
         st.scale.setScalar(slam);

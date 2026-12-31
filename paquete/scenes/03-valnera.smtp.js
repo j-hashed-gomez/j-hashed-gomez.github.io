@@ -74,17 +74,16 @@ export function session(decision) {
   const gap = 0.3;
   frames.push(...connection(0, REFUSED, T451 - 6 * gap, gap));
   let n = 1;
-  if (plan.early !== null) frames.push(...connection(n++, REFUSED, plan.early - 6 * 0.04, 0.04));
+  for (const refused of plan.early) frames.push(...connection(n++, REFUSED, refused - 6 * 0.08, 0.08));
   // the 250 for the recipient comes as the shutter starts to rise
   frames.push(...connection(n, ACCEPTED, plan.retry + 0.5 - 6 * 0.08, 0.08));
   return frames;
 }
 
-// The dialogue as text, read back out of the payload of each frame.
+// The dialogue as text, read back out of the payload of each frame, one row per line of it.
 export function lines(decision) {
-  return session(decision).filter((f) => f.line !== null).map((f) => {
-    const payload = f.bytes.slice(14 + 20 + 20);
-    const text = String.fromCharCode(...payload).replace(/\r\n$/, '');
-    return { u: f.u, who: f.who, attempt: f.attempt, text: text.startsWith('Subject:') ? '…  .' : text };
+  return session(decision).filter((f) => f.line !== null).flatMap((f) => {
+    const text = String.fromCharCode(...f.bytes.slice(14 + 20 + 20)).replace(/\r\n$/, '');
+    return text.split('\r\n').map((line) => ({ u: f.u, who: f.who, attempt: f.attempt, text: line }));
   });
 }
