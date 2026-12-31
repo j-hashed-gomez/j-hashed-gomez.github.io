@@ -1,0 +1,94 @@
+// The dialogue, printed line by line on a delivery slip as the server answers. Its words
+// are read back from the bytes of the session, never typed here.
+import { clamp, smooth } from '../core/math.js';
+import { lines } from './03-valnera.smtp.js';
+
+const CSS = `
+#valnera-slip { position: fixed; left: var(--edge); top: var(--head, 72px); width: min(390px, 38vw); pointer-events: none; z-index: 1;
+  padding: 9px 13px 10px; background: linear-gradient(172deg, #f1e6cb, #dfcfab); color: #2a2118; border-radius: 2px;
+  font: 11.5px/1.45 var(--mono); box-shadow: 0 12px 34px rgba(0,0,0,.55); transform-origin: top left; visibility: hidden; }
+#valnera-slip::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 6px;
+  background: linear-gradient(135deg, #dfcfab 25%, transparent 25%) 0 0/8px 8px, linear-gradient(225deg, #dfcfab 25%, transparent 25%) 0 0/8px 8px; }
+#valnera-slip h3 { font-size: 10px; font-weight: 700; letter-spacing: .14em; border-bottom: 1px dashed rgba(42,33,24,.45); padding-bottom: 3px; margin-bottom: 4px; }
+#valnera-slip p { display: grid; grid-template-columns: 2.2ch 1fr; column-gap: 5px; overflow-wrap: anywhere; }
+#valnera-slip p i { font-style: normal; opacity: .5; }
+#valnera-slip p.c { color: #24385c; }
+#valnera-slip p.no { color: #b3101c; font-weight: 700; }
+#valnera-slip p.ok { color: #14663a; font-weight: 700; }
+#valnera-slip p.gap { display: block; text-align: center; opacity: .6; }
+@media (orientation: portrait) {
+  #valnera-slip { left: 12px; right: 12px; width: auto; font-size: 11px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #valnera-slip { font-size: 10px; line-height: 1.35; width: min(330px, 40vw); }
+}
+`;
+
+const PAUSE = {
+  es: { later: '⋯ 5 minutos después ⋯', early: '⋯ demasiado pronto ⋯' },
+  en: { later: '⋯ 5 minutes later ⋯', early: '⋯ too soon ⋯' },
+};
+
+// What the slip shows at second u: the last lines said so far, pauses marked.
+export function printed(u, decision, lang, keep) {
+  const all = lines(decision);
+  const retried = Math.max(...all.map((l) => l.attempt));
+  const rows = [];
+  let attempt = 0;
+  for (const l of all.slice().sort((a, b) => a.u - b.u)) {
+    if (l.u > u) break;
+    if (l.attempt > attempt) {
+      attempt = l.attempt;
+      rows.push({ kind: 'gap', text: PAUSE[lang][attempt < retried ? 'early' : 'later'] });
+    }
+    const code = l.who === 'S' ? l.text.slice(0, 3) : '';
+    const kind = code === '451' ? 'no' : code === '250' && attempt > 0 && /queued|2\.1\.5/.test(l.text) ? 'ok' : l.who === 'C' ? 'c' : 's';
+    rows.push({ kind, who: l.who, text: l.text.replace('451 4.7.1 Greylisting in action, please', '451 4.7.1 Greylisted, please') });
+  }
+  return rows.slice(-keep);
+}
+
+export function createSlip() {
+  if (typeof document === 'undefined') return null;
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  const box = document.createElement('div');
+  box.id = 'valnera-slip';
+  box.setAttribute('aria-live', 'off');
+  const title = document.createElement('h3');
+  title.textContent = 'SMTP · mx.example.net:25';
+  const list = document.createElement('div');
+  box.append(title, list);
+  document.head.append(style);
+  document.body.append(box);
+  let key = '';
+
+  return {
+    update(u, decision, lang) {
+      const opacity = smooth(5.0, 5.5, u) * (1 - smooth(12.3, 13.0, u));
+      box.style.visibility = opacity > 0.01 ? 'visible' : 'hidden';
+      box.style.opacity = clamp(opacity).toFixed(3);
+      if (opacity <= 0.01) return;
+      const small = innerWidth < 600 || innerHeight < 620;
+      const rows = printed(u, decision, lang, small ? 6 : 10);
+      const next = `${lang}:${JSON.stringify(rows)}`;
+      if (next === key) return;
+      key = next;
+      list.replaceChildren(...rows.map((row) => {
+        const p = document.createElement('p');
+        p.className = row.kind;
+        if (row.kind === 'gap') p.textContent = row.text;
+        else {
+          const who = document.createElement('i');
+          who.textContent = row.who === 'C' ? '>' : '<';
+          const text = document.createElement('span');
+          text.textContent = row.text;
+          p.append(who, text);
+        }
+        return p;
+      }));
+    },
+    hide() { box.style.visibility = 'hidden'; },
+    dispose() { box.remove(); style.remove(); },
+  };
+}
