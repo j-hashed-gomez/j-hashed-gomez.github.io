@@ -7,7 +7,9 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 9.2, 9, 9.2, 9.8, 15.4, 8, 9.6, 7, 2.6];
+export const CARD_FROM = [12, 9.2, 2.8, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
+// Stages whose card leaves early; in the others it stays until the world changes.
+const CARD_UNTIL = { 2: 9.4, 7: 10 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -150,6 +152,7 @@ export function createUI({ data, on, touch }) {
     show(box, open > 0.7 ? (open - 0.7) / 0.3 : 0);
     if (open <= 0.7) return;
     const portrait = innerHeight > innerWidth;
+    const footer = $('route').getBoundingClientRect().top - 4;
     panes.forEach((p) => {
       const node = box.children[p.index];
       if (!node) return;
@@ -157,7 +160,8 @@ export function createUI({ data, on, touch }) {
       // the body's name hangs under the cube; each header's sits on its own pane
       const [x, y] = p.body ? project([0, -1.55, 0]) : project([portrait ? cx - p.w / 2 : cx, cy + p.h / 2, cz]);
       const align = p.body ? 'translate(-50%, 0)' : portrait ? 'translate(0, -100%)' : 'translate(-50%, -100%)';
-      node.style.transform = `translate(${x}px, ${p.body ? y + 6 : y - 6}px) ${align}`;
+      const top = p.body ? Math.min(y + 6, footer - node.offsetHeight) : y - 6;
+      node.style.transform = `translate(${x}px, ${top}px) ${align}`;
     });
   }
 
@@ -184,7 +188,7 @@ export function createUI({ data, on, touch }) {
     const { t, i, u, dur } = at;
     // The last stage keeps its second half for the response, so its card comes early.
     const from = CARD_FROM[i];
-    const until = i === STAGES.length - 1 ? 7.8 : dur - OUT + 1.4;
+    const until = i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4;
     const has = !failed && card(i);
     return {
       intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
@@ -199,9 +203,10 @@ export function createUI({ data, on, touch }) {
 
   // The one-line hint: how visible it is (v) and whether room is held for it (k).
   function hintAt(at, { action, decision, failed }) {
-    if (!action || decision || failed) return { v: 0, k: 0 };
-    // a hint that is not acted on goes away before the card arrives; it does not nag
-    const end = Math.min(action.auto, action.from + 4.6, CARD_FROM[at.i] - 1.1);
+    if (!action?.hint || decision || failed) return { v: 0, k: 0 };
+    // a hint that is not acted on goes away before the card or the next world; it does not nag
+    const next = CARD_FROM[at.i] > action.from ? CARD_FROM[at.i] - 1.1 : at.dur - OUT - 0.2;
+    const end = Math.min(action.auto, action.from + 4.6, next);
     const clear = 1 - timing(at, false).intro.v;
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {

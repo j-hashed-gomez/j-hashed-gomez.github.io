@@ -81,7 +81,8 @@ export default function createScene(ctx) {
   function buildForms(list, places) {
     const stone = rgb('1c2236'), blue = rgb('1a4cb0');
     // arriving: the stones close into the block and end just inside its faces
-    const arriving = makeForm(anchor, 'none', 100 + ctx.index);
+    // the engine lights stone by its 'crack' motion: the same light on the way in
+    const arriving = makeForm(anchor, 'crack', 100 + ctx.index);
     const r = arriving.rand;
     const tile = (fixed, at, uFrom, uTo, vFrom, vTo, nu, nv) => {
       const du = (uTo - uFrom) / nu, dv = (vTo - vFrom) / nv;

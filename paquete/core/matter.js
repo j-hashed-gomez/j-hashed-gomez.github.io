@@ -7,13 +7,13 @@ const VERT = /* glsl */`
 precision highp float;
 attribute vec3 aPA, aSA, aPB, aSB;
 attribute vec4 aQA, aCA, aQB, aCB, aSeed;
-uniform float uMix, uTime, uCalm;
+uniform float uMix, uTime, uCalm, uResY;
 uniform int uMotionA, uMotionB, uGrammar;
 uniform vec3 uCube;
 uniform vec3 uOriginA, uOriginB;
 varying vec3 vNormal, vWorld, vLocal, vSize;
 varying vec4 vColor;
-varying float vMotion, vSeed;
+varying float vMotion, vSeed, vDim, vTransit, vPx;
 
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -84,7 +84,7 @@ void main() {
     float level = floor(aSeed.x * 14.0);
     W = vec3(B.x + side * (4.8 + col * 2.6), B.y - 4.6 + level * 0.66, B.z + 34.0 - row * 3.4);
     Ws = vec3(1.3, 0.6, 3.1);
-    tint = vec3(0.012, 0.13, 0.04) * (0.7 + 0.6 * step(0.5, fract(level * 0.5))); glow = 0.25;
+    tint = vec3(0.022, 0.24, 0.072) * (0.7 + 0.6 * step(0.5, fract(level * 0.5))); glow = 0.25;
     order = level / 14.0 * 0.9 + aSeed.y * 0.1; spread = 0.3;
   } else if (g == 1) {
     // panels hinge flat into envelopes, in a domino run, and pour downhill
@@ -109,17 +109,17 @@ void main() {
     float deck = mod(lane, 2.0) < 0.5 ? -1.0 : 1.0;
     float across = floor(lane * 0.5) - 7.0;
     W = vec3(B.x + across * 1.15, B.y + deck * (3.3 + abs(across) * 0.12), mix(A.z - 4.0, B.z + 8.0, floor(aSeed.y * 9.0) / 8.0));
-    Ws = vec3(0.028, 0.028, 8.4);
-    tint = across < 0.0 ? vec3(0.02, 0.45, 0.85) : vec3(0.95, 0.04, 0.09); glow = 0.55;
+    Ws = vec3(0.028, 0.028, 6.4);
+    tint = across < 0.0 ? vec3(0.02, 0.45, 0.85) : vec3(0.95, 0.04, 0.09); glow = 0.3;
     order = aSeed.x; spread = 0.3;
   } else if (g == 4) {
     // beams shorten into stones that close ranks, all at once, into one block
     vec3 heart = B + vec3(0.0, 6.0, -24.0);
-    W = heart + (pb - heart) * 1.45;
-    Ws = sb * 0.62; Wq = qb;
-    // still warm from the beams, cooling into stone as they close
-    tint = mix(vec3(0.13, 0.012, 0.03), vec3(0.04, 0.055, 0.12), step(0.5, aSeed.w)); glow = 0.45;
-    order = aSeed.x; spread = 0.12;
+    W = heart + (pb - heart) * vec3(1.3, 1.0, 1.3) + vec3(0.0, 4.5, 0.0);
+    Ws = sb * 0.86; Wq = qb;
+    // still warm from the beams, cooling into stone as they land
+    tint = mix(vec3(0.3, 0.06, 0.04), vec3(0.11, 0.14, 0.27), step(0.45, aSeed.w)); glow = 0.45;
+    order = clamp((pb.y - B.y + 9.0) / 31.0, 0.0, 1.0) * 0.85 + aSeed.y * 0.15; spread = 1.1;
   } else if (g == 5) {
     // stones flatten into wide sheets that settle above and below, then draw in
     W = vec3(B.x + (pb.x - B.x) * 1.7, pb.y, B.z + (pb.z - B.z) * 1.7);
@@ -127,11 +127,13 @@ void main() {
     tint = cb.rgb * 1.4; glow = cb.a * 0.6 + 0.1;
     order = clamp(abs(pb.y - B.y) / 7.0, 0.0, 1.0); spread = 0.9;
   } else if (g == 6) {
-    // layers drop to the ground as floor plates and the floors raise a city, bottom up
-    W = vec3(pb.x, B.y - 5.6, pb.z);
-    Ws = vec3(sb.x * 1.1, 0.07, sb.z * 1.1);
-    tint = vec3(0.08, 0.22, 0.6); glow = 0.9;
-    order = clamp((pb.y - B.y + 7.0) / 9.0, 0.0, 1.0) * 0.85 + aSeed.y * 0.15; spread = 1.4;
+    // layers drop to the ground as floor plates and the city rises column by column, bottom up
+    float street = fract(sin(dot(floor(pb.xz * 0.45), vec2(12.9898, 78.233))) * 43758.5453);
+    float storey = clamp((pb.y - B.y + 7.0) / 9.0, 0.0, 1.0);
+    W = vec3(pb.x, B.y - 7.0 + (pb.y - B.y + 7.0) * 0.22, pb.z);
+    Ws = vec3(sb.x, sb.y * 0.4, sb.z);
+    tint = mix(vec3(0.08, 0.22, 0.6), vec3(0.1, 0.5, 0.75), street); glow = 0.8;
+    order = street * 0.8 + storey * 0.2; spread = 1.5;
   } else if (g == 7) {
     // towers come apart into small packets that file into their lanes
     W = vec3(pb.x, mix(pa.y, pb.y, 0.5) + 1.2, pa.z);
@@ -155,6 +157,7 @@ void main() {
   float k = clamp(uMix * (1.0 + spread) - order * spread, 0.0, 1.0);
   // there, a hold in which the intermediate shape can be seen, and on
   float h1 = ease3(0.0, 0.4, k), h2 = ease3(0.62, 1.0, k);
+  if (g == 6) { h1 = ease3(0.0, 0.26, k); h2 = ease3(0.3, 0.72, k); } // the towers need time to stand
   float mid = sin(k * 3.14159265);
   vec3 p; vec3 s; vec4 q; vec4 c;
   if (g < 0) {
@@ -176,6 +179,12 @@ void main() {
       p.y += sin(h2 * 3.14159265) * 1.1;
     }
     if (g == 7) p.y += sin(h2 * 3.14159265) * 0.8;
+    if (g == 6) {
+      // each column shoots up past its height and settles
+      float over = 1.0 + 0.9 * sin(ease3(0.3, 1.0, k) * 3.14159265);
+      p.y = mix(p.y, B.y - 7.0 + (p.y - B.y + 7.0) * over, h2);
+      s.y = mix(s.y, s.y * over, h2);
+    }
     // keep the way clear: nothing through the cube, nothing in the lens
     vec3 d = p - uCube;
     float l = length(d);
@@ -183,9 +192,28 @@ void main() {
     s *= mix(1.0, smoothstep(1.5, 8.0, distance(p, cameraPosition)), mid);
   }
   c.rgb *= 1.0 - mid * 0.35 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
-  // the camera flies between the pieces here: the near ones stay dim so they cannot strobe
+  // the camera flies between the pieces here: near faces stay dim so they cannot strobe,
+  // and their edges stay lit (see the fragment shader)
   float transit = smoothstep(0.0, 0.12, uMix) * (1.0 - smoothstep(0.88, 1.0, uMix));
-  c.rgb *= mix(1.0, 0.12 + 0.88 * smoothstep(9.0, 28.0, distance(p, cameraPosition)), transit);
+  float away = distance(p, cameraPosition);
+  vDim = mix(1.0, 0.14 + 0.86 * smoothstep(9.0, 28.0, away), transit);
+  vTransit = transit;
+  // and whatever crosses behind or before the cube steps back, so it stays legible
+  vec3 toCube = uCube - cameraPosition, toPiece = p - cameraPosition;
+  float off = length(normalize(toPiece) - normalize(toCube)) * length(toCube);
+  float near = 1.0 - smoothstep(1.3, g == 3 ? 4.5 : 3.0, off);
+  c.rgb *= 1.0 - transit * 0.75 * near;
+  if (g == 3) s.xy *= 1.0 - mid * 0.8 * near;
+  // a piece thinner than a couple of pixels shimmers: widen it and give out less light
+  vPx = 100.0;
+  if (s.x > 0.0) {
+    float unit = away / (projectionMatrix[1][1] * uResY * 0.5); // one pixel, in world units
+    float middle = s.x + s.y + s.z - max(s.x, max(s.y, s.z)) - min(s.x, min(s.y, s.z));
+    s = max(s, vec3(unit * 2.0));
+    float wide = max(middle, unit * 2.0);
+    c.rgb *= mix(1.0, max(middle / wide, 0.4), 0.8);
+    vPx = wide / unit;
+  }
 
   vec3 local = turn(q, position * s);
   vec4 world = vec4(p + local, 1.0);
@@ -205,7 +233,7 @@ uniform float uTime, uDensity;
 uniform vec3 uKey, uRim, uFog;
 varying vec3 vNormal, vWorld, vLocal, vSize;
 varying vec4 vColor;
-varying float vMotion, vSeed;
+varying float vMotion, vSeed, vDim, vTransit, vPx;
 
 void main() {
   vec3 n = normalize(vNormal);
@@ -222,9 +250,12 @@ void main() {
   float fres = pow(1.0 - abs(dot(n, v)), 3.0);
   float spec = pow(max(dot(reflect(-v, n), normalize(vec3(0.3, 0.5, -0.8))), 0.0), 24.0);
   vec3 base = vColor.rgb;
-  vec3 col = base * (0.10 + uKey * diff * 0.55) + uRim * (fres * 0.05 + spec * 0.18);
-  col += (base * 1.6 + uRim * 0.035) * edge * (0.35 + 0.65 * diff);
-  col += base * vColor.a * (1.0 + edge);
+  // tiny pieces would be all edge: fade the line instead of letting it sparkle
+  edge *= mix(0.3, 1.0, smoothstep(3.0, 9.0, vPx));
+  vec3 col = (base * (0.10 + uKey * diff * 0.55) + uRim * (fres * 0.05 + spec * 0.18)) * vDim;
+  float line = mix(vDim, 1.0, 0.75) * (1.0 + vTransit * 1.1);
+  col += (base * 1.6 + uRim * (0.035 + 0.11 * vTransit)) * edge * (0.35 + 0.65 * diff) * line;
+  col += base * vColor.a * (vDim + edge * line);
 
   int motion = int(vMotion + 0.5);
   if (motion == 6 && abs(n.y) < 0.5) {
@@ -235,6 +266,12 @@ void main() {
     float h = fract(sin(dot(cell + floor(vWorld.xz * 0.6), vec2(12.9898, 78.233)) + vSeed * 17.0) * 43758.5453);
     float lit = step(0.72, h) * step(f.x, 0.26) * step(f.y, 0.22);
     col += mix(vec3(1.0, 0.55, 0.18), vec3(0.2, 0.75, 1.0), step(0.91, h)) * lit * 1.5;
+  }
+  if (motion == 5 && vColor.a < 0.6) {
+    // stone: a cool light from one side and the warm one inside catching the arrises
+    float flank = max(dot(n, normalize(vec3(-0.85, 0.35, 0.4))), 0.0);
+    col += (base * flank * 1.5 + vec3(0.02, 0.028, 0.055) * flank) * vDim;
+    col += vec3(0.5, 0.26, 0.09) * edge * (0.05 + 0.22 * vTransit);
   }
   if (motion == 2 && n.y > 0.5) {
     // the flap of an envelope
@@ -269,7 +306,7 @@ export function createMatter() {
     vertexShader: VERT,
     fragmentShader: FRAG,
     uniforms: {
-      uMix: { value: 0 }, uTime: { value: 0 }, uCalm: { value: 0 }, uDensity: { value: 0.03 },
+      uMix: { value: 0 }, uResY: { value: 800 }, uTime: { value: 0 }, uCalm: { value: 0 }, uDensity: { value: 0.03 },
       uMotionA: { value: 0 }, uMotionB: { value: 0 }, uGrammar: { value: 0 }, uCube: { value: new THREE.Vector3() },
       uOriginA: { value: new THREE.Vector3() }, uOriginB: { value: new THREE.Vector3() },
       uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },

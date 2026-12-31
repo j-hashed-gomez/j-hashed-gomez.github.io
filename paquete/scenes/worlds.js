@@ -12,7 +12,7 @@ export const LOOKS = [
   { bg: '030305', haze: '1d1206', key: 'ffe0b0', rim: 'ffb04a', accent: 'ffb04a', density: 0.018 },
   { bg: '010407', haze: '05202c', key: 'bfe4ff', rim: '29c7ff', accent: '29c7ff', density: 0.034 },
   { bg: '050001', haze: '1c0306', key: 'ffc0c0', rim: 'ff2d4a', accent: 'ff4058', density: 0.026 },
-  { bg: '010102', haze: '0a0b10', key: 'c8d4ff', rim: '8ea2ff', accent: 'ffd9a0', density: 0.012 },
+  { bg: '010102', haze: '1a1822', key: 'c8d4ff', rim: '8ea2ff', accent: 'ffd9a0', density: 0.012 },
   { bg: '040203', haze: '1a080b', key: 'ffffff', rim: 'ff6a5a', accent: 'ff5a4a', density: 0.032 },
   { bg: '01030a', haze: '0a1a3a', key: 'b8ccff', rim: '5aa0ff', accent: '4fd0ff', density: 0.015 },
   { bg: '020208', haze: '120a2a', key: 'd8d0ff', rim: '9a7bff', accent: '34f0c8', density: 0.03 },

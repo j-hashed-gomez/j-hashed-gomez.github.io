@@ -189,16 +189,17 @@ void main() {
   float size = full;
   vAway = 0.0;
 
-  // coming together: swept in from all round until the last seam closes
+  // coming together as the engine's stones do (core/matter.js): course on course, from the ground up
   if (uArrive < 1.6) {
-    float k = clamp((uArrive + 2.8 - seed * 1.2) / 2.3, 0.0, 1.0);
+    float course = clamp((rest.y + 9.0) / 31.0, 0.0, 1.0);
+    float k = clamp((uArrive + 2.6 - course * 1.8 - seed * 0.3) / 1.6, 0.0, 1.0);
     float e = 1.0 - pow(1.0 - k, 3.0);
-    vec3 heart = vec3(0.0, 8.0, ${f(BLOCK.centre[2])});
-    vec3 from = heart + (rest - heart) * vec3(2.5, 1.7, 1.4) + vec3((seed - 0.5) * 9.0, 0.0, -4.0);
+    vec3 heart = vec3(0.0, 6.0, -24.0);
+    vec3 from = heart + (rest - heart) * vec3(1.45, 1.0, 1.45) + vec3((seed - 0.5) * 5.0, 7.0 + seed * 4.0, 0.0);
     p = mix(from, rest, e);
-    angle = (1.0 - e) * aVel.w * 0.7;
-    vAway = 1.0 - e;
+    angle = (1.0 - e) * aVel.w * 0.35;
     size = full * smoothstep(0.0, 0.35, k);
+    vAway = 1.0 - e;
   }
 
   float tb = max(uBurst, 0.0);

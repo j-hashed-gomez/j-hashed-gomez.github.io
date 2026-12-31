@@ -4,15 +4,16 @@ import { makeForm } from '../core/form.js';
 import { WORLDS } from './worlds.js';
 
 // self: seconds into the stage at which it opens by itself (only some do).
+// from: when the hint appears; hint: null keeps the scene quiet (the action still works).
 // style: how the headers leave the body (0 above, 1 staircase, 2 drawers).
-export default function transit(name, { self = Infinity, style = 0, from = 2.4 } = {}) {
+export default function transit(name, { self = Infinity, style = 0, from = 2.4, hint = 'open' } = {}) {
   return function createScene(ctx) {
     const world = WORLDS[name];
     let form = null;
     return {
       look: world.look,
       style,
-      cue: { id: 'open', hint: 'open', from, auto: self, hold: 4.4 },
+      cue: { id: 'open', hint, from, auto: self, hold: 4.4 },
       async load() {
         form = makeForm(ctx.anchor, world.motion, 100 + ctx.index);
         world.build(form, ctx);

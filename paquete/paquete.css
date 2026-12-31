@@ -158,6 +158,8 @@ body.frozen * { transition: none !important; animation: none !important; }
   .stack { margin-top: 4px; font-size: 9.5px; gap: 1px 8px; }
   .label { font-size: 10px; }
   .label span { display: none; }
+}
+@media (max-height: 600px) and (min-aspect-ratio: 21/20) {
   /* the response unfolds beside the line, with every job in it */
   #finale { left: 8px; translate: none; width: min(560px, 66vw); padding: 8px 12px; column-gap: 10px; }
   #finale h2 { font-size: 16px; margin-top: 0; }

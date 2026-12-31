@@ -22,7 +22,7 @@ The object you return (all members optional)
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
                        auto  seconds when it happens by itself (Infinity: only by hand)
-                       hint  'open', 'unfold' or 'strike' (texts in core/i18n.js)
+                       hint  'open', 'unfold' or 'strike' (texts in core/i18n.js), or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
   matter(side)       this world's form (core/form.js). side is 'in' (what it receives) or 'out'
@@ -60,4 +60,4 @@ Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
   ?d=open4:1@6,vlan:30,dport:23     ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
   ?fail=3  or  ?fail=3:update
-  Tests, from the repository root: node --test paquete/tests/*.test.mjs
+  Tests, from the repository root: node --test paquete/_tests/*.test.mjs
