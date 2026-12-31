@@ -380,6 +380,7 @@ function start() {
     let unfold = 0;
     let nudge = null;
     let showMatter = true;
+    let squash = null;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -393,7 +394,7 @@ function start() {
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter = out.matter !== false; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter = out.matter !== false; squash = out.squash ?? null; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -420,6 +421,8 @@ function start() {
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
+    // a scene may flatten the cube against what it hits (width, height)
+    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
 
     mu.uGrammar.value = from;
