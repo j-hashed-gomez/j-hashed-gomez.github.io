@@ -104,6 +104,31 @@ export function packetAt(stage, decisions = {}) {
   });
 }
 
+// The answer a perimeter firewall that rejects (rather than drops) gives to a segment with
+// ACK set: a bare TCP RST whose sequence number is the one acknowledged (RFC 793), sent in
+// the server's name back the way the segment came.
+export function resetFor(sent) {
+  const at = (name) => sent.layers.find((l) => l.name === name);
+  const bytes = (name) => sent.bytes.slice(at(name).start, at(name).start + at(name).length);
+  const eth = bytes('Ethernet'), tcp = bytes('TCP');
+  const word = (i) => (tcp[i] << 8) | tcp[i + 1];
+  const ack = ((word(8) << 16) | word(10)) >>> 0;
+  const f = ethernetFrame({ payload: [], src: ADDR.server, dst: ADDR.client, sport: word(2), dport: word(0),
+    seq: ack, ack: 0, flags: 0x04, id: 0, vlan: eth.length > 14 ? ((eth[14] & 0x0f) << 8) | eth[15] : null });
+  f.tcp.splice(14, 2, 0, 0); // a reset offers no window
+  f.tcp.splice(16, 2, 0, 0);
+  f.tcp.splice(16, 2, ...u16(checksum([...ADDR.server, ...ADDR.client, 0, 6, ...u16(f.tcp.length), ...f.tcp])));
+  f.eth.splice(0, 12, ...ADDR.clientMac, ...ADDR.gatewayMac);
+  const layers = [];
+  const out = [];
+  for (const [name, b] of [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp]]) {
+    layers.push({ name, start: out.length, length: b.length });
+    out.push(...b);
+  }
+  const port = word(2);
+  return { encoding: 'ip', bytes: out, layers, note: { es: `TCP RST · el puerto ${port} rechaza la conexión`, en: `TCP RST · port ${port} refuses the connection` } };
+}
+
 export const hex = (b) => b.toString(16).padStart(2, '0');
 
 export function hexdump(packet, width = 16) {
