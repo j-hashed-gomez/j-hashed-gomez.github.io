@@ -242,11 +242,15 @@ function start() {
     dirty = true;
   }
   resize();
+  // Stages are also built for one orientation, which can change while upright() does not.
+  const portraitNow = () => innerHeight > innerWidth;
+  let turned = portraitNow();
   addEventListener('resize', () => {
     resize();
-    if (vertical === upright()) return;
+    if (vertical === upright() && turned === portraitNow()) return;
     // the screen turned: the line and the stages built around it are laid out again
     vertical = upright();
+    turned = portraitNow();
     layLine();
     for (const i of stages.held()) stages.drop(i);
     matter.forget();
