@@ -1,6 +1,6 @@
 // The Monolith's sound, all synthesised: nothing, a blow, a heavier one, the burst, and then
 // many small things falling into step. Events fire as the scene's clock passes them.
-import { FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED } from './06-monolith.layout.js';
+import { FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, SCALES } from './06-monolith.layout.js';
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 const note = (step, base = 220) => base * Math.pow(2, SCALE[step % SCALE.length] / 12);
@@ -106,6 +106,12 @@ export function createSound(docks) {
         tone(a, 0, note(d.depth, 440), note(d.depth, 440), 0.16, 0.022, 'triangle');
         grit(a, 0, 'bandpass', 3200, 2400, 0.02, 0.03, 4);
       } });
+    }
+    // a service grows: a short rising run, replica after replica
+    for (const at of SCALES) {
+      for (let k = 0; k < 7 && b + at + k * 0.22 < 18.8; k++) {
+        list.push({ at: b + at + k * 0.22, play: (a) => tone(a, 0, note(k, 660), note(k, 660), 0.14, 0.02, 'triangle') });
+      }
     }
     // then it works: a steady, quiet figure for as long as the scene lasts
     const figure = [0, 4, 2, 5, 3, 6, 2, 4];

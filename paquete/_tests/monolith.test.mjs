@@ -1,9 +1,12 @@
 // The Monolith's numbers: run with the rest, node --test paquete/_tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLOCK, GROUND, AUTO, BURST, SETTLED, cubes, throwOf, services, slots, assign, links } from '../scenes/06-monolith.layout.js';
-import { fracture } from '../scenes/06-monolith.maps.js';
-import { dash, crackAt } from '../scenes/06-monolith.js';
+import {
+  BLOCK, GROUND, STRIKE, AUTO, FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, WAVES, SKEW, LAYERS,
+  cubes, skew, throwOf, services, slots, assign, links, snaps, replicas, route, asked, folds,
+} from '../scenes/06-monolith.layout.js';
+import { fracture, seams } from '../scenes/06-monolith.maps.js';
+import { dash, crackAt, impact, squash } from '../scenes/06-monolith.js';
 import { createSound } from '../scenes/06-monolith.sound.js';
 import { STAGES, OUT } from '../core/timeline.js';
 
@@ -54,6 +57,57 @@ test('the blow is deterministic and leaves the cube where it was', () => {
   assert.ok(crackAt(1.5).grow < crackAt(2.6).grow);
   const a = fracture(6), b = fracture(6);
   assert.deepEqual(a.data, b.data);
+});
+
+test('the block splits only along the edges of its own cubes', () => {
+  const corners = [...seams(list).values()].map(({ p }) => { const d = skew(...p); return [p[0] + d[0], p[1] + d[1]]; });
+  const near = ([x, y]) => corners.some((c) => Math.hypot(c[0] - x, c[1] - y) < 0.2);
+  const { lines } = fracture(6, list);
+  // every seam is laid in two halves; the first is the spoke from the blow itself
+  let ends = 0, total = 0;
+  for (const [a, b] of lines) { total += 1; if (near(a) || near(b) || Math.hypot(a[0] - STRIKE[0], a[1] - STRIKE[1]) < 0.1) ends += 1; }
+  assert.equal(ends, total);
+  for (const { p, size } of list) assert.ok(size / 2 > SKEW / 2 && Math.abs(skew(p[0], p[1])[0]) <= SKEW);
+});
+
+test('each blow holds the picture and then catches up', () => {
+  for (const at of [FIRST, SECOND]) {
+    assert.ok(impact(at + 0.09) - at < 0.01, 'held for three frames');
+    assert.ok(Math.abs(impact(at + 0.55) - (at + 0.55)) < 1e-9, 'caught up');
+    assert.notDeepEqual(squash(at + 0.02), [1, 1]);
+  }
+  let last = -1;
+  for (let tau = 0; tau < 4; tau += 1 / 120) { const now = impact(tau); assert.ok(now >= last); last = now; }
+  assert.deepEqual(squash(BURST), [1, 1]);
+});
+
+test('the system has a shape, takes it in waves and closes one link at a time', () => {
+  for (const portrait of [false, true]) {
+    const groups = services(list.length, portrait);
+    const net = links(groups);
+    assert.equal(net.hubs.length, 5);
+    assert.ok(net.hubs.every((h) => groups[h].depth === 1 && groups[h].parent === net.gate));
+    assert.deepEqual([...new Set(groups.map((s) => s.wave))].sort(), [...Array(WAVES).keys()]);
+    const at = snaps(groups, net.links);
+    const sorted = [...at].sort((a, b) => a - b);
+    sorted.slice(1).forEach((t, i) => assert.ok(t - sorted[i] >= 0.045 - 1e-9));
+    net.links.forEach((l, i) => assert.ok(at[i] >= ORDER + Math.max(groups[l.a].delay, groups[l.b].delay) + TRAVEL));
+    for (let k = 0; k < 60; k++) assert.equal(route(groups, asked(k, groups, net.hubs))[0], net.gate);
+  }
+});
+
+test('services grow by new replicas, and every cube ends in a layer of the next world', () => {
+  const groups = services(list.length);
+  const net = links(groups);
+  const places = assign(list, slots(groups));
+  const born = replicas(groups, net.hubs);
+  assert.ok(born.length > 8 && born.every((b) => net.hubs.includes(b.service) && b.at > SETTLED));
+  assert.equal(new Set([...places, ...born].map((s) => s.p.map((v) => v.toFixed(2)).join())).size, list.length + born.length);
+  const to = folds(groups, places);
+  assert.equal(to.filter(Boolean).length, list.length);
+  assert.ok(to.every((t) => t.p[1] === LAYERS[t.layer].y));
+  // a service is not torn apart: all of it goes to the same layer
+  groups.forEach((_, i) => assert.equal(new Set(places.map((p, k) => (p.service === i ? to[k].layer : null)).filter((x) => x !== null)).size, 1));
 });
 
 // A stand-in for Web Audio that rejects what the real one would reject.

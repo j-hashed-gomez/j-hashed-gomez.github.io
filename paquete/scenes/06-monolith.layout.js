@@ -13,16 +13,29 @@ export const SECOND = 2.05; // second blow lands
 export const BURST = 3.2; // it gives way
 
 // Seconds after the burst.
-export const ORDER = 1.4; // the cubes start looking for their places
-export const WAVE = 1.2; // from the first service to the last
-export const TRAVEL = 1.7; // one cube's flight to its place
-export const SETTLED = ORDER + WAVE + TRAVEL;
+export const ORDER = 1.1; // the first wave takes off
+export const WAVES = 5; // the services leave in turns, those that lead first
+export const WAVE = 0.5; // between one wave and the next
+export const STAGGER = 0.35; // and between the replicas of a service
+export const TRAVEL = 1.15; // one cube's flight to its place
+export const SETTLED = ORDER + (WAVES - 1) * WAVE + STAGGER + TRAVEL;
+
+// how big the replicas of a service are drawn: the gateway, the hubs, the rest
+export const TIERS = [1.7, 1.38, 0.94];
 
 export const GROUND = -5.2;
 export const BLOCK = { w: 40, h: 56, d: 16, front: -14 };
 BLOCK.centre = [0, GROUND + BLOCK.h / 2, BLOCK.front - BLOCK.d / 2];
 // where the packet strikes, on the front face
 export const STRIKE = [0, 1.6, BLOCK.front];
+
+// Stone does not break into squares: every corner inside the face is pushed off its place,
+// the same way for all the pieces that share it. They square up as they take their places.
+export const SKEW = 0.62;
+export function skew(x, y) {
+  const inside = clamp((BLOCK.w / 2 - Math.abs(x)) / 1.5) * clamp((y - GROUND) / 1.5) * clamp((GROUND + BLOCK.h - y) / 1.5);
+  return [Math.sin(x * 1.37 + y * 2.11 + 0.5) * SKEW * inside, Math.sin(x * 2.71 - y * 1.13 + 2.0) * SKEW * inside];
+}
 
 // The block cut into cubes: large ones, and small ones around the place it is struck.
 export function cubes() {
@@ -103,13 +116,73 @@ export function services(count, portrait = false) {
 }
 
 export const NODE = 0.86;
-const PITCH = 1.14;
+export const PITCH = 1.14;
 
 // The shape of a group of replicas: a small solid block of them, not a flat panel.
 export function shapeOf(n) {
-  const wide = n > 18 ? 3 : n > 8 ? 3 : 2;
+  const wide = n > 8 ? 3 : 2;
   const deep = n > 18 ? 3 : n > 6 ? 2 : 1;
   return { wide, deep, tall: Math.ceil(n / (wide * deep)) };
+}
+
+const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] - b[2]) * 0.6);
+
+// The system has a shape: a gateway in front of everything, a few hubs behind it, and the
+// rest hanging from them. Sets each service's parent, depth, tier, wave and delay.
+export function links(list) {
+  const r = rng(6306);
+  const low = list.reduce((m, s) => Math.min(m, s.c[1]), Infinity);
+  const high = list.reduce((m, s) => Math.max(m, s.c[1]), -Infinity);
+  const door = [0, low, -24];
+  let gate = 0;
+  list.forEach((s, i) => { if (gap(s.c, door) < gap(list[gate].c, door)) gate = i; });
+  // the hubs: as far from one another as they can be, across the middle of the wall
+  const reach = list.reduce((m, s) => Math.max(m, Math.abs(s.c[0])), 0);
+  const inner = list.map((_, i) => i).filter((i) => i !== gate && Math.abs(list[i].c[0]) < reach * 0.8
+    && list[i].c[1] > low + (high - low) * 0.2 && list[i].c[1] < low + (high - low) * 0.75);
+  const hubs = [];
+  while (hubs.length < 5 && inner.length > hubs.length) {
+    const from = [gate, ...hubs];
+    const spread = (i) => Math.min(...from.map((j) => gap(list[i].c, list[j].c)));
+    hubs.push(inner.filter((i) => !hubs.includes(i)).reduce((best, i) => (spread(i) > spread(best) ? i : best), inner.find((i) => !hubs.includes(i))));
+  }
+  list.forEach((s, i) => {
+    s.parent = null;
+    s.depth = 0;
+    s.tier = i === gate ? 0 : hubs.includes(i) ? 1 : 2;
+  });
+  const out = [];
+  for (const h of hubs) { list[h].parent = gate; list[h].depth = 1; out.push({ a: gate, b: h, kind: 'trunk' }); }
+  const joined = [gate, ...hubs];
+  const near = (i) => Math.min(...hubs.map((h) => gap(list[i].c, list[h].c)));
+  const rest = list.map((_, i) => i).filter((i) => !joined.includes(i)).sort((a, b) => near(a) - near(b) || a - b);
+  for (const i of rest) {
+    const cost = (j) => gap(list[i].c, list[j].c) + list[j].depth * 4 + (j === gate ? 6 : 0);
+    const parent = joined.reduce((best, j) => (cost(j) < cost(best) ? j : best));
+    const second = joined.filter((j) => j !== parent).reduce((best, j) => (gap(list[i].c, list[j].c) < gap(list[i].c, list[best].c) ? j : best), gate);
+    list[i].parent = parent;
+    list[i].depth = list[parent].depth + 1;
+    out.push({ a: parent, b: i, kind: 'tree' });
+    if (second !== parent && gap(list[second].c, list[i].c) < 9 && r() < 0.22) out.push({ a: second, b: i, kind: 'extra' });
+    joined.push(i);
+  }
+  // those that lead take their places first, then outwards
+  const rank = list.map((_, i) => i).sort((a, b) => list[a].tier - list[b].tier || gap(list[a].c, list[gate].c) - gap(list[b].c, list[gate].c) || a - b);
+  rank.forEach((i, k) => {
+    list[i].wave = Math.floor((k * WAVES) / list.length);
+    list[i].delay = list[i].wave * WAVE;
+  });
+  // the gateway stands forward of the wall
+  list[gate].c = [list[gate].c[0], list[gate].c[1] - 0.6, list[gate].c[2] + 7];
+  return { gate, hubs, links: out };
+}
+
+// Where replica k of a service sits: column, layer and row of its little block.
+function seat(s, k, cos, sin, size) {
+  const { wide, deep, tall } = shapeOf(s.n);
+  const col = k % wide, layer = Math.floor(k / wide) % deep, row = Math.floor(k / (wide * deep));
+  const x = (col - (wide - 1) / 2) * PITCH * size, z = ((deep - 1) / 2 - layer) * PITCH * size;
+  return [s.c[0] + x * cos + z * sin, s.c[1] + (row - (tall - 1) / 2) * PITCH * size, s.c[2] - x * sin + z * cos];
 }
 
 // Every place a cube can end up. Each block is turned a little, so that its side and top
@@ -117,15 +190,11 @@ export function shapeOf(n) {
 export function slots(list) {
   const out = [];
   list.forEach((s, service) => {
-    const { wide, deep, tall } = shapeOf(s.n);
+    const size = TIERS[s.tier ?? 2];
     // turned towards the middle, plus the same quarter for all, so three faces are seen
     s.yaw = -Math.atan(s.c[0] / 46) + 0.5;
     const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
-    for (let k = 0; k < s.n; k++) {
-      const col = k % wide, layer = Math.floor(k / wide) % deep, row = Math.floor(k / (wide * deep));
-      const x = (col - (wide - 1) / 2) * PITCH, z = ((deep - 1) / 2 - layer) * PITCH;
-      out.push({ p: [s.c[0] + x * cos + z * sin, s.c[1] + (row - (tall - 1) / 2) * PITCH, s.c[2] - x * sin + z * cos], service, yaw: s.yaw });
-    }
+    for (let k = 0; k < s.n; k++) out.push({ p: seat(s, k, cos, sin, size), service, yaw: s.yaw });
   });
   return out;
 }
@@ -144,33 +213,105 @@ export function assign(list, places) {
   return out;
 }
 
-// The links: a tree that grows from the gateway nearest the packet, plus a few shortcuts.
-export function links(list) {
-  const r = rng(6306);
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] - b[2]) * 0.6);
-  const door = [0, list.reduce((m, s) => Math.min(m, s.c[1]), Infinity), -24];
-  let gate = 0;
-  list.forEach((s, i) => { if (dist(s.c, door) < dist(list[gate].c, door)) gate = i; });
-  const far = list.map((s) => dist(s.c, list[gate].c));
-  const order = list.map((_, i) => i).sort((a, b) => far[a] - far[b] || a - b);
-  const depth = new Array(list.length).fill(0);
-  const branch = new Array(list.length).fill(0);
+// The links close one at a time, each once both of its ends are there. Seconds after the burst.
+export function snaps(list, edges) {
+  const there = (i) => ORDER + list[i].delay + STAGGER * 0.6 + TRAVEL;
+  const order = edges.map((e, i) => [Math.max(there(e.a), there(e.b)), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const at = new Array(edges.length);
+  let last = 0;
+  for (const [ready, i] of order) { last = Math.max(ready, last + 0.045); at[i] = last; }
+  return at;
+}
+
+// ---------- while it runs ----------
+export const ASK = SETTLED - 0.9; // the first request leaves the packet
+export const EVERY = 0.32; // and then one after another
+export const LEG = 1.15; // there, and the same again back
+// one service is asked so much that it grows: twice, so that an early strike is not left still
+export const SCALES = [SETTLED + 1.5, SETTLED + 6];
+
+// The hubs that grow: the two nearest the middle of the view.
+export function scaled(list, hubs) {
+  return [...hubs].sort((a, b) => Math.hypot(list[a].c[0] - 3, list[a].c[1] - 12) - Math.hypot(list[b].c[0] - 3, list[b].c[1] - 12) || a - b).slice(0, 2);
+}
+
+// The new replicas of a growing service: a column more on either side, one after another.
+export function replicas(list, hubs) {
   const out = [];
-  let branches = 0;
-  for (let k = 1; k < order.length; k++) {
-    const i = order[k];
-    const inner = order.slice(0, k).sort((a, b) => dist(list[a].c, list[i].c) - dist(list[b].c, list[i].c) || a - b);
-    const parent = inner[0];
-    depth[i] = depth[parent] + 1;
-    branch[i] = parent === gate ? ++branches : branch[parent];
-    out.push({ a: parent, b: i, tree: true });
-    if (inner[1] !== undefined && dist(list[inner[1]].c, list[i].c) < 9 && r() < 0.3) out.push({ a: inner[1], b: i, tree: false });
-  }
-  const longest = Math.max(...far);
-  list.forEach((s, i) => {
-    s.depth = depth[i];
-    s.phase = (branch[i] * 0.381966) % 1;
-    s.delay = clamp(far[i] / longest) * WAVE;
+  scaled(list, hubs).forEach((service, which) => {
+    const s = list[service];
+    const size = TIERS[s.tier];
+    const { wide, deep, tall } = shapeOf(s.n);
+    const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
+    let k = 0;
+    for (let row = 0; row < tall; row++) {
+      for (let layer = 0; layer < deep; layer++) {
+        for (const side of [1, -1]) {
+          if (k >= 14) break;
+          const x = side * ((wide + 1) / 2) * PITCH * size * 1.04, z = ((deep - 1) / 2 - layer) * PITCH * size;
+          out.push({ p: [s.c[0] + x * cos + z * sin, s.c[1] + (row - (tall - 1) / 2) * PITCH * size, s.c[2] - x * sin + z * cos],
+            from: s.c, service, yaw: s.yaw, at: SCALES[which] + k * 0.11 });
+          k++;
+        }
+      }
+    }
   });
-  return { gate, links: out };
+  return out;
+}
+
+// Which service request k goes to. Some crowd onto the one that is about to grow.
+export function asked(k, list, hubs) {
+  const [first, second] = scaled(list, hubs);
+  const at = ASK + k * EVERY;
+  if (k % 2 === 0 && at > SCALES[0] - 2 && at < SCALES[0] + 2) return first;
+  if (k % 2 === 0 && at > SCALES[1] - 2 && at < SCALES[1] + 2) return second;
+  const r = rng(6806 + k * 7);
+  r();
+  return Math.floor(r() * list.length);
+}
+
+// The way a request takes: from the packet down the tree to a service. Service indices.
+export function route(list, to) {
+  const out = [];
+  for (let i = to; i !== null && i !== undefined; i = list[i].parent) out.unshift(i);
+  return out;
+}
+
+// ---------- leaving ----------
+// The image layers of the next world, as scenes/worlds.js builds them: heights,
+// half widths and which of the four tones each one takes.
+export const LAYERS = [-5.4, -4.1, -2.9, -1.9, 2.6, 3.9, 5.2].map((y, l) => ({ y, half: 3.3 + (l % 3) * 0.35, tone: [0, 1, 2, 1, 0, 2, 3][l] }));
+export const LAYER_TONES = ['4a0c12', '8c161c', '2c2226', 'b8b0b0'];
+
+// Where every cube goes as the scene is left: each service, whole, to one layer, lower ones
+// to lower layers; there its replicas spread into a stretch of the square frame.
+export function folds(list, places) {
+  const order = list.map((_, i) => i).sort((a, b) => list[a].c[1] - list[b].c[1] || list[a].c[0] - list[b].c[0] || a - b);
+  const total = places.length;
+  const layerOf = new Array(list.length);
+  let before = 0;
+  for (const i of order) {
+    layerOf[i] = Math.min(LAYERS.length - 1, Math.floor(((before + list[i].n / 2) / total) * LAYERS.length));
+    before += list[i].n;
+  }
+  const members = LAYERS.map(() => []);
+  places.forEach((place, i) => members[layerOf[place.service]].push(i));
+  const out = new Array(total);
+  members.forEach((mine, l) => {
+    const { y, half, tone } = LAYERS[l];
+    // round the frame in the order the cubes already have round its middle
+    mine.sort((a, b) => Math.atan2(places[a].p[0], places[a].p[1] - 12) - Math.atan2(places[b].p[0], places[b].p[1] - 12) || a - b);
+    const mid = half + 0.56, width = 1.68;
+    const each = mine.length / 4;
+    mine.forEach((piece, k) => {
+      const side = Math.min(3, Math.floor(k / each));
+      const first = Math.ceil(side * each), n = Math.ceil((side + 1) * each) - first;
+      const len = (mid * 2 + width) / n;
+      const a = -mid - width / 2 + (k - first + 0.5) * len;
+      const xz = [[a, mid], [mid, -a], [-a, -mid], [-mid, a]][side];
+      // along: how long its stretch is, negative on the sides that run in depth
+      out[piece] = { p: [xz[0], y, xz[1] - 0.6], along: side % 2 ? -(len - 0.02) : len - 0.02, tone, layer: l };
+    });
+  });
+  return out;
 }
