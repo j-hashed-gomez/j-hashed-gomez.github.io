@@ -191,7 +191,7 @@ export function createUI({ data, on, touch }) {
     const until = i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4;
     const has = !failed && card(i);
     return {
-      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
+      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t) },
       card: {
         v: has ? smooth(from, from + 0.8, u) * (1 - smooth(until - 0.6, until, u)) : 0,
         k: has ? smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)) : 0,
