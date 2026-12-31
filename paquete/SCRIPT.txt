@@ -31,15 +31,20 @@ Sound     The real block as square-wave pulses: pilot, sync, bits.
 Becomes   The pixels gain depth, turn green phosphor and stack into cabinets.
 
 2. 2006 · IBM, MAINFRAME OPERATOR · 17 s — the night shift
-Rhythm    Slow and heavy. One event: your job starts.
+Rhythm    Slow and heavy. Translation, a question, a wait, and the hall wakes.
 Palette   Black and phosphor green; a few amber lamps.
 Light     Lamps and tape reels only. Cabinet faces catch a faint rim.
-Shots     0-5 low angle, left third, cabinets towering · the headers climb out in a
-          staircase (3.6) · 8.6-17 right third.
-Action    Choose the job's priority in the batch queue. Low priority: you wait, visibly.
-Record    The bytes rewrite themselves one by one into EBCDIC (CP037) in mid-air.
-Sound     Low hum, reels, relay clicks, one printer burst.
-Becomes   Cabinet panels unhinge, flatten into envelopes and pour into a river.
+Shots     0-5 low in the nave, drives towering, your tape drive left, the cube right third ·
+          5-8 down to your terminal · when your job starts, up over the terminal to look down
+          the nave at the lamp wall.
+Action    Choose the job's priority at the operator console: high, normal or low. There is one
+          initiator: yours waits for none, two or four jobs, each on its own drive, while the
+          clock races. No answer is wrong. Untouched, it answers normal.
+Record    The tape runs out of the cube under a head, byte by byte: ASCII goes in, EBCDIC
+          (CP037) comes out, with its nine tracks. When the job runs, the far wall lights the
+          request, a column of lamps for every byte.
+Sound     Low hum and reel motors, a tick per byte, keys, relays, one printer burst.
+Becomes   Cabinet panels drop off their hinges, fold into envelopes and pour into a river.
 
 3. 2008 · VALNERA, NETWORKS AND INTERNET SERVICES · 17 s — the river of mail
 Rhythm    Busy flow, abrupt stop at the refusal, relief.
