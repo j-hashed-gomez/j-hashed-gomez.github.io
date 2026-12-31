@@ -14,6 +14,7 @@ ctx
   data               window.CV_DATA from resume-data.js (read only)
   packetAt(stage, choices)   the real bytes and layers (core/packet.js)
   calm               true for the reduced-motion version
+  act(value)         for a scene with several choices: act on the current stage with this value
 
 The object you return (all members optional)
   look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
@@ -21,6 +22,7 @@ The object you return (all members optional)
   cue                the single action: { id, hint, from, auto, hold?, value?, quiet? }
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
+                       strict  acting before `from` is ignored
                        auto  seconds when it happens by itself (Infinity: only by hand)
                        hint  'open', 'unfold' or 'strike' (texts in core/i18n.js), or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
