@@ -13,7 +13,7 @@ uniform vec3 uCube;
 uniform vec3 uOriginA, uOriginB;
 varying vec3 vNormal, vWorld, vLocal, vSize;
 varying vec4 vColor;
-varying float vMotion, vSeed, vDim, vTransit, vPx;
+varying float vMotion, vSeed, vDim, vTransit, vPx, vPaper;
 
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -87,12 +87,16 @@ void main() {
     tint = vec3(0.022, 0.24, 0.072) * (0.7 + 0.6 * step(0.5, fract(level * 0.5))); glow = 0.25;
     order = level / 14.0 * 0.9 + aSeed.y * 0.1; spread = 0.3;
   } else if (g == 1) {
-    // panels hinge flat into envelopes, in a domino run, and pour downhill
+    // panels drop off their hinges flat into envelopes, in a domino run, take the air and
+    // pour down into a river that bends away towards the next world
     order = clamp((A.z + 10.0 - pa.z) / 44.0 + aSeed.y * 0.08, 0.0, 1.0); spread = 0.9;
-    W = vec3(mix(pa.x, pb.x, 0.35), A.y + 1.6 + (pa.y - A.y) * 0.45, mix(pa.z, pb.z, 0.45));
-    Ws = vec3(0.85, 0.035, 0.56);
-    Wq = about(vec3(0.0, 0.0, 1.0), (pa.x < A.x ? -1.0 : 1.0) * 0.22);
-    tint = vec3(0.19, 0.11, 0.035); glow = 0.5;
+    float along = mix(min(pa.z, A.z - 1.0), pb.z, 0.45);
+    float bend = sin(along * 0.085) * 3.2;
+    float lane = (aSeed.z - 0.5) * (aSeed.z - 0.5) * sign(aSeed.z - 0.5) * 22.0;
+    W = vec3(mix(A.x, B.x, 0.45) + bend + lane, mix(A.y, B.y, 0.45) - 2.7 + abs(lane) * 0.14 + aSeed.w * 0.5, along);
+    Ws = vec3(0.86, 0.035, 0.56) * (0.75 + 0.5 * aSeed.y);
+    Wq = about(vec3(0.0, 1.0, 0.0), (aSeed.w - 0.5) * 0.9 + cos(along * 0.085) * 0.27);
+    tint = mix(vec3(0.34, 0.22, 0.09), vec3(0.5, 0.42, 0.3), step(0.8, aSeed.w)); glow = 0.32;
   } else if (g == 2) {
     // envelopes stand on edge and slide, unit after unit, into their slots
     float lane = pb.x < B.x ? -1.0 : 1.0;
@@ -165,6 +169,8 @@ void main() {
     p = mix(pa, pb, e); s = mix(sa, sb, e);
     q = normalize(mix(qa, dot(qa, qb) < 0.0 ? -qb : qb, e));
     c = mix(ca, cb, e);
+    // the machine room's panels pass close to the lens: none of them may fill it
+    if (uGrammar == 1) s *= mix(1.0, smoothstep(2.5, 10.0, distance(p, cameraPosition)), sin(k * 3.14159265));
   } else {
     // two eased legs that overlap, so nothing stops dead in the middle
     p = mix(mix(pa, W, h1), pb, h2);
@@ -173,10 +179,14 @@ void main() {
     q = normalize(mix(q1, dot(q1, qb) < 0.0 ? -qb : qb, h2));
     c = mix(mix(ca, vec4(tint, glow), h1), cb, h2);
     if (g == 1) {
-      // swung on their lower edge as they fold down
-      float swing = sin(h1 * 3.14159265) * (pa.x < A.x ? -1.0 : 1.0);
-      q = normalize(q + about(vec3(0.0, 0.0, 1.0), swing * 1.5) - vec4(0.0, 0.0, 0.0, 1.0));
-      p.y += sin(h2 * 3.14159265) * 1.1;
+      // first off the hinge, then up into the air before the fall to the river
+      p.y += sin(h1 * 3.14159265) * (1.2 + aSeed.y * 2.0) - (1.0 - smoothstep(0.0, 0.2, k)) * smoothstep(0.0, 0.08, k) * 0.25;
+      p.z += smoothstep(0.0, 0.1, k) * (1.0 - h1) * 0.7;
+      p.y += sin(h2 * 3.14159265) * 0.5;
+      // paper, not yet any world's colour until it has folded
+      c = mix(ca, mix(vec4(tint, glow), cb, h2), smoothstep(0.04, 0.3, k));
+      // the tile is not there until it starts to move: the machines wear their own skin till then
+      s *= smoothstep(0.0, 0.04, k);
     }
     if (g == 7) p.y += sin(h2 * 3.14159265) * 0.8;
     if (g == 6) {
@@ -224,6 +234,8 @@ void main() {
   vColor = c;
   vSeed = aSeed.w;
   vMotion = float(k < 0.5 ? uMotionA : uMotionB);
+  // how much of an envelope it is, for its flap (grammar 1 only)
+  vPaper = g == 1 ? smoothstep(0.08, 0.3, k) * (1.0 - smoothstep(0.7, 0.95, k)) : 0.0;
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -233,7 +245,7 @@ uniform float uTime, uDensity;
 uniform vec3 uKey, uRim, uFog;
 varying vec3 vNormal, vWorld, vLocal, vSize;
 varying vec4 vColor;
-varying float vMotion, vSeed, vDim, vTransit, vPx;
+varying float vMotion, vSeed, vDim, vTransit, vPx, vPaper;
 
 void main() {
   vec3 n = normalize(vNormal);
@@ -277,6 +289,15 @@ void main() {
     // the flap of an envelope
     float line = abs(vLocal.z + 0.5 - abs(vLocal.x) * 1.1 - 0.05);
     col += base * (1.0 - smoothstep(0.0, max(0.05, fwidth(line) * 1.5), line)) * 1.8;
+  }
+
+  if (vPaper > 0.0 && abs(vLocal.y) > 0.49) {
+    // the folds: the flap and the two seams under it
+    float flap = abs(vLocal.z + 0.5 - (0.62 - abs(vLocal.x) * 1.15));
+    float seam = abs(vLocal.z - 0.5 + (0.5 - abs(vLocal.x)) * 0.75);
+    float aa = max(0.012, fwidth(flap) * 1.2);
+    float fold = max(1.0 - smoothstep(0.0, aa, flap), (1.0 - smoothstep(0.0, aa, seam)) * 0.5 * step(0.2, abs(vLocal.x)));
+    col = mix(col, col * 0.35, fold * vPaper * smoothstep(5.0, 14.0, vPx));
   }
 
   float f = 1.0 - exp(-pow(dist * uDensity, 1.6));
