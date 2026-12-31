@@ -1,0 +1,305 @@
+// Everything written on top of the picture. Visibility derives from the current time, so
+// a frozen instant always shows the same words.
+import { STRINGS, stageCard } from './i18n.js';
+import { STAGES, TOTAL, OUT, IN } from './timeline.js';
+import { hex, hexdump } from './packet.js';
+import { layerColor } from './cube.js';
+import { smooth } from './math.js';
+
+// When each stage's card comes in (seconds into the stage).
+export const CARD_FROM = [12, 9.2, 2.8, 9.2, 9.8, 12, 8, 2.8, 7, 2.6];
+// Stages whose card leaves early; in the others it stays until the world changes.
+const CARD_UNTIL = { 2: 9.4, 7: 10 };
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const show = (node, opacity) => {
+  const o = opacity < 0.01 ? 0 : Math.min(1, opacity);
+  node.style.opacity = o.toFixed(3);
+  node.style.visibility = o ? 'visible' : 'hidden';
+};
+
+export function createUI({ data, on, touch }) {
+  let lang = 'en';
+  let cardKey = '';
+  let hexKey = '';
+  let finaleKey = '';
+  let labelKey = '';
+  const ticks = [];
+
+  $('btn-cv').addEventListener('click', (e) => e.stopPropagation());
+  $('btn-hex').addEventListener('click', () => on.hex());
+  $('btn-sound').addEventListener('click', () => on.sound());
+  $('btn-lang').addEventListener('click', () => on.lang());
+  $('btn-again').addEventListener('click', () => on.replay());
+  STAGES.forEach((stage, i) => {
+    const b = el('button', 'tick');
+    b.type = 'button';
+    b.append(el('i'), el('span', '', String(stage.year)));
+    b.addEventListener('click', () => on.jump(i));
+    $('route').append(b);
+    ticks.push(b);
+  });
+
+  // A button clicked with the mouse gives the keyboard back to the journey.
+  document.addEventListener('click', (e) => { if (e.detail > 0) e.target.closest?.('button')?.blur(); });
+
+  const say = () => STRINGS[lang];
+
+  function setLanguage(next, soundOn) {
+    lang = next;
+    const s = say();
+    document.documentElement.lang = lang;
+    document.title = s.title;
+    $('btn-cv').textContent = s.cv;
+    $('btn-hex').textContent = s.hex;
+    $('btn-lang').textContent = lang === 'es' ? 'EN' : 'ES';
+    $('btn-lang').lang = lang === 'es' ? 'en' : 'es';
+    $('intro-you').textContent = s.you;
+    $('intro-move').textContent = touch ? s.moveTouch : s.move;
+    $('intro-note').textContent = s.recreation;
+    $('hex-title').textContent = s.hexTitle;
+    $('route').setAttribute('aria-label', s.route);
+    ticks.forEach((b, i) => b.setAttribute('aria-label', `${s.stage} ${i + 1}: ${STAGES[i].year} ${STAGES[i].place}`));
+    setSound(soundOn);
+    cardKey = hexKey = finaleKey = labelKey = '';
+  }
+
+  function setSound(soundOn) {
+    const s = say();
+    $('btn-sound').setAttribute('aria-pressed', String(soundOn));
+    $('btn-sound').setAttribute('aria-label', soundOn ? s.soundOn : s.soundOff);
+    $('sound-label').textContent = s.sound;
+  }
+
+  function card(i) {
+    const key = `${lang}:${i}`;
+    if (key === cardKey) return !!$('card').childElementCount;
+    cardKey = key;
+    const c = stageCard(data, STAGES[i], lang);
+    $('card').replaceChildren();
+    if (!c) return false;
+    const tags = el('ul', 'stack');
+    c.stack.forEach((t) => tags.append(el('li', '', t)));
+    $('card').append(el('p', 'card-when', `${c.company} · ${c.period}`), el('h2', '', c.title), el('p', 'card-text', c.text), tags);
+    return true;
+  }
+
+  function finale() {
+    if (finaleKey === lang) return;
+    finaleKey = lang;
+    const s = say();
+    $('finale-status').textContent = 'HTTP/1.1 200 OK';
+    $('finale-sub').textContent = s.answer;
+    $('finale-name').textContent = data?.meta?.name ?? '';
+    $('finale-role').textContent = data?.meta?.role?.[lang] ?? '';
+    $('finale-jobs').replaceChildren(...(data?.experience ?? []).map((job) => {
+      const li = el('li');
+      const what = el('span', 't');
+      what.append(el('strong', '', job.company.replace(/\s*\(.*\)$/, '')), el('span', 'what-title', ` · ${job.title[lang]}`));
+      li.append(el('span', 'y', job.start.slice(0, 4)), what);
+      return li;
+    }));
+    $('btn-see').textContent = s.seeCv;
+    $('btn-again').textContent = s.again;
+  }
+
+  function hexView(packet) {
+    const width = innerWidth < 600 ? 8 : 16;
+    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}`;
+    if (key === hexKey) return;
+    hexKey = key;
+    const colorAt = (i) => layerColor(packet, packet.layers.findIndex((l) => i >= l.start && i < l.start + l.length));
+    const legend = packet.layers.map((l, i) => {
+      const item = el('li', '', `${l.name} · ${l.length}`);
+      item.style.color = layerColor(packet, i);
+      return item;
+    });
+    $('hex-legend').replaceChildren(...legend);
+    $('hex-note').textContent = `${packet.bytes.length} bytes · ${packet.note[lang]}`;
+    $('hex-rows').replaceChildren(...hexdump(packet, width).map((line) => {
+      const row = el('div');
+      row.append(el('b', '', line.offset.toString(16).padStart(4, '0')));
+      const bytes = el('span');
+      line.bytes.forEach((b, k) => {
+        const cell = el('i', '', hex(b));
+        cell.style.color = colorAt(line.offset + k);
+        bytes.append(cell);
+      });
+      // The text column is the ASCII reading of each byte, as in any hex dump, whatever the encoding.
+      row.append(bytes, el('em', '', line.text));
+      return row;
+    }));
+  }
+
+  function labels(packet, panes, open, project) {
+    const key = `${packet.encoding}:${packet.bytes.length}:${panes.length}`;
+    const box = $('labels');
+    if (key !== labelKey) {
+      labelKey = key;
+      box.replaceChildren(...packet.layers.map((l, i) => {
+        const n = el('div', 'label');
+        n.style.color = layerColor(packet, i);
+        n.append(el('strong', '', l.name), el('span', '', `${l.length} B`));
+        return n;
+      }));
+    }
+    show(box, open > 0.7 ? (open - 0.7) / 0.3 : 0);
+    if (open <= 0.7) return;
+    const portrait = innerHeight > innerWidth;
+    const footer = $('route').getBoundingClientRect().top - 4;
+    panes.forEach((p) => {
+      const node = box.children[p.index];
+      if (!node) return;
+      const [cx, cy, cz] = p.centre.map((v) => v * open);
+      // the body's name hangs under the cube; each header's sits on its own pane
+      const [x, y] = p.body ? project([0, -1.55, 0]) : project([portrait ? cx - p.w / 2 : cx, cy + p.h / 2, cz]);
+      const align = p.body ? 'translate(-50%, 0)' : portrait ? 'translate(0, -100%)' : 'translate(-50%, -100%)';
+      const top = p.body ? Math.min(y + 6, footer - node.offsetHeight) : y - 6;
+      node.style.transform = `translate(${x}px, ${top}px) ${align}`;
+    });
+  }
+
+  // Year labels on the final line: above or below their ring, never on top of one another.
+  function placeMarks(marks, project) {
+    const placed = [];
+    STAGES.forEach((s, k) => {
+      const [x, y] = project(k);
+      const node = marks.children[k];
+      const w = node.offsetWidth, h = node.offsetHeight;
+      const tries = [[-w / 2, k % 2 ? 12 : -12 - h], [-w / 2, k % 2 ? -12 - h : 12], [14, -h / 2], [-14 - w, -h / 2]];
+      const free = tries.map(([dx, dy]) => ({ x: x + dx, y: y + dy, w, h }))
+        .find((a) => placed.every((b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y));
+      node.style.visibility = free ? '' : 'hidden';
+      if (!free) return;
+      placed.push(free);
+      node.style.transform = `translate(${free.x.toFixed(1)}px, ${free.y.toFixed(1)}px)`;
+    });
+  }
+
+  // When each block of words is on screen (v), and when room is held for it (k).
+  // Room is made before the words appear and given back after they have gone.
+  function timing(at, failed) {
+    const { t, i, u, dur } = at;
+    // The last stage keeps its second half for the response, so its card comes early.
+    const from = CARD_FROM[i];
+    const until = i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4;
+    const has = !failed && card(i);
+    return {
+      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
+      card: {
+        v: has ? smooth(from, from + 0.8, u) * (1 - smooth(until - 0.6, until, u)) : 0,
+        k: has ? smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)) : 0,
+      },
+    };
+  }
+
+  const boxOf = (node) => ({ x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight });
+
+  // The one-line hint: how visible it is (v) and whether room is held for it (k).
+  function hintAt(at, { action, decision, failed }) {
+    if (!action?.hint || decision || failed) return { v: 0, k: 0 };
+    // a hint that is not acted on goes away before the card or the next world; it does not nag
+    const next = CARD_FROM[at.i] > action.from ? CARD_FROM[at.i] - 1.1 : at.dur - OUT - 0.2;
+    const end = Math.min(action.auto, action.from + 4.6, next);
+    const clear = 1 - timing(at, false).intro.v;
+    $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
+    return {
+      v: smooth(action.from, action.from + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
+      k: smooth(action.from - 0.8, action.from, at.u) * (1 - smooth(end, end + 0.8, at.u)),
+    };
+  }
+
+  // The words that need room at this instant, as { k, box, centred }, and the usable height.
+  function reserved(at, { failed, unfold, hint }) {
+    const root = document.documentElement.style;
+    const header = $('btn-cv').getBoundingClientRect().bottom;
+    const route = $('route').getBoundingClientRect().top;
+    root.setProperty('--head', `${Math.ceil(header + 8)}px`);
+    root.setProperty('--foot', `${Math.ceil(innerHeight - route + 6)}px`);
+    const when = timing(at, failed);
+    const top = header + 8;
+    const bottom = route - 6;
+    let words = null;
+    if (unfold > 0) {
+      finale();
+      const node = $('finale');
+      const box = boxOf(node);
+      const centred = getComputedStyle(node).translate !== 'none';
+      if (centred) box.x -= box.w / 2; // centred with a CSS translate
+      words = { k: smooth(0, 0.5, unfold), box, centred, id: 'finale' };
+    } else if (when.intro.k > 0) {
+      const box = boxOf($('intro'));
+      box.x -= box.w / 2;
+      words = { k: when.intro.k, box, centred: true, id: 'intro' };
+    } else if (when.card.k > 0) {
+      words = { k: when.card.k, box: boxOf($('card')), centred: false, id: 'card' };
+    } else if (hint.k > 0) {
+      const box = boxOf($('hint'));
+      box.x -= box.w / 2;
+      words = { k: hint.k, box, centred: true, id: 'hint' };
+    }
+    return { top, bottom, words };
+  }
+
+  return {
+    reserved,
+    hintAt,
+    setLanguage,
+    setSound,
+    hexOpen: (open) => {
+      const was = !$('hex').hidden;
+      $('hex').hidden = !open;
+      // the panel takes the keyboard so it can be scrolled, and gives it back when closed
+      if (open && !was) $('hex').focus({ preventScroll: true });
+      document.body.classList.toggle('hex-open', open);
+      $('btn-hex').setAttribute('aria-pressed', String(open));
+    },
+    update({ at, packet, panes, open, unfold, action, decision, failed, project, reveal, heading }) {
+      const { t, i, u, dur } = at;
+      const stage = STAGES[heading];
+      $('where-year').textContent = String(stage.year);
+      $('where-place').textContent = stage.place;
+
+      const when = timing(at, failed);
+      const intro = when.intro.v;
+      show($('intro'), intro);
+      show($('card'), when.card.v);
+      $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
+
+      show($('hint'), hintAt(at, { action, decision, failed }).v);
+
+      finale();
+      const unfolded = smooth(0.4, 1, unfold);
+      show($('finale'), unfolded);
+      // it unfolds upwards from its lower edge
+      $('finale').style.clipPath = unfolded < 1 ? `inset(${((1 - unfolded) * 100).toFixed(1)}% 0 0 0)` : 'none';
+
+      ticks.forEach((b, k) => {
+        b.classList.toggle('on', k === heading);
+        b.classList.toggle('past', k < heading);
+        if (k === heading) b.setAttribute('aria-current', 'step');
+        else b.removeAttribute('aria-current');
+      });
+      $('progress').style.transform = `scaleX(${(t / TOTAL).toFixed(4)})`;
+
+      if (!$('hex').hidden) hexView(packet);
+      labels(packet, panes, open, project);
+
+      // Where each era sits on the line, once it can all be seen.
+      const marks = $('marks');
+      const markOpacity = smooth(0.75, 1, reveal) * (1 - unfold * (innerHeight > innerWidth ? 1 : 0.75));
+      show(marks, markOpacity);
+      if (markOpacity > 0) {
+        if (!marks.childElementCount) marks.append(...STAGES.map((s) => el('span', '', String(s.year))));
+        placeMarks(marks, project);
+      }
+    },
+  };
+}
+

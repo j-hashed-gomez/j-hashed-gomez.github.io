@@ -1,0 +1,57 @@
+BUILDING A SCENE
+
+Each stage is one module, scenes/NN-name.js. It plugs into the engine through the interface
+below; SCRIPT.txt describes what each scene shows.
+
+  export default function createScene(ctx) { return { ... }; }
+
+ctx
+  THREE              the vendored library
+  index, stage, dur  which stage (0..9), its entry in core/timeline.js, seconds it lasts
+  anchor             [x,y,z] where the cube rests; the camera looks towards -z from about 8 away
+  group              a THREE.Group placed at anchor: add your objects here
+  rng                seeded random generator (never Math.random)
+  data               window.CV_DATA from resume-data.js (read only)
+  packetAt(stage, choices)   the real bytes and layers (core/packet.js)
+  calm               true for the reduced-motion version
+
+The object you return (all members optional)
+  look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
+  style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
+  cue                the single action: { id, hint, from, auto, hold?, value? }
+                       from  seconds into the stage when the hint appears
+                       auto  seconds when it happens by itself (Infinity: only by hand)
+                       hint  'open' or 'unfold' (texts in core/i18n.js), or null for none
+                     ids 'vlan' and 'dport' feed their value into the packet's bytes
+  async load()       build geometry and textures
+  matter()           this world's form (core/form.js): what it receives and hands over
+  enter()            it has just come on screen
+  update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1 }
+  action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
+  transitionOut(frame, k)   k goes 0..1 while the next world is built
+  dispose()          drop references; geometries and materials in group are freed for you
+
+frame
+  t, u, dur          time in the piece, seconds into this stage (below 0 while arriving), length
+  mix                0..1 during a transition
+  decision           null, or { value, at, by: 'visitor' | 'auto' }
+  lang, calm, camera
+
+Rules
+  * update() must be a pure function of frame: no accumulation, no clocks. ?t= depends on it.
+  * The camera path and shots are fixed (core/path.js). Keep camera-to-cube space clear.
+  * Never more than 3 flashes a second. In the calm version, no shakes or rushes.
+  * New text goes in both languages.
+  * A scene that throws is skipped; do not rely on that.
+
+Matter
+  makeForm(anchor, motion, seed) gives 2600 boxes: form.add(position, size, linearRGB, glow,
+  turn), then form.finish(). Coordinates are relative to the anchor. motion picks a GPU
+  animation (MOTION in core/form.js). The engine turns each form into the next, with a
+  different movement at every boundary (core/matter.js).
+
+Reviewing (any mix of these)
+  ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
+  ?d=open4:1@6,vlan:30,dport:23     ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
+  ?fail=3  or  ?fail=3:update
+  Tests, from the repository root: node --test paquete/_tests/*.test.mjs
