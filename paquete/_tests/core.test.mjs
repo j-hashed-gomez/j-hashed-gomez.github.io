@@ -1,4 +1,4 @@
-// Run from the repository root:  node --test paquete/tests/
+// Run from the repository root:  node --test paquete/_tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import { createStages } from '../core/stages.js';
 import { rng, monotone } from '../core/math.js';
 import { MATTER, makeForm } from '../core/form.js';
 import { tapeSamples } from '../core/audio.js';
-import { arrange } from '../core/cube.js';
+import { arrange, slots } from '../core/cube.js';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 
@@ -214,6 +214,10 @@ test('closed, about twenty bytes read clearly; opened, only the headers leave', 
         const a = arrange(packetAt(stage), portrait, style);
         const clear = a.clear.filter((c) => c > 0).length;
         assert.ok(clear >= 18 && clear <= 20, `${clear} clear bytes at stage ${stage}`);
+        // every byte drawn once, the readable ones first, so a slot means the same in every world
+        const order = slots(a);
+        assert.equal(new Set(order).size, a.count);
+        order.forEach((i, j) => assert.equal(a.clear[i] > 0, j < a.shown));
         const body = a.panes.find((p) => p.body);
         assert.equal(a.panes.filter((p) => p.body).length, 1);
         a.out.forEach((gone, i) => assert.equal(gone, i >= body.start && i < body.start + body.length ? 0 : 1));
