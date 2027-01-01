@@ -59,6 +59,11 @@ export function createUI({ data, on, touch }) {
   $('btn-cv').addEventListener('click', (e) => e.stopPropagation());
   $('btn-hex').addEventListener('click', () => on.hex());
   $('btn-sound').addEventListener('click', () => on.sound());
+  // what to do while the browser holds the sound back, under its button
+  const wait = el('span');
+  wait.id = 'sound-wait';
+  wait.setAttribute('role', 'status');
+  $('btn-sound').parentNode.append(wait);
   $('btn-lang').addEventListener('click', () => on.lang());
   $('btn-again').addEventListener('click', () => on.replay());
   STAGES.forEach((stage, i) => {
@@ -97,7 +102,7 @@ export function createUI({ data, on, touch }) {
     $('zoom-reset').setAttribute('aria-label', s.zoomReset);
   }
 
-  function setLanguage(next, soundOn) {
+  function setLanguage(next, sound) {
     lang = next;
     const s = say();
     document.documentElement.lang = lang;
@@ -112,15 +117,20 @@ export function createUI({ data, on, touch }) {
     $('hex-title').textContent = s.hexTitle;
     $('route').setAttribute('aria-label', s.route);
     ticks.forEach((b, i) => b.setAttribute('aria-label', `${s.stage} ${i + 1}: ${STAGES[i].year} ${STAGES[i].place}`));
-    setSound(soundOn);
+    setSound(sound);
     cardKey = hexKey = finaleKey = labelKey = '';
   }
 
-  function setSound(soundOn) {
+  // state: 'on', 'off' or 'waiting'
+  function setSound(state) {
     const s = say();
-    $('btn-sound').setAttribute('aria-pressed', String(soundOn));
-    $('btn-sound').setAttribute('aria-label', soundOn ? s.soundOn : s.soundOff);
+    const waiting = state === 'waiting';
+    $('btn-sound').setAttribute('aria-pressed', waiting ? 'mixed' : String(state === 'on'));
+    $('btn-sound').setAttribute('aria-label', { on: s.soundOn, off: s.soundOff, waiting: s.soundWaits }[state]);
+    $('btn-sound').dataset.state = state;
     $('sound-label').textContent = s.sound;
+    wait.textContent = waiting ? s.soundTap : '';
+    wait.classList.toggle('due', waiting);
   }
 
   function card(i) {
@@ -328,7 +338,10 @@ export function createUI({ data, on, touch }) {
       show($('card'), when.card.v);
       $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
 
-      show($('hint'), hintAt(at, { action, decision, failed }).v);
+      const hinted = hintAt(at, { action, decision, failed }).v;
+      show($('hint'), hinted);
+      // one hint at a time
+      wait.classList.toggle('aside', hinted > 0);
 
       finale();
       const unfolded = smooth(0.4, 1, unfold);

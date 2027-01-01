@@ -7,7 +7,9 @@
 const row = (level, scene = 1, bed = 1, music = 1, low = 9000, body = 0, shelf = -5) => ({ level, scene, bed, music, low, body, shelf });
 
 export const MIX = [
-  row(0.88, 1, 1, 1, 3200), // 1986: square waves all the way, so the top is taken off
+  // 1986: square waves all the way, so the top is taken off; and it is the first thing heard,
+  // by someone who did not ask for it, so the set and the tape stay back
+  row(0.88, 0.6, 1, 1, 3200),
   row(1, 1, 1, 1.15, 8000, 1.4, -14),
   row(1.45),
   row(2.25),

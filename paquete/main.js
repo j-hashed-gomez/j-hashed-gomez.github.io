@@ -14,6 +14,7 @@ import { createSky, createDust, createJourney, createRings } from './core/backdr
 import { createPost } from './core/post.js';
 import { createStages } from './core/stages.js';
 import { createAudio } from './core/audio.js';
+import { createSoundSwitch, GESTURES } from './core/sound-switch.js';
 import { createInput } from './core/input.js';
 import { createZoom, applyLens, limitAt, reachAt } from './core/zoom.js';
 import { createUI } from './core/ui.js';
@@ -169,6 +170,11 @@ function start() {
 
   const entered = new WeakSet();
   const audio = createAudio();
+  const sound = createSoundSwitch(audio, { frozen, show: (state) => ui.setSound(state) });
+  // (a hidden tab is silent for a while: the button is told when it is seen again)
+  audio.onchange = () => { if (!document.hidden) sound.tell(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sound.tell, 400); });
+  for (const type of GESTURES) addEventListener(type, (e) => sound.gesture(e), true);
   let actionNow = null;
 
   const keyOf = (i, action) => `${action.id}${i + 1}`;
@@ -257,13 +263,13 @@ function start() {
     },
     zoomed: () => lens.z > 1.01,
     hex(force) { state.hex = force ?? !state.hex; ui.hexOpen(state.hex); dirty = true; },
-    sound() { ui.setSound(audio.toggle()); },
+    sound() { sound.toggle(); },
     lang() {
       lang = lang === 'es' ? 'en' : 'es';
       remember();
       const q = new URLSearchParams(location.search);
       if (q.has('lang')) { q.set('lang', lang); history.replaceState(null, '', `?${q}`); }
-      ui.setLanguage(lang, audio.on);
+      ui.setLanguage(lang, sound.state);
       terminal.relabel();
       dirty = true;
     },
@@ -279,7 +285,7 @@ function start() {
     },
   };
   const ui = createUI({ data, on, touch });
-  ui.setLanguage(lang, false);
+  ui.setLanguage(lang, 'off'); // the sound says how it is once the journey starts
   ui.hexOpen(state.hex);
   createInput(canvas, on);
 
@@ -821,6 +827,7 @@ function start() {
   stages.keep(new Set([first.from, first.to, first.i])).then(() => {
     // In frozen mode, wait for the fonts so the glyphs are the same every time.
     requestAnimationFrame(tick);
+    sound.start();
   });
 }
 

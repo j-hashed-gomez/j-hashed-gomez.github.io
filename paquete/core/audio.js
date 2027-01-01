@@ -1,4 +1,5 @@
-// All sound is synthesised here and mixed here. Nothing starts until the visitor turns it on.
+// All sound is synthesised here and mixed here. Whether it is wanted is for core/sound-switch.js;
+// until the browser lets the context run, nothing is put on its clock.
 //
 // Every sound runs on a channel: a scene's own, the motif of a stage, the drone under it. A
 // scene is handed { ctx, out } for its channel, where ctx remembers what it started, so a
@@ -28,6 +29,7 @@ const BED = 0.5; // the drones sit under everything else, with room between them
 const AHEAD = 0.12; // notes are put on the audio clock this long before they are due
 const TAIL = 4; // seconds a stage left behind is given to ring out
 const END_RING = 9; // seconds after the end before everything is let go
+const ENTRY = 1.2; // seconds the sound takes to come in: never as a blow
 
 // The tape as it sounded: pilot tone, sync, then one pulse pair per bit of the real block.
 export function tapeSamples(bytes, rate) {
@@ -57,6 +59,7 @@ export function createAudio() {
   let ctx = null;
   let bus, master, noise;
   let on = false;
+  let ran = false; // it has come in since it was last held back
   const channels = new Map();
   const counts = { live: 0, channels: 0 };
   let place = null; // { t, stage, u } of the last frame
@@ -88,6 +91,21 @@ export function createAudio() {
     let seed = 22222;
     for (let i = 0; i < data.length; i++) { seed = (seed * 16807) % 2147483647; data[i] = (seed / 2147483647) * 2 - 1; }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (document.hidden ? silence() : wake()));
+    // the browser may let it run later, or take it away
+    ctx.onstatechange = () => {
+      if (!running()) ran = false;
+      else if (!ran && on && !hidden()) enter();
+      audio.onchange?.();
+    };
+  }
+  const hidden = () => typeof document !== 'undefined' && !!document.hidden;
+  const running = () => !!ctx && (ctx.state ?? 'running') === 'running';
+  function enter() {
+    ran = true;
+    const now = ctx.currentTime;
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(0, now);
+    master.gain.linearRampToValueAtTime(1, now + ENTRY);
   }
 
   const quietly = (run) => { try { run()?.catch?.(() => {}); } catch { /* the context will not */ } };
@@ -177,8 +195,8 @@ export function createAudio() {
   function wake() {
     if (!on) return;
     clearTimeout(idle);
-    quietly(() => ctx.resume());
-    to(master.gain, 1, 0.08);
+    // (one that already runs will not say so again)
+    if (running()) enter(); else quietly(() => ctx.resume());
   }
 
   // The drone of a stage, made when it is first wanted.
@@ -259,11 +277,23 @@ export function createAudio() {
 
   const audio = {
     get on() { return on; },
+    // sounding, or able to: wanted and let by the browser
+    get running() { return on && running(); },
+    onchange: null,
+    // turn it on without asking the browser: where it may play at once, it will
+    start() {
+      if (on) return;
+      if (!ctx) build();
+      on = true;
+      if (running() && !hidden()) enter();
+    },
+    // within a gesture
+    unlock() { if (on && !hidden()) wake(); },
     // what is sounding or waiting to: for checks
     get nodes() { return { ...counts }; },
     // For a scene with sounds of its own: its channel, or nothing while there is to be none.
     graph(i = place?.stage ?? 0) {
-      if (!on || !ctx || jumped || ended === Infinity) return null;
+      if (!on || !running() || jumped || ended === Infinity) return null;
       return sceneOf(i).graph;
     },
     toggle() {
@@ -274,7 +304,7 @@ export function createAudio() {
     },
     // Called every frame with where we are.
     update({ t, from, to: next, mix, stage, u, ownTape = false, decision = null }) {
-      if (!ctx || !on || (typeof document !== 'undefined' && document.hidden)) return;
+      if (!on || !running() || hidden()) return;
       const step = place ? t - place.t : 0;
       jumped = !!place && (step < -0.001 || step > 0.5);
       const entered = !place || place.stage !== stage;
@@ -319,14 +349,14 @@ export function createAudio() {
     },
     // A transition lands.
     hit() {
-      if (!on || !ctx || jumped) return;
+      if (!on || !running() || jumped) return;
       tone(110, 0, 0.9, 0.16, 'sine', 45);
       tone(330, 0, 0.35, 0.07, 'triangle', 165); // so that a telephone hears it land too
       tone(1568, 0.02, 0.5, 0.015);
     },
     // The visitor's action, where the scene has no answer of its own: the motif's first step.
     act() {
-      if (!on || !ctx || !place) return;
+      if (!on || !running() || !place) return;
       const { graph } = motifOf(place.stage);
       for (const n of phrase(place.stage, 0, 0, 2, 0.22)) playNote(graph, place.stage, n, n.at);
     },
