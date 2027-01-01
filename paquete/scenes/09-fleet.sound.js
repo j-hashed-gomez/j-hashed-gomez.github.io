@@ -16,8 +16,8 @@ export function events(s) {
   } else {
     LANE.forEach((_, i) => list.push({ at: s.at + 0.25 + i * 0.1, name: 'voice', f: VOICES[i] }));
   }
-  list.push({ at: s.land, name: 'all' });
-  if (secondBeat(s)) list.push({ at: s.land + SECOND, name: 'report' });
+  list.push({ at: s.hit, name: 'all' });
+  if (secondBeat(s)) list.push({ at: s.hit + SECOND, name: 'report' });
   for (let at = s.land + PERIOD; at < DEPART - 0.1; at += PERIOD) list.push({ at, name: 'measure' });
   LANE.forEach((_, i) => list.push({ at: DEPART + 0.15 + i * 0.22, name: 'fold', f: VOICES[4 - i] * 2 }));
   list.push({ at: DEPART + 1.4, name: 'braid' });

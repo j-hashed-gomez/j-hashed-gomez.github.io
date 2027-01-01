@@ -97,7 +97,7 @@ export function createBraid(from, to) {
 
   // u: seconds into this stage; time: the clock the shared matter runs on; head: where the
   // packet is, relative to the anchor it left; dim: how quiet the lanes are (0..1).
-  function update({ u, time, head, dim = 1, calm = false }) {
+  function update({ u, time, head, dim = 1, calm = false, under = 0 }) {
     // the traffic slows while the ensemble plays: less of it moves under what matters
     const flow = time - (calm ? 0.3 : 1) * 0.72 * Math.max(0, u - TAKE);
     const close = smooth(DEPART + 0.1, DEPART + 1.1, u); // dashes close up into rails
@@ -214,6 +214,8 @@ export function createBraid(from, to) {
       }
       // contained while they fill the frame on their way
       if (t.near && twist > 0) { const hold = 1 - 0.7 * Math.max(twist, close) * (1 - smooth(0.35, 1, settle)); cr *= hold; cg *= hold; cb *= hold; glow *= hold; }
+      // under the rope the boxes are put away: dark over it they read as dashes, lit they flickered
+      if (under > 0) { const thin = 1 - under * (1 - smooth(0.45, 1, settle)) * smooth(DEPART + 0.6, DEPART + 1.3, u); sX *= thin; sY *= thin; sZ *= thin; }
       // the pulse the next world runs along its line, taken on as these become it
       if (swing > 0) {
         const pz = z + A[2];
@@ -240,7 +242,7 @@ export function createBraid(from, to) {
       // empty stretches take their neighbour's point
       let last = line.find((p) => p) ?? [0, 0, 0];
       line = line.map((p) => (last = p ?? last));
-      for (let pass = 0; pass < 2; pass++) {
+      for (let pass = 0; pass < 6; pass++) {
         line = line.map((p, n) => p.map((v, k) => (line[Math.max(0, n - 1)][k] + 2 * v + line[Math.min(STEPS - 1, n + 1)][k]) / 4));
       }
       return line;
