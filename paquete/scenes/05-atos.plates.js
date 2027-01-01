@@ -51,35 +51,24 @@ export function textureOf(THREE, c) {
   return t;
 }
 
-// The four plates. Sizes are in world units; the canvases are drawn at ppu pixels a unit.
-// Returns [{ name, w, h, y, canvas }], y being each plate's centre.
+// The four plates, read one at a time. Sizes are in world units; the canvases are drawn at
+// ppu pixels a unit. Returns [{ name, w, h, head, canvas }]: head is the height of the
+// title, which is all that shows of a plate waiting its turn.
 export function layout(packet, { tall, lang }) {
-  const ppu = 170;
-  const W = tall ? 6.3 : 7.9;
-  const per = tall ? 8 : 16;
-  const size = tall ? { title: 0.42, row: 0.29, cap: 0.19, pad: 0.1, font: 0.215, gap: 0.12 }
-    : { title: 0.34, row: 0.235, cap: 0.16, pad: 0.09, font: 0.19, gap: 0.11 };
+  const ppu = 150;
+  const W = tall ? 6.3 : 8.2;
+  const per = tall ? 6 : 10;
+  const size = tall ? { head: 0.98, row: 0.46, cap: 0.34, pad: 0.1, font: 0.36, name: 0.27, title: 0.4 }
+    : { head: 0.56, row: 0.4, cap: 0.3, pad: 0.09, font: 0.3, name: 0.235, title: 0.36 };
   const names = ['Ethernet', 'IPv4', 'TCP', 'HTTP'];
-  const http = bytesOf(packet, 'HTTP');
-  const textLines = String.fromCharCode(...http).split('\r\n').filter((l) => l);
-  const rowsOf = (name) => {
-    const n = bytesOf(packet, name).length;
-    if (name !== 'HTTP') return Math.ceil(n / per);
-    return tall ? textLines.length + 1 : Math.ceil(n / per);
-  };
+  const textLines = String.fromCharCode(...bytesOf(packet, 'HTTP')).split('\r\n').filter((l) => l);
   const plates = names.map((name) => {
-    const rows = rowsOf(name);
-    const each = name === 'HTTP' ? size.row : size.row + size.cap;
-    return { name, rows, w: W, h: size.title + rows * each + size.pad * 2 + (name === 'HTTP' && tall ? 0.04 : 0) };
+    const body = name === 'HTTP' ? size.row * (textLines.length + 1)
+      : Math.ceil(bytesOf(packet, name).length / per) * (size.row + size.cap);
+    return { name, w: W, head: size.head, h: size.head + body + size.pad * 2 };
   });
-  const total = plates.reduce((a, p) => a + p.h, 0) + size.gap * 3;
-  let top = total / 2;
-  for (const p of plates) {
-    p.y = top - p.h / 2;
-    top -= p.h + size.gap;
-    p.canvas = draw(packet, p, { ppu, per, size, tall, lang, textLines });
-  }
-  return { plates, height: total, width: W };
+  for (const p of plates) p.canvas = draw(packet, p, { ppu, per, size, tall, lang, textLines });
+  return { plates, width: W };
 }
 
 function draw(packet, plate, { ppu, per, size, tall, lang, textLines }) {
@@ -90,40 +79,41 @@ function draw(packet, plate, { ppu, per, size, tall, lang, textLines }) {
   const b = bytesOf(packet, plate.name);
   const left = u(0.2);
   g.textBaseline = 'middle';
-  // title: the layer and what it says
+  // title: the layer and what it says (under it, on a narrow screen)
   g.fillStyle = colour;
-  g.font = `700 ${u(size.font * 1.14)}px ${MONO}`;
+  g.font = `700 ${u(size.title)}px ${MONO}`;
   const title = plate.name === 'Ethernet' ? 'Ethernet II' : plate.name === 'HTTP' ? 'HTTP/1.1' : plate.name;
-  const ty = u(size.pad + size.title * 0.45);
+  const ty = u(tall ? 0.3 : size.head / 2 + 0.02);
   g.fillText(title, left, ty);
-  const after = left + g.measureText(title).width + u(0.18);
+  const after = tall ? left : left + g.measureText(title).width + u(0.22);
+  const room = c.width - after - u(tall ? 0.15 : 1.0);
   g.fillStyle = '#dfe6f4';
   const say = summary(plate.name, b, lang, false);
-  let font = size.font;
+  let font = tall ? 0.29 : 0.27;
   g.font = `400 ${u(font)}px ${MONO}`;
-  while (font > 0.12 && after + g.measureText(say).width > c.width - u(1.0)) g.font = `400 ${u(font -= 0.008)}px ${MONO}`;
-  g.fillText(say, after, ty);
+  while (font > 0.15 && g.measureText(say).width > room) g.font = `400 ${u(font -= 0.008)}px ${MONO}`;
+  g.fillText(say, after, tall ? u(0.72) : ty);
   g.textAlign = 'right';
   g.fillStyle = 'rgba(223,230,244,.62)';
-  g.font = `400 ${u(size.font * 0.86)}px ${MONO}`;
+  g.font = `400 ${u(size.font * 0.8)}px ${MONO}`;
   g.fillText(`${b.length} B`, c.width - u(0.18), ty);
   g.textAlign = 'left';
 
-  const offW = u(tall ? 0.62 : 0.56);
-  const cell = tall ? u(0.45) : u(0.325);
+  const offW = u(tall ? 0.6 : 0.68);
+  const cell = u(tall ? 0.9 : 0.72);
   const x0 = left + offW;
-  const top = u(size.pad + size.title);
+  const top = u(size.head);
   const list = plate.name === 'HTTP' ? null : fields(plate.name, b);
   // which field each byte belongs to
   const of = [];
   list?.forEach(([n], k) => { for (let i = 0; i < n; i++) of.push(k); });
-  const hexRows = plate.name === 'HTTP' && tall ? 1 : Math.ceil(b.length / per);
-  const step = u(plate.name === 'HTTP' ? size.row : size.row + size.cap);
+  const hexRows = plate.name === 'HTTP' ? 1 : Math.ceil(b.length / per);
+  const step = u(size.row + size.cap);
   // bytes that depend on the port, unknown until it is chosen
   const open = plate.name === 'TCP' ? [2, 3, 16, 17] : [];
   for (let row = 0; row < hexRows; row++) {
     const y = top + row * step + u(size.row) / 2;
-    g.font = `400 ${u(size.font * 0.86)}px ${MONO}`;
+    g.font = `400 ${u(size.font * 0.66)}px ${MONO}`;
     g.fillStyle = 'rgba(223,230,244,.4)';
     g.fillText((row * per).toString(16).padStart(4, '0'), left, y);
     for (let i = row * per; i < Math.min(b.length, (row + 1) * per); i++) {
@@ -140,33 +130,26 @@ function draw(packet, plate, { ppu, per, size, tall, lang, textLines }) {
         const k = of[i];
         let j = i;
         while (j < to && of[j] === k) j++;
-        const x = x0 + (i - from) * cell, w = (j - i) * cell - u(0.07);
+        const x = x0 + (i - from) * cell, w = (j - i) * cell - u(0.09);
         const yc = y + u(size.row * 0.5);
         g.fillStyle = k % 2 ? 'rgba(241,245,255,.45)' : colour;
         g.globalAlpha = k % 2 ? 1 : 0.55;
-        g.fillRect(x, yc, w, Math.max(1, u(0.012)));
+        g.fillRect(x, yc, w, Math.max(1, u(0.016)));
         g.globalAlpha = 1;
-        let name = list[k][1];
-        let f = size.cap * 0.82;
+        const name = list[k][1];
+        let f = size.name;
         g.font = `400 ${u(f)}px ${MONO}`;
-        while (f > size.cap * 0.56 && g.measureText(name).width > w) g.font = `400 ${u(f -= 0.005)}px ${MONO}`;
-        g.fillStyle = 'rgba(214,224,244,.8)';
-        g.fillText(name, x, yc + u(size.cap * 0.52), w);
+        while (f > size.name * 0.72 && g.measureText(name).width > w) g.font = `400 ${u(f -= 0.005)}px ${MONO}`;
+        g.fillStyle = 'rgba(232,239,255,.95)';
+        g.fillText(name, x, yc + u(size.cap * 0.55), w);
         i = j;
       }
     }
-    if (plate.name === 'HTTP' && !tall) {
-      g.font = `400 ${u(size.font * 0.95)}px ${MONO}`;
-      g.fillStyle = '#ffffff';
-      const text = String.fromCharCode(...b.slice(row * per, (row + 1) * per)).replace(/[\r\n]/g, '·');
-      const at = x0 + per * cell + u(0.1);
-      g.fillText(text, at, y, c.width - at - u(0.08));
-    }
   }
-  if (plate.name === 'HTTP' && tall) {
-    // a narrow screen reads it as text, line by line, under the first bytes
+  if (plate.name === 'HTTP') {
+    // the request as text, line by line, under its first bytes
     textLines.forEach((line, i) => {
-      const y = top + (i + 1) * u(size.row) + u(size.row) / 2 + u(0.04);
+      const y = top + (i + 1) * u(size.row) + u(size.row) / 2 + u(0.1);
       g.font = `600 ${u(size.font)}px ${MONO}`;
       g.fillStyle = '#ffffff';
       g.fillText(line, left, y, c.width - left * 2);

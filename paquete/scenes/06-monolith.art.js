@@ -171,10 +171,22 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
+// A cold light from behind that picks out the sides and the top of the mass while it lands
+// and for a little after.
+const RIM = /* glsl */`
+uniform float uRimK;
+vec3 rimLight(vec3 p, vec3 n, vec3 V) {
+  float side = exp(-(${f(BLOCK.w / 2)} - abs(p.x)) * 0.9) + exp(-max(${f(GROUND + BLOCK.h)} - p.y, 0.0) * 0.9);
+  float graze = pow(1.0 - abs(dot(n, V)), 2.0);
+  return vec3(0.16, 0.24, 0.52) * uRimK * (min(side, 1.0) * (0.35 + 0.65 * graze) + graze * 0.08);
+}
+`;
+
 const BLOCK_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 ${STONE}
+${RIM}
 ${DENT}
 varying vec3 vPos, vN;
 void main() {
@@ -209,6 +221,7 @@ void main() {
     vec3 V = normalize(uCam - vPos);
     col += crackLight(vPos.xy, rough, -V.xy * 0.22);
   }
+  col += rimLight(vPos, n, normalize(uCam - vPos));
   gl_FragColor = vec4(haze(col, vPos), 1.0);
 }`;
 
@@ -295,8 +308,9 @@ void main() {
   if (uBurst <= 0.0 && aRest.w < 0.0) size = 0.0;
 
   vAway = 0.0;
-  // coming from the perimeter: every beam of stage 5's inner wall turns into a rod of this
-  // stone, the rods fly ahead and close ranks, from the middle outwards, into the block
+  // coming from the perimeter: every beam of stage 5's inner wall gives its place to a rod of
+  // this stone, as thin as it was. The rods thicken where they stand, cooling, then go ahead
+  // and close ranks, from the middle outwards, into the block
   vec3 slim = vec3(1.0);
   vHeat = 0.0;
   if (uArrive < 1.6 && aRest.w > 0.0) {
@@ -309,11 +323,11 @@ void main() {
       ${f(PERIMETER[0])} + (col - ${f((INNER.cols - 1) / 2)}) * ${f(INNER.pitch)},
       ${f(PERIMETER[1] + FLOOR)} + (rest.y - GROUND) * ${f(INNER.height / BLOCK.h)},
       ${f(PERIMETER[2] + INNER_Z)} - rank * ${f(INNER.rankPitch)});
-    float travel = smoothstep(-3.15, lock - 0.15, uArrive);
+    float travel = smoothstep(-1.9 + outward * 0.5, lock - 0.1, uArrive);
     float close = pow(clamp((uArrive - lock + 1.0) / 1.0, 0.0, 1.0), 2.6);
-    float born = smoothstep(-3.6, -2.85, uArrive);
-    float swell = smoothstep(lock - 2.2, lock - 0.8, uArrive);
-    float wide = mix(mix(0.34, 1.55, swell) * born, full, close);
+    float born = step(-3.6, uArrive);
+    float swell = smoothstep(-3.3 + outward * 0.4, -1.9 + outward * 0.4, uArrive);
+    float wide = mix(mix(0.14, 1.75, swell) * born, full, close);
     float tall = mix(full * ${f(INNER.height / BLOCK.h)} * 1.02, full, close);
     p = vec3(mix(from.x, rest.x, close), mix(from.y, rest.y, close), mix(from.z, rest.z, travel));
     // it strikes its place, gives, and stays
@@ -321,8 +335,8 @@ void main() {
     angle = 0.0;
     size = full;
     slim = vec3(wide, tall, wide) / full;
-    // still hot from the beam it was, cooling as it goes
-    vHeat = (1.0 - smoothstep(-2.4, lock, uArrive)) * born;
+    // still hot from the beam it was, cooled by the time it moves
+    vHeat = (1.0 - smoothstep(-3.5, -2.1 + outward * 0.4, uArrive)) * born;
     vAway = 1.0 - smoothstep(lock - 0.3, lock, uArrive);
     if (uCalm > 0.5) {
       // with less movement nothing flies: each column grows where it belongs
@@ -350,7 +364,7 @@ void main() {
   vec3 seat = ring + vec3(cos(turned) * r.x + sin(turned) * r.z, r.y, cos(turned) * r.z - sin(turned) * r.x);
   p = mix(p, seat + uCarry, e2);
   vec3 slab = aFold.w == 0.0 ? vec3(0.0) : aFold.w > 0.0 ? vec3(aFold.w, 0.12, 1.68) : vec3(1.68, 0.12, -aFold.w);
-  vec3 scale = mix(vec3(size), slab, e2);
+  vec3 scale = mix(vec3(size) * slim, slab, e2);
   // once the engine draws the layers, ours narrow away inside its rows
   scale *= aFold.w > 0.0 ? vec3(1.0, 1.0 - uGone, 1.0 - uGone) : vec3(1.0 - uGone, 1.0 - uGone, 1.0);
   scale *= 1.0 - step(0.999, uGone);
@@ -557,6 +571,7 @@ const PIECE_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 ${STONE}
+${RIM}
 uniform float uBurst, uArrive, uMirror, uBright;
 varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone, vLay;
 varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat;
@@ -587,12 +602,16 @@ void main() {
   vec3 a = abs(vLocal) * 2.0;
   float seam = a.x + a.y + a.z - min(a.x, min(a.y, a.z)) - max(a.x, max(a.y, a.z));
   float line = smoothstep(1.0 - max(0.075, fwidth(seam) * 1.4), 1.0, seam);
-  // coming in, a cold light from the side gives each stone its mass against the sky
-  col += vec3(0.018, 0.026, 0.045) * vAway * (0.25 + max(dot(n, normalize(vec3(-0.6, 0.5, 0.6))), 0.0) * 1.3 + pow(1.0 - abs(dot(n, V)), 3.0));
-  // the last of the perimeter's red, leaving the stone by its arrises first
-  // broad patches, not fine veins: these are thin and moving, and must not shimmer
-  float ember = smoothstep(0.34, 0.72, texture2D(uNoise, vec2(vRest.x + vRest.z * 1.7, vRest.y) / 37.0).b);
-  col += vec3(1.0, 0.016, 0.055) * vHeat * (line * 0.3 + ember * 0.3 * vHeat + 0.02);
+  // while they are on their way they are plain dark masses: the grain of the rock would
+  // only be noise on something that thin and moving
+  float side = max(dot(n, normalize(vec3(-0.75, 0.4, 0.5))), 0.0);
+  vec3 plain = vec3(0.0025, 0.0033, 0.0062) + vec3(0.02, 0.026, 0.048) * side + vec3(0.07, 0.1, 0.19) * pow(1.0 - abs(dot(n, V)), 4.0);
+  // chiselled, in broad strokes
+  plain *= 0.55 + 0.9 * texture2D(uNoise, vec2(vRest.x + vRest.z * 0.7, vRest.y * 0.55) / 11.0).b;
+  col = mix(col, plain, vAway * 0.7);
+  // the red of the beam, evenly, leaving the stone by its faces before its arrises
+  col += vec3(1.0, 0.04, 0.085) * vHeat * (vHeat * vHeat * 0.42 + 0.1 * pow(1.0 - abs(dot(n, V)), 2.0) + 0.01);
+  col += rimLight(vPos, n, V);
   // those still waiting their turn fall back into the dark, so that the ones flying stand out
   col *= 1.0 - 0.6 * smoothstep(0.7, 1.7, tb) * (1.0 - smoothstep(0.0, 0.12, vO));
   float flying = sin(vO * 3.14159265) * step(0.001, uBurst);
@@ -979,7 +998,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
   const u = {
     uFacet: { value: facetMap }, uNoise: { value: grainMap }, uCrack: { value: crackMap }, uTime: { value: 0 }, uGrow: { value: 0 }, uWidth: { value: 0.03 },
     uHeat: { value: 0 }, uFloor: { value: 1 }, uBlue: { value: 0 }, uPresence: { value: 0 }, uCubePos: { value: new THREE.Vector3() },
-    uCam: { value: new THREE.Vector3() }, uBurst: { value: -1 }, uArrive: { value: 9 }, uDepart: { value: 0 }, uSpin: { value: 0 }, uCarry: { value: new THREE.Vector3() }, uGone: { value: 0 }, uCalm: { value: 0 },
+    uCam: { value: new THREE.Vector3() }, uBurst: { value: -1 }, uArrive: { value: 9 }, uRimK: { value: 0 }, uDepart: { value: 0 }, uSpin: { value: 0 }, uCarry: { value: new THREE.Vector3() }, uGone: { value: 0 }, uCalm: { value: 0 },
     uSolid: { value: 1 }, uBright: { value: 1 }, uMist: { value: 1 }, uStrike: { value: -1 }, uDent: { value: -9 }, uLive: { value: 1 }, uScale: { value: 800 }, uPx: { value: 0.001 },
     uHit: { value: Array.from({ length: 12 }, () => new THREE.Vector2(-9, 0)) },
   };
@@ -1213,10 +1232,10 @@ function createPuffs(THREE, material, quad) {
         [Math.cos(a) * out, Math.sin(a) * out * 0.7, 1.5 + r() * r() * 14 * hard], at + r() * 0.06, 1.6 + r() * 1.4, (1.2 + r() * 2.6) * hard, 0);
     }
   });
-  for (let k = 0; k < 44; k++) {
-    const x = ((k + r()) / 44 - 0.5) * (BLOCK.w + 6);
+  for (let k = 0; k < 66; k++) {
+    const x = ((k + r()) / 66 - 0.5) * (BLOCK.w + 10);
     // thicker dust where and when the columns strike home: from the middle outwards
-    add([x, GROUND + 0.6, BLOCK.front + 0.8 + r()], [(r() - 0.5) * 6, 1 + r() * 2.5, 2 + r() * 6], -0.45 + Math.abs(x / BLOCK.w) * 3 + r() * 0.3, 1.8 + r(), 1.8 + r() * 2.6, 1);
+    add([x, GROUND + 0.6, BLOCK.front + 0.8 + r()], [(r() - 0.5) * 6, 1 + r() * 2.5, 2 + r() * 6], -0.3 + Math.abs(x / BLOCK.w) * 3 + r() * 0.3, 2.2 + r(), 2.8 + r() * 3.8, 1);
   }
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = quad.index;

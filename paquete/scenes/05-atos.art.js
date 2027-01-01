@@ -38,7 +38,7 @@ function smoke(THREE) {
 
 const COMMON = /* glsl */`
 uniform sampler2D uNoise;
-uniform float uU, uTime, uPower, uGone, uClose23, uClose443, uG, uHalf;
+uniform float uU, uTime, uPower, uGone, uClose23, uClose443, uG, uHalf, uStone;
 uniform vec3 uCamL;
 float noise(vec2 p) { return texture2D(uNoise, p).r; }
 `;
@@ -84,6 +84,9 @@ void main() {
   // the pool of light each emitter lays round its foot
   float near = abs(vP.z - ${f(WALL_Z)});
   col += ${RED} * (comb(vP.x, 0.16 + near * 0.22) * exp(-near * 1.1) * 0.1 + exp(-near * 0.45) * 0.008) * uPower * (0.5 + fine);
+  // the cold light the balancer stands in
+  vec2 bal = (vP.xz - vec2(uG, ${f(BALANCER_Z + 0.6)})) / vec2(3.4, 2.6);
+  col += vec3(0.012, 0.026, 0.065) * exp(-dot(bal, bal) * 1.6) * (0.5 + fine) * uPower;
   float back = abs(vP.z + 24.5);
   col += ${RED} * exp(-back * 0.3) * 0.006 * uPower;
   float dist = length(uCamL.xz - vP.xz);
@@ -112,10 +115,14 @@ void main() {
     gain *= smoothstep(0.0, 0.08, shut);
   }
   if (g > 3.5) { to = uCross; gain = smoothstep(0.0, 0.1, uCross); }
-  // turning to stone: each beam draws into itself
-  from = mix(from, 0.5, uShort);
-  to = mix(to, 0.5, uShort);
-  gain *= 1.0 - smoothstep(0.55, 1.0, uShort);
+  // turning to stone: each beam draws into itself; those of the inner wall instead give
+  // their place, all at once, to the rods of the next stage, which start as thin as they are
+  if (g > 2.5 && g < 3.5) gain *= 1.0 - uStone;
+  else {
+    from = mix(from, 0.5, uShort);
+    to = mix(to, 0.5, uShort);
+    gain *= 1.0 - smoothstep(0.55, 1.0, uShort);
+  }
   float t = mix(from, to, position.y);
   vec3 p = mix(aA, aB, t);
   vec3 dir = normalize(aB - aA);
@@ -141,24 +148,25 @@ varying float vX, vAlong, vLen, vGain, vGroup, vSeed;
 varying vec3 vP;
 void main() {
   float x = abs(vX);
-  float core = exp(-x * x * 260.0);
-  float skin = exp(-x * x * 70.0);
+  // wide and soft: a thin hard line flickers wherever the camera moves across it
+  float core = exp(-x * x * 80.0);
+  float skin = exp(-x * x * 22.0);
   float air = max(0.0, 1.0 - x);
   // smoke drifting through the light: it is what gives the beam a body
-  float s = noise(vec2(vP.x * 0.17 + vP.z * 0.11 + vSeed, vP.y * 0.13 - uTime * 0.045));
-  float s2 = noise(vec2(vP.y * 0.31 - uTime * 0.02, vSeed * 3.0 + vP.x * 0.05));
+  float s = noise(vec2(vP.x * 0.17 + vP.z * 0.11 + vSeed, vP.y * 0.13 - uTime * 0.03));
+  float s2 = noise(vec2(vP.y * 0.31 - uTime * 0.014, vSeed * 3.0 + vP.x * 0.05));
   float body = smoothstep(0.25, 0.8, s) * (0.6 + 0.8 * s2);
   float mine = fract(vSeed * 7.13);
-  float level = 0.3 + 0.7 * mine * mine;
-  vec3 col = ${RED} * (air * air * air * (0.006 + 0.13 * body) + skin * 0.2 * level)
-    + mix(${RED}, vec3(1.0, 0.55, 0.62), 0.55) * core * 0.62 * level * (0.8 + 0.4 * s);
-  // the bars of a gate are the ones that matter
-  if (vGroup > 0.5 && vGroup < 2.5) col *= 1.35;
+  float level = 0.5 + 0.5 * mine * mine;
+  float gate = step(0.5, vGroup) * step(vGroup, 2.5);
   float inner = step(2.5, vGroup) * step(vGroup, 3.5);
-  col *= mix(1.0, 0.5, inner) * vGain;
+  float hot = mix(0.2, 0.36, gate) * mix(1.0, 0.55, inner);
+  vec3 col = ${RED} * (air * air * air * (0.006 + 0.11 * body) + skin * 0.15 * level)
+    + mix(${RED}, vec3(1.0, 0.55, 0.62), 0.45) * core * hot * level * (0.85 + 0.3 * s);
+  col *= mix(1.0, 1.2, gate) * mix(1.0, 0.55, inner) * vGain;
   // where it leaves its emitter and meets the other end
   float ends = exp(-vAlong * 2.2) + exp(-(vLen - vAlong) * 2.2);
-  col *= 1.0 + ends * 1.3;
+  col *= 1.0 + ends * 0.9;
   gl_FragColor = vec4(col * (1.0 - uGone), 1.0);
 }`;
 
@@ -183,18 +191,41 @@ void main() {
   gl_FragColor = vec4(col * (1.0 - uGone), 1.0);
 }`;
 
-// ---------- the sheet that reads ----------
+// ---------- the light that reads ----------
+// A slab of lit air: the ray is followed through it, so that it has depth from wherever it
+// is seen and thickness even edge on.
+const SCAN_VERT = /* glsl */`
+varying vec3 vP;
+void main() {
+  vP = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
 const SCAN_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 uniform float uScan, uScanY;
 varying vec3 vP;
+const vec3 HALF = vec3(7.2, 0.9, 1.9);
 void main() {
-  float along = 1.0 - smoothstep(5.2, 7.0, abs(vP.x));
-  float deep = 1.0 - smoothstep(0.9, 2.2, abs(vP.z));
-  float s = noise(vec2(vP.x * 0.21 - uTime * 0.11, vP.z * 0.33));
-  float lines = exp(-pow(vP.z - 0.05, 2.0) * 500.0) + 0.45 * exp(-pow(vP.z - 2.2, 2.0) * 500.0);
-  vec3 col = ${RED} * along * (deep * (0.05 + 0.2 * s) + lines * 0.8) + vec3(1.0, 0.5, 0.55) * along * exp(-pow(vP.z - 2.2, 2.0) * 4000.0) * 0.4;
+  vec3 ro = uCamL - vec3(0.0, uScanY, 0.0);
+  vec3 rd = normalize(vP - ro);
+  vec3 inv = 1.0 / (rd + vec3(1e-5));
+  vec3 a = (-HALF - ro) * inv, b = (HALF - ro) * inv;
+  vec3 lo = min(a, b), hi = max(a, b);
+  float t0 = max(max(lo.x, lo.y), max(lo.z, 0.0)), t1 = min(min(hi.x, hi.y), hi.z);
+  if (t1 <= t0) discard;
+  float step_ = (t1 - t0) / 20.0;
+  float sum = 0.0, core = 0.0;
+  for (int i = 0; i < 20; i++) {
+    vec3 p = ro + rd * (t0 + (float(i) + 0.5) * step_);
+    float edge = (1.0 - smoothstep(4.8, HALF.x, abs(p.x))) * (1.0 - smoothstep(1.0, HALF.z, abs(p.z)));
+    // smoke rolling through it, and rays fanning from the two heads
+    float s = texture2D(uNoise, vec2(p.x * 0.085 - uTime * 0.07, p.z * 0.16 + p.y * 0.2)).r;
+    float rays = texture2D(uNoise, vec2((p.z + 0.4) / (abs(p.x) * 0.18 + 1.0) * 0.9, 0.31 + uTime * 0.012)).r;
+    sum += edge * exp(-pow(p.y / 0.55, 2.0)) * (0.1 + 2.1 * smoothstep(0.35, 0.75, s) * smoothstep(0.3, 0.8, rays));
+    core += edge * exp(-pow(p.y / 0.07, 2.0));
+  }
+  vec3 col = ${RED} * sum * step_ * 0.15 + mix(${RED}, vec3(1.0, 0.55, 0.6), 0.5) * min(core * step_ * 0.16, 0.3);
   gl_FragColor = vec4(col * uScan, 1.0);
 }`;
 
@@ -264,7 +295,7 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   const uniforms = {
     uNoise: { value: noise }, uU: { value: 0 }, uTime: { value: 0 }, uPower: { value: 0 }, uGone: { value: 0 },
     uClose23: { value: 1 }, uClose443: { value: 1 }, uG: { value: G }, uHalf: { value: half }, uCamL: { value: new THREE.Vector3() },
-    uCross: { value: 0 }, uShort: { value: 0 }, uScan: { value: 0 }, uScanY: { value: 0 },
+    uCross: { value: 0 }, uShort: { value: 0 }, uStone: { value: 0 }, uScan: { value: 0 }, uScanY: { value: 0 },
   };
   const mat = (vertexShader, fragmentShader, extra = {}, own = {}) =>
     new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...uniforms, ...own }, ...extra });
@@ -369,10 +400,10 @@ export function createPerimeter(THREE, { tall, rails = true }) {
     return add(new THREE.Mesh(geo, mat(FOG_VERT, FOG_FRAG, glowing, { uDepth: { value: i * 0.27 }, uWeight: { value: weight } })), 3);
   });
 
-  // ----- the sheet that reads, and the two heads it comes from -----
-  const sheetGeo = new THREE.PlaneGeometry(14, 4.6);
-  sheetGeo.rotateX(-Math.PI / 2);
-  const sheet = add(new THREE.Mesh(sheetGeo, mat(FOG_VERT, SCAN_FRAG, { ...glowing, depthTest: false })), 9);
+  // ----- the light that reads -----
+  const sheetGeo = new THREE.BoxGeometry(14.4, 1.8, 3.8);
+  // only its far faces: one pass, also with the camera inside it
+  const sheet = add(new THREE.Mesh(sheetGeo, mat(SCAN_VERT, SCAN_FRAG, { ...glowing, side: THREE.BackSide, depthTest: false })), 11);
 
   return {
     objects,
@@ -388,5 +419,3 @@ export function createPerimeter(THREE, { tall, rails = true }) {
     hardware,
   };
 }
-
-export { BALANCER_Z };

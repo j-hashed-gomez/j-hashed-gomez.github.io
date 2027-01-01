@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packetAt, resetFor, checksum, ADDR } from '../core/packet.js';
+import { createCipheriv, createDecipheriv } from 'node:crypto';
+import { packetAt, framesAt, resetFor, sealed, checksum, ADDR, REQUEST, TLS_RECORD, TLS_KEY, TLS_NONCE } from '../core/packet.js';
 import { STAGES, OUT } from '../core/timeline.js';
 import { ANCHORS } from '../core/path.js';
 import {
-  CUE_FROM, AUTO, SOLIDIFY, READ_TO, FOLD, outcome, inHand, cubePose, outerBeams, gateX, gateHalf, innerRod, INNER, timeline,
+  CUE_FROM, AUTO, SOLIDIFY, OVER, sealTimes, READ_TO, FOLD, outcome, inHand, cubePose, outerBeams, gateX, gateHalf, innerRod, INNER, timeline,
 } from '../scenes/05-atos.plan.js';
 import { fields, bytesOf } from '../scenes/05-atos.plates.js';
 import { perimeter } from '../scenes/05-atos.wall.js';
@@ -55,7 +56,7 @@ test('the fields drawn under the bytes add up to each header', () => {
 
 test('however late the choice, it is over before the walls turn to stone', () => {
   for (const port of [23, 443]) {
-    for (let at = CUE_FROM; at <= AUTO; at += 0.1) assert.ok(at + timeline(port, at).clear <= SOLIDIFY, `${port} at ${at.toFixed(1)}`);
+    for (let at = CUE_FROM; at <= AUTO; at += 0.1) assert.ok(at + timeline(port, at).clear <= OVER + 1e-9, `${port} at ${at.toFixed(1)}`);
   }
   assert.ok(FOLD > READ_TO && CUE_FROM > FOLD && AUTO > CUE_FROM);
   assert.ok(SOLIDIFY === STAGES[4].dur - OUT, 'the stone starts with the boundary');
@@ -65,7 +66,7 @@ test('the cube ends where the engine has it, on every branch', () => {
   const home = [0.3, -0.2, -1];
   for (const tall of [false, true]) {
     for (const d of [null, { value: 23, at: 9.4 }, { value: 443, at: 6.9 }]) {
-      const end = cubePose(17, outcome(d), tall, false, home);
+      const end = cubePose(STAGES[4].dur, outcome(d), tall, false, home);
       end.p.forEach((v, n) => assert.ok(Math.abs(v - home[n]) < 1e-6));
       assert.ok(Math.abs(end.scale - 1) < 1e-6);
     }
@@ -91,4 +92,74 @@ test('every piece of the next stage’s block belongs to a rod of the inner wall
   assert.equal(rods.size, INNER.cols * INNER.ranks);
   // and the rods stand ahead of this stage, on the way to that one
   assert.ok(ANCHORS[4][2] + innerRod(0, 0)[1] > ANCHORS[5][2] + BLOCK.front);
+});
+
+const id = (p) => (part(p, 'IPv4')[4] << 8) | part(p, 'IPv4')[5];
+const dport = (p) => (part(p, 'TCP')[2] << 8) | part(p, 'TCP')[3];
+const sums = (p) => {
+  const ip = part(p, 'IPv4'), rest = p.bytes.slice(p.layers[2].start);
+  assert.equal(checksum(ip), 0, 'IPv4 checksum');
+  assert.equal(checksum([...ip.slice(12, 20), 0, 6, rest.length >> 8, rest.length & 255, ...rest]), 0, 'TCP checksum');
+};
+
+test('the TLS record is the real request under AES-128-GCM', () => {
+  const head = Buffer.from(TLS_RECORD.slice(0, 5));
+  assert.deepEqual([...head.subarray(0, 3)], [0x17, 0x03, 0x03], 'application data, as TLS 1.3 sends it');
+  assert.equal(head.readUInt16BE(3), TLS_RECORD.length - 5);
+  const open = createDecipheriv('aes-128-gcm', Buffer.from(TLS_KEY), Buffer.from(TLS_NONCE));
+  open.setAAD(head);
+  open.setAuthTag(Buffer.from(TLS_RECORD.slice(-16)));
+  const inner = Buffer.concat([open.update(Buffer.from(TLS_RECORD.slice(5, -16))), open.final()]);
+  assert.equal(inner.subarray(0, -1).toString('latin1'), REQUEST);
+  assert.equal(inner.at(-1), 0x17, 'the content type that closes the inner plaintext');
+  const shut = createCipheriv('aes-128-gcm', Buffer.from(TLS_KEY), Buffer.from(TLS_NONCE));
+  shut.setAAD(head);
+  assert.deepEqual([...head, ...shut.update(inner), ...shut.final(), ...shut.getAuthTag()], TLS_RECORD);
+});
+
+test('a sealed frame carries the record, with new lengths and checksums', () => {
+  const clear = packetAt(4, { dport: 443 });
+  const p = sealed(clear);
+  assert.deepEqual(part(p, 'TLS'), TLS_RECORD);
+  assert.deepEqual(part(p, 'Ethernet'), part(clear, 'Ethernet'));
+  assert.equal((part(p, 'IPv4')[2] << 8) | part(p, 'IPv4')[3], 40 + TLS_RECORD.length);
+  assert.equal(id(p), id(clear));
+  sums(p);
+});
+
+test('in the hand it is sealed between the seal closing and the balancer', () => {
+  for (const port of [443, 23]) {
+    const plan = outcome({ value: port, at: 9 });
+    const seal = sealTimes(plan);
+    const names = (tau) => inHand(plan, tau).layers.at(-1).name;
+    assert.equal(names(seal.closed - 0.01), port === 23 && seal.closed - 0.01 < plan.times.resend ? 'TCP' : 'HTTP');
+    assert.equal(names(seal.closed + 0.01), 'TLS');
+    assert.equal(names(seal.open + 0.01), 'HTTP', 'behind the balancer it can be read');
+  }
+});
+
+test('the port is open in the hex view until it is chosen', () => {
+  const p = inHand(null, -1);
+  assert.deepEqual(p.unknown.map((i) => i - p.layers[2].start), [2, 3, 16, 17]);
+  assert.equal(inHand(outcome({ value: 443, at: 9 }), 0).unknown, undefined);
+});
+
+test('every frame sent is recorded with an id of its own, and the last good one goes on', () => {
+  for (const vlan of [undefined, 10, 30]) {
+    for (const port of [443, 23]) {
+      const d = { dport: port, ...(vlan ? { vlan } : {}) };
+      const three = framesAt(3, d), four = framesAt(4, d);
+      // (a frame that got through stage 3 is the same datagram a hop later)
+      const client = [...three.slice(0, -1), ...four.filter((p) => p.layers.length === 4)];
+      assert.equal(new Set(client.map(id)).size, client.length, `${vlan} ${port}: ${client.map(id)}`);
+      for (const p of four) sums(p);
+      if (port === 23) {
+        assert.deepEqual(four.map((p) => p.layers.at(-1).name), ['HTTP', 'TCP', 'TLS'], 'sent, reset, sent again');
+        assert.equal(dport(four[0]), 23);
+        assert.equal(part(four[1], 'TCP')[13], 0x04);
+        assert.equal(dport(four[2]), 443);
+      } else assert.deepEqual(four.map(dport), [443]);
+      for (let stage = 5; stage < 10; stage++) assert.equal(id(packetAt(stage, d)), id(four.at(-1)), `stage ${stage + 1}`);
+    }
+  }
 });

@@ -12,7 +12,8 @@ const LAYER_COLORS = {
   ip: ['#a996ff', '#4fe6ff', '#ffbe4a', '#ffffff'],
 };
 
-export const layerColor = (packet, i) => LAYER_COLORS[packet.encoding][i % LAYER_COLORS[packet.encoding].length];
+// (a sealed payload is not the white of one that can be read)
+export const layerColor = (packet, i) => (packet.layers[i]?.name === 'TLS' ? '#93a8ff' : LAYER_COLORS[packet.encoding][i % LAYER_COLORS[packet.encoding].length]);
 
 function roundedBox(w, h, d, r, seg = 20) {
   const geo = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
@@ -32,8 +33,12 @@ function roundedBox(w, h, d, r, seg = 20) {
 const GLASS_VERT = /* glsl */`
 varying vec3 vN, vV, vObj, vPos;
 uniform vec3 uHalf;
+uniform float uSplit;
+varying float vHalfSide;
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  // opened, the shell parts in two halves
+  vHalfSide = sign(position.y);
+  vec4 mv = modelViewMatrix * vec4(position + vec3(0.0, vHalfSide * uSplit, 0.0), 1.0);
   vN = normalize(normalMatrix * normal);
   vV = -mv.xyz;
   vObj = normal;
@@ -79,9 +84,11 @@ precision highp float;
 uniform sampler2D tBg;
 uniform vec2 uRes;
 uniform vec3 uAccent;
-uniform float uFade, uBend;
+uniform float uFade, uBend, uSplit;
 varying vec3 vN, vV, vObj, vPos;
+varying float vHalfSide;
 void main() {
+  if (uSplit > 0.001 && abs(vHalfSide) < 0.999) discard;
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   if (dot(n, v) < 0.0) n = -n;
@@ -104,10 +111,12 @@ void main() {
 const FRONT_FRAG = /* glsl */`
 precision highp float;
 uniform vec3 uAccent, uTint;
-uniform float uFade, uGain, uEnv;
+uniform float uFade, uGain, uEnv, uSplit, uScanY, uScanK;
 varying vec3 vN, vV, vObj, vPos;
+varying float vHalfSide;
 ENV
 void main() {
+  if (uSplit > 0.001 && abs(vHalfSide) < 0.999) discard;
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   vec3 r = reflect(-v, n);
@@ -118,6 +127,10 @@ void main() {
   // the edges and what they reflect take the colour of the era
   vec3 col = env(r) * uEnv * (fres * 1.15 + bevel * 0.3 + 0.03) * mix(vec3(1.0), uTint * 1.4, 0.5);
   col += uTint * (fres * 0.34 + bevel * 0.3) + uAccent * (fres * 0.04) + vec3(1.0) * (glint * bevel * 1.5 + bevel * fres * 0.12);
+  // a plane of light crossing it draws its outline on the glass
+  col += vec3(1.0, 0.05, 0.1) * exp(-pow((-vV.y - uScanY) * 5.0, 2.0)) * uScanK * (0.18 + fres * 0.5 + bevel * 0.4);
+  // and the mouths of the two halves shine
+  col += uAccent * smoothstep(0.75, 1.0, 1.0 - abs(vPos.y)) * step(0.001, uSplit) * min(uSplit * 2.0, 1.0) * 0.16;
   gl_FragColor = vec4(col * uFade * uGain, 1.0);
 }`.replace('ENV', ENV);
 
@@ -236,9 +249,11 @@ export function createCube() {
     tBg: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uAccent: { value: accent }, uTime: { value: 0 },
     uCamRot: { value: new THREE.Matrix3() }, uEraA: { value: 0 }, uEraB: { value: 0 }, uEraMix: { value: 0 },
     uHaze: { value: new THREE.Color() }, uKey: { value: new THREE.Color() }, uTint: { value: new THREE.Color() },
+    uSplit: { value: 0 }, uScanY: { value: 0 }, uScanK: { value: 0 },
   };
   const glass = (half, bend) => {
     const fade = { value: 1 };
+    // only the shell parts: the panes keep their own, at rest
     const uniforms = { ...shared, uFade: fade, uHalf: { value: new THREE.Vector3(...half) }, uBend: { value: bend }, uGain: { value: 1 }, uEnv: { value: 1 } };
     const back = new THREE.ShaderMaterial({ vertexShader: GLASS_VERT, fragmentShader: BACK_FRAG, side: THREE.BackSide, uniforms, depthTest: false, depthWrite: false });
     const front = new THREE.ShaderMaterial({ vertexShader: GLASS_VERT, fragmentShader: FRONT_FRAG, uniforms, transparent: true,
@@ -246,6 +261,7 @@ export function createCube() {
     return { back, front, fade, uniforms };
   };
 
+  const rest = { uSplit: { value: 0 }, uScanK: { value: 0 } };
   const shellMat = glass([1, 1, 1], 0.2);
   const shellGeo = roundedBox(2, 2, 2, 0.2);
   const shellBack = new THREE.Mesh(shellGeo, shellMat.back);
@@ -263,6 +279,7 @@ export function createCube() {
 
   const panes = [0, 1, 2, 3, 4].map(() => {
     const m = glass([1, 1, 1], 0.05);
+    Object.assign(m.uniforms, rest);
     const back = new THREE.Mesh(new THREE.BufferGeometry(), m.back);
     const front = new THREE.Mesh(back.geometry, m.front);
     back.renderOrder = 7;
@@ -288,13 +305,14 @@ export function createCube() {
   const glyphUniforms = {
     tAtlas: { value: atlas() }, uMix: { value: 0 }, uOpen: { value: 0 }, uTime: { value: 0 }, uRead: { value: -1 },
     uCountA: { value: 1 }, uCountB: { value: 1 }, uSpin: { value: new THREE.Matrix3() },
+    uScanY: shared.uScanY, uScanK: shared.uScanK,
   };
   const glyphs = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: glyphUniforms, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       attribute vec3 aPosA, aPosB, aOpenA, aOpenB, aColorA, aColorB, aInfoA, aInfoB;
       attribute vec2 aMeta;
-      uniform float uMix, uOpen, uTime, uRead, uCountA, uCountB;
+      uniform float uMix, uOpen, uTime, uRead, uCountA, uCountB, uScanY, uScanK;
       uniform mat3 uSpin;
       varying vec2 vUv;
       varying vec3 vColor;
@@ -326,7 +344,8 @@ export function createCube() {
         vUv = (vec2(mod(byte, 16.0), 15.0 - floor(byte / 16.0)) + uv) / 16.0;
         vDot = dust;
         float bright = mix(clear > 0.0 ? clear * clear * 1.05 : 0.16, 1.05, gone);
-        vColor = (next ? aColorB : aColorA) * (bright + read * 0.8 + (1.0 - flip) * 0.6);
+        float scanned = exp(-pow((mv.y - uScanY) * 3.2, 2.0)) * uScanK;
+        vColor = (next ? aColorB : aColorA) * (bright + read * 0.8 + (1.0 - flip) * 0.6 + scanned * 0.9);
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D tAtlas;
@@ -390,7 +409,9 @@ export function createCube() {
     group,
     // The panes of the layout being shown (the body last), for framing and labels.
     panes: () => layout[showing]?.panes ?? [],
-    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera }) {
+    // split: 0..1, the shell parted to let something out. scan: [world y, strength] of a
+    // plane of light crossing it.
+    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera, split = 0, scan = null }) {
       load(0, from, portrait, style);
       load(1, to, portrait, style);
       shared.tBg.value = background;
@@ -408,7 +429,12 @@ export function createCube() {
       group.scale.multiplyScalar(1 + 0.01 * Math.sin(time * 1.7));
       // It turns slowly, never square to the viewer, so that three faces catch the light.
       const spin = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3 + 0.12 * Math.sin(time * 0.31), 0.6 + time * 0.13 + mix * Math.PI / 2, 0.05 * Math.sin(time * 0.23)));
+      // parted, it stops turning and shows its mouth to the viewer
+      if (split > 0) spin.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0.55, 0)), clamp(split * 2));
       shell.quaternion.copy(inverse.copy(group.quaternion).invert()).multiply(spin);
+      shared.uSplit.value = split * 0.72;
+      shared.uScanK.value = scan ? scan[1] : 0;
+      if (scan) shared.uScanY.value = new THREE.Vector3(group.position.x, scan[0], group.position.z).applyMatrix4(camera.matrixWorldInverse).y;
       glyphUniforms.uSpin.value.setFromMatrix4(m4.makeRotationFromQuaternion(shell.quaternion));
       glyphUniforms.uMix.value = mix;
       glyphUniforms.uOpen.value = o;

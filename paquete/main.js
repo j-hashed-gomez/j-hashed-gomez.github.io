@@ -386,6 +386,8 @@ function start() {
     let shrink = 1;
     let showMatter = true;
     let squash = null;
+    let split = 0;
+    let scan = null;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -400,7 +402,7 @@ function start() {
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === i) shrink = out?.scale ?? 1;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; split = out.split ?? 0; scan = out.scan ?? null; }
       // the scene on screen, or one still handing over, may draw the matter itself
       if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
     }
@@ -430,7 +432,7 @@ function start() {
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
-      background: post.background, width, height, portrait, camera });
+      background: post.background, width, height, portrait, camera, split, scan });
     // a scene may flatten the cube against what it hits (width, height)
     if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });

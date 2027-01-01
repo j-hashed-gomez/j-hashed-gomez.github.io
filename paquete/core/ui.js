@@ -7,9 +7,9 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 9.2, 2.8, 11.6, 11.8, 15.4, 8, 2.8, 7, 2.6];
+export const CARD_FROM = [12, 9.2, 2.8, 11.6, 13.6, 15.4, 8, 2.8, 7, 2.6];
 // Stages whose card leaves early; in the others it stays until the world changes.
-const CARD_UNTIL = { 2: 9.4, 3: 15.6, 7: 10 };
+const CARD_UNTIL = { 2: 9.4, 3: 15.6, 4: 18.4, 7: 10 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -111,7 +111,7 @@ export function createUI({ data, on, touch }) {
 
   function hexView(packet) {
     const width = innerWidth < 600 ? 8 : 16;
-    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}`;
+    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}:${packet.unknown ?? ''}`;
     if (key === hexKey) return;
     hexKey = key;
     const colorAt = (i) => layerColor(packet, packet.layers.findIndex((l) => i >= l.start && i < l.start + l.length));
@@ -127,12 +127,14 @@ export function createUI({ data, on, touch }) {
       row.append(el('b', '', line.offset.toString(16).padStart(4, '0')));
       const bytes = el('span');
       line.bytes.forEach((b, k) => {
-        const cell = el('i', '', hex(b));
+        // a byte not decided yet (a port still to be chosen) is shown as such
+        const cell = el('i', '', packet.unknown?.includes(line.offset + k) ? '??' : hex(b));
         cell.style.color = colorAt(line.offset + k);
         bytes.append(cell);
       });
       // The text column is the ASCII reading of each byte, as in any hex dump, whatever the encoding.
-      row.append(bytes, el('em', '', line.text));
+      const text = Array.from(line.text, (c, k) => (packet.unknown?.includes(line.offset + k) ? '?' : c)).join('');
+      row.append(bytes, el('em', '', text));
       return row;
     }));
   }

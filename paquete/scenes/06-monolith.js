@@ -189,7 +189,7 @@ export default function createScene(ctx) {
       for (const at of [-0.25, 0.53, 1.3]) {
         const s = u - at;
         if (s < 0 || s > 0.45) continue;
-        rig.rotateX(Math.cos(s * 30) * 0.008 * Math.exp(-s * 9) * smooth(0, 0.03, s) * (1 - s / 0.45));
+        rig.rotateX(Math.cos(s * 17) * 0.017 * Math.exp(-s * 8) * smooth(0, 0.03, s) * (1 - s / 0.45));
       }
       // each blow throws the camera back and rattles it, hardest at the moment of contact
       for (const [at, size, back] of [[FIRST, 0.022, 1.1], [SECOND, 0.036, 2], [BURST, 0.02, 1.2]]) {
@@ -270,6 +270,7 @@ export default function createScene(ctx) {
       U.uHeat.value = crack.heat * (broken ? Math.exp(-tb * 1.4) : 1);
       U.uBurst.value = broken ? tb : -1;
       U.uArrive.value = u;
+      U.uRimK.value = smooth(-1.2, 0.2, u) * (1 - smooth(2.4, 3.1, u));
       U.uStrike.value = calm ? -1 : tau;
       U.uDent.value = struck === null ? -9 : tau;
       U.uLive.value = calm ? 0 : 1;
@@ -306,7 +307,7 @@ export default function createScene(ctx) {
       art.dust.visible = tau > 0 && !calm && u < ctx.dur;
       art.dust.geometry.setDrawRange(0, quality > 0 ? Infinity : 700);
       art.shards.visible = !calm && tau > FIRST && tau < SECOND + 3.2;
-      art.puffs.visible = !calm && (arriving || (tau > FIRST && tau < SECOND + 3.2));
+      art.puffs.visible = !calm && (u < 4 || (tau > FIRST && tau < SECOND + 3.2));
       art.lines.visible = broken && tb > ORDER && u < BUILT;
       art.lands.visible = broken && tb > ORDER && u < LEAVE;
       art.heart.visible = broken && tb < 4;
