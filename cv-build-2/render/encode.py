@@ -12,7 +12,7 @@ AV1_LIMIT, H264_LIMIT = 400_000, 485_000
 MEDIAN = 0.157          # luma the middle pixel of a poster should reach
 FIXED = {'route': (1.35, 1.1), 'arrival': (1.35, 1.1), 'redhat': (1.3, 1.05)}   # gamma, gain
 GROUND = (4, 6, 13)
-QUALITY = {'route': 52, 'arrival': 50, 'fleet': 48}      # posters the first view pays for
+QUALITY = {'route': 44, 'arrival': 50, 'fleet': 48}      # posters the first view pays for
 os.makedirs(OUT, exist_ok=True)
 
 def run(args):
