@@ -42,6 +42,19 @@ void main() {
 const D = ANCHORS[5].map((v, n) => v - ANCHORS[4][n]);
 const SPAN = 3 * INNER.cols;
 
+// The side of each slab: the cold light across its left half, its own shade on the right
+// (premultiplied: what it adds, and how much of the stone behind it takes away)
+const BODY = /* glsl */`
+precision highp float;
+varying vec2 vUv;
+varying vec4 vHue;
+void main() {
+  float ends = smoothstep(0.0, 0.04, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
+  float lit = 1.0 - smoothstep(0.0, 0.6, vUv.x);
+  float dark = smoothstep(0.42, 0.9, vUv.x) * (1.0 - 0.3 * smoothstep(0.93, 1.0, vUv.x));
+  gl_FragColor = vec4(vec3(0.028, 0.048, 0.125) * lit * lit * vHue.a * ends, 0.7 * dark * vHue.a * ends);
+}`;
+
 export function createSeams(THREE) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const geo = new THREE.InstancedBufferGeometry();
@@ -62,6 +75,24 @@ export function createSeams(THREE) {
   mesh.renderOrder = 6;
   mesh.visible = false;
 
+  const sides = new THREE.InstancedBufferGeometry();
+  sides.index = quad.index;
+  sides.setAttribute('position', quad.getAttribute('position'));
+  sides.setAttribute('uv', quad.getAttribute('uv'));
+  const make = (name, w) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(INNER.cols * w), w);
+    sides.setAttribute(name, a);
+    return a;
+  };
+  const sideAt = make('aAt', 4), sideHue = make('aHue', 4), sideHigh = make('aHigh', 1);
+  sides.instanceCount = INNER.cols;
+  const shade = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: BODY, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const body = new THREE.Mesh(sides, shade);
+  body.frustumCulled = false;
+  body.renderOrder = 5;
+  mesh.add(body);
+
   // u: seconds into stage 5; the next stage's clock is 18 behind
   function draw(u, dur, time, calm) {
     const v = u - dur;
@@ -71,6 +102,7 @@ export function createSeams(THREE) {
     // hot as it comes out of the beam, and cooling all the way down
     const heat = smooth(-3.4, -2.7, v) * (1 - 0.85 * smooth(-2.1, -0.4, v)) * (1 - smooth(-0.5, -0.05, v));
     const rim = smooth(-2.6, -1.4, v) * (1 - smooth(-0.6, -0.1, v));
+    const solid = smooth(-2.4, -1.5, v) * (1 - smooth(-0.35, -0.05, v));
     let n = 0;
     for (let col = 0; col < INNER.cols; col++) {
       const outward = (Math.abs(col - (INNER.cols - 1) / 2) - 0.5) / 4;
@@ -88,14 +120,18 @@ export function createSeams(THREE) {
         high.array[n] = tall;
         n++;
       };
+      sideAt.array.set([x, y, z - 0.01, wide], col * 4);
+      sideHue.array.set([0, 0, 0, solid], col * 4);
+      sideHigh.array[col] = INNER.height * 0.8;
       // the seam: a little off the middle, each in its own place
       strip((((col * 7) % 5) / 5 - 0.4) * wide * 0.35, 0.4 + 0.4 * heat, [1.0, 0.02 + 0.09 * heat * heat, 0.03], 0.85 * heat, 15 + ((col * 3) % 5) * 1.6);
       // the light from the left is the stronger: it gives each slab a side
-      strip(-wide / 2 + 0.06, 0.2, [0.22, 0.38, 1.0], 0.5 * rim, INNER.height * 0.8);
-      strip(wide / 2 - 0.05, 0.12, [0.16, 0.24, 0.75], 0.2 * rim, INNER.height * 0.8);
+      strip(-wide / 2 + 0.06, 0.2, [0.22, 0.38, 1.0], 0.75 * rim, INNER.height * 0.8);
+      strip(wide / 2 - 0.05, 0.12, [0.16, 0.24, 0.75], 0.25 * rim, INNER.height * 0.8);
     }
     at.needsUpdate = hue.needsUpdate = high.needsUpdate = true;
+    sideAt.needsUpdate = sideHue.needsUpdate = sideHigh.needsUpdate = true;
   }
 
-  return { mesh, draw, dispose() { quad.dispose(); geo.dispose(); material.dispose(); } };
+  return { mesh, draw, dispose() { quad.dispose(); geo.dispose(); sides.dispose(); material.dispose(); shade.dispose(); } };
 }

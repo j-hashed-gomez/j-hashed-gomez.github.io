@@ -23,7 +23,8 @@ export function createTraffic({ tall, metal }) {
     metal.add([x, FLOOR + 0.07, z + size * 2.2], [0.09, 0.02, size * 3.4], 1, 0, glow * 0.3);
   }
 
-  function draw(u, { calm }) {
+  // said: how much of the stranger's slip is on screen
+  function draw(u, { calm, said }) {
     const fade = smooth(0.5, 1.4, u) * (1 - smooth(SOLIDIFY - 0.7, SOLIDIFY + 0.1, u));
     metal.begin(fade);
     if (fade < 0.004) return metal.done();
@@ -34,18 +35,28 @@ export function createTraffic({ tall, metal }) {
       const end = port === 23 ? WALL_Z + 0.9 : BALANCER_Z + 1.4;
       for (const s of [-1, 1]) metal.add([x + s * 0.34, FLOOR + 0.05, (FROM + end) / 2], [0.035, 0.02, FROM - end], 1, 0, hue * (port === 23 ? 0.34 : 0.4));
       for (let z = end + 0.8; z < FROM; z += 1.6) metal.add([x, FLOOR + 0.04, z], [0.62, 0.015, 0.03], 1, 0, hue * 0.13);
+      // for less movement the stranger's packet is shown as it stands at the gate
+      if (calm && port === 23 && said > 0.5) packet(x, WALL_Z + 1.5, -1, 1.2);
       if (calm) continue;
       const stop = port === 23 ? WALL_Z + 0.85 : BALANCER_Z + 1.6;
       for (let k = Math.max(0, Math.floor((u - first - run - 0.7) / every)); first + k * every <= u; k++) {
         const s = u - first - k * every;
         if (first + k * every < 0) continue;
         const other = port === 23 && Math.abs(first + k * every + run - OTHER.hit) < 0.1;
-        const size = other ? 0.82 : 0.52;
+        const size = other ? 1.25 : 0.52;
         // the allowed ones run on through; a refused one flies into the gate and breaks
         const p = s / (port === 23 ? run : run * 1.45);
         if (p < 1) packet(x, lerp(FROM, stop, p), hue, size);
         else if (port === 23 && s - run < 0.6) {
           const q = s - run, life = 1 - q / 0.6;
+          // the stranger's comes apart towards the lens, in large pieces
+          if (other) {
+            for (let i = 0; i < 16; i++) {
+              const a = i * 2.39996, r = 0.5 + ((i * 7) % 5) * 0.35, near = (1 - Math.exp(-q * 4)) * (3 + ((i * 3) % 7));
+              const big = (0.24 + ((i * 5) % 4) * 0.09) * life;
+              metal.add([x + Math.cos(a) * r * near * 0.4, Y + 0.4 + (Math.abs(Math.sin(a)) * 1.6 + 0.4) * r * (1 - Math.exp(-q * 5)) - 3 * q * q, stop + near], [big * 1.6, big, big], 1.8, 0, -(i % 3 ? 0.9 : 0.15) * life);
+            }
+          }
           for (let i = 0; i < 12; i++) {
             const a = (i / 12) * Math.PI * 2, out = (other ? 2.6 : 1.7) * (1 - Math.exp(-q * 5)) * (0.6 + (i % 3) * 0.25);
             metal.add([x + Math.cos(a) * out, Y + Math.abs(Math.sin(a)) * out * 0.8, stop + 0.2 + (i % 4) * 0.2], [size * 0.3 * life, size * 0.3 * life, size * 0.3 * life], 1, 0, -0.9 * life);
