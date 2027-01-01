@@ -217,6 +217,12 @@ export default function createScene(ctx) {
 
   const portBytes = (port) => `${hex(port >> 8)} ${hex(port & 0xff)}`;
 
+  // on a narrow screen on its side the gates' names hang lower, clear of the header
+  const signAt = (port) => {
+    const [x, y, z] = props.signAt(port);
+    return [x, y - (low && innerWidth <= 700 ? 0.5 : 0), z];
+  };
+
   // The words of the set and of the packet. Which ones, and how strongly; where those of
   // the packet go is settled at the moment of drawing (compose, below).
   function write(frame, plan, tau, pose, packet) {
@@ -232,12 +238,12 @@ export default function createScene(ctx) {
       const over = buttons?.pick === port;
       const name = port === 23 ? t.telnet : t.https;
       props.signs[i].show(`sign:${port}:${lang}:${over}`, () => words([[String(port), '#ffffff', 2.2], [name, over ? '#ffffff' : '#ff8a98', 1]], { frame: over ? '#ffffff' : '#ff2d4a' }),
-        props.signAt(port), tall ? 0.31 : 0.33, lit);
+        signAt(port), tall ? 0.31 : 0.33, lit);
       return lit;
     });
     const T = plan?.times;
     // only once the packet is on its way: behind the glass before that, it read as a ghost
-    props.named.show(`balancer:${lang}`, () => words([[t.balancer, '#cfe0ff', 1]]), [G, -2.68 - (calm ? 0 : sunk(u, plan)), BALANCER_Z + 1.33], 0.28,
+    props.named.show(`balancer:${lang}`, () => words([[t.balancer, '#cfe0ff', 1]]), [G + (low ? 0.3 : 0), -2.68 - (calm ? 0 : sunk(u, plan)), BALANCER_Z + 1.33], 0.28,
       plan ? smooth(T.cross - 0.2, T.clamp, tau) * (1 - smooth(0, 1.2, sunk(u, plan))) : 0, tall ? 2.9 : 3.5);
 
     const out = { pose, signs, plan, tau, calm };
@@ -303,14 +309,15 @@ export default function createScene(ctx) {
       at3.set(x + anchor[0], y + anchor[1], z + anchor[2]).project(camera);
       return [(at3.x * 0.5 + 0.5) * W, (0.5 - at3.y * 0.5) * H, at3.z];
     };
-    const top = tall ? 100 : H <= 600 ? 56 : 74;
+    // (a narrow screen on its side has the header's buttons on a second row)
+    const top = tall ? 100 : W <= 640 ? 74 : H <= 600 ? 56 : 74;
     const foot = H - (tall ? 82 : 56);
 
     // a sign that would run under the header goes out instead
     PORTS.forEach((port, i) => {
       const mesh = props.signs[i].mesh;
       if (!mesh.visible) return;
-      const at = props.signAt(port);
+      const at = signAt(port);
       const y = screen(at[0], at[1] + mesh.scale.y / 2, at[2])[1];
       mesh.material.uniforms.uFade.value = signs[i] * smooth(top - 34, top - 4, y);
     });
@@ -330,13 +337,18 @@ export default function createScene(ctx) {
       else put(props.tag, cx, cy + R * GLASS + s.h / 2, s);
     }
     // over the cube; where the header leaves no room for that, beside it
-    const over = (slip, s, gap) => {
+    const over = (slip, s, gap, beside = false) => {
       const y = cy - R * gap - s.h / 2, right = cx + R * 1.2 + s.w / 2;
-      if (!tall && y - s.h / 2 < top - 6 && right + s.w / 2 <= W - 8) put(slip, right, cy - R * 0.2, s);
+      // a sideways phone has it beside the cube all along: on the right, drawn smaller if it
+      // must be, or on a narrow one on the left, over the card
+      const fit = clamp((W - 8 - cx - R * 1.2) / s.w, 0.7, 1);
+      if (beside && W >= 700) put(slip, cx + R * 1.2 + (s.w * fit) / 2, cy - R * 0.2, { w: s.w * fit, h: s.h * fit });
+      else if (beside) put(slip, cx - R * 1.2 - s.w / 2, top + s.h / 2 + 8, s);
+      else if (!tall && y - s.h / 2 < top - 6 && right + s.w / 2 <= W - 8) put(slip, right, cy - R * 0.2, s);
       else put(slip, cx, y, s);
     };
     if (props.seal.mesh.visible) over(props.seal, props.seal.measure(line, W - 16), 1.35);
-    if (props.readout.mesh.visible) over(props.readout, props.readout.measure(line * 1.15, W - 16), 1.3);
+    if (props.readout.mesh.visible) over(props.readout, props.readout.measure(line * 1.15, W - 16), 1.3, low);
     if (props.answer.mesh.visible && hud.rest) {
       // it comes up once, where it will stay: it does not fly past the glass, which would
       // show its letters bent among the bytes, and it does not follow the packet about
@@ -350,9 +362,10 @@ export default function createScene(ctx) {
         const [, ry] = screen(...hud.rest.p);
         up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(1.34 * hud.rest.scale);
         const r = Math.abs(ry - screen(hud.rest.p[0] + up.x, hud.rest.p[1] + up.y, hud.rest.p[2] + up.z)[1]);
-        const at = props.signAt(23);
+        const at = signAt(23);
         const under = screen(at[0], at[1] - props.signs[0].mesh.scale.y / 2, at[2])[1] + 4;
-        const roof = ry - r * GLASS;
+        // (and gets out of the way of a cube still on its way there)
+        const roof = Math.min(ry - r * GLASS, cy - R * 1.25);
         const size = props.answer.measure(line * grow, W - 16);
         const fit = clamp((roof - under) / size.h, 0.68, 1);
         put(props.answer, W / 2, roof - (size.h * fit) / 2, { w: size.w * fit, h: size.h * fit });
