@@ -59,7 +59,8 @@ const model = (parts, note, record) => {
 // What the packet is at u seconds into the stage.
 export function packetNow(u, decision, choices = {}) {
   const s = story(decision);
-  const record = { replica: decision ? s.value : null, answered: s.target };
+  // (only a choice of the visitor is recorded as one; left alone, the client's own retry is noted as that)
+  const record = { replica: decision?.by === 'visitor' ? s.value : null, by: decision?.by ?? null, answered: s.target };
   if (u < SEND) return { ...packetAt(7, choices), record };
   const frames = capture(decision).filter((f) => !f.back && f.event !== 'ack');
   // before the first of them has left, it is the one being got ready
