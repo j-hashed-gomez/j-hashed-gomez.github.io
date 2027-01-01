@@ -539,10 +539,10 @@ export function createSwitch(THREE, { shared, tall }) {
       // dropped: said in words where the frame was, and the retransmission timer at the port
       const W3 = plan?.dropped ? plan.times : null;
       const from = W3 ? smooth(W3.drop - 0.15, W3.drop + 0.2, tau) : 0;
-      const until = W3 ? 1 - smooth(W3.resend - 0.1, W3.resend + 0.25, tau) : 0;
+      const until = W3 ? 1 - smooth(W3.resend - 0.35, W3.resend - 0.05, tau) : 0;
       const line = tall ? [1.8, 1.45, 1.08] : [1.16, 0.96, 0.7];
       // the last line stays while the frame goes in by the other port, clear of the strip
-      const again = W3 ? smooth(W3.resend, W3.resend + 0.3, tau) : 0;
+      const again = W3 ? smooth(W3.resend - 0.05, W3.resend + 0.3, tau) : 0;
       const stay = W3 ? 1 - smooth(W3.clamp + 0.3, W3.clamp + 0.7, tau) : 0;
       notes.forEach((note, i) => {
         note.mesh.position.set(0, i === 2 ? lerp(line[2], tall ? 2.08 : 1.28, again) : line[i], 0.34);

@@ -139,7 +139,7 @@ export function packetPose(u, plan, home, tall, calm = false) {
   const access = (v) => onSwitch(BLOCKS[v], PORT_V, 0.02);
   const front = (v) => onSwitch(BLOCKS[v], PORT_V + 0.05, 0.55);
   const trunk = onSwitch(TRUNK_S, PORT_V, 0.1);
-  const trunkOut = onSwitch(TRUNK_S + 0.22, PORT_V + 0.44, 0.34); // above it, clear of the labels
+  const trunkOut = onSwitch(TRUNK_S + (tall ? -0.04 : 0.22), PORT_V + 0.44, 0.34); // above it, clear of the labels
   // into the chosen port
   const into = (from, v, k) => ({
     p: k < 0.55 ? mix3(from, front(v), io(k / 0.55)) : mix3(front(v), access(v), io((k - 0.55) / 0.45)),
@@ -160,7 +160,7 @@ export function packetPose(u, plan, home, tall, calm = false) {
     const turn = Math.min(T.exit + RIDE, T.rest - 1.15);
     const ride = span(tau, T.exit, turn);
     const back = io(span(tau, turn, T.rest));
-    const on = along(ride * ride * (3 - 2 * ride) * ((turn - T.exit) / RIDE)); // a short ride goes less far
+    const on = along(ride * ride * (3 - 2 * ride) * ((turn - T.exit) / RIDE), trunkOut); // a short ride goes less far
     return { p: mix3(on, home, back), scale: lerp(lerp(TRUNK_SIZE, RIDING, io(span(ride, 0, 0.6))), 1, back) };
   };
   if (!plan.dropped) return tau >= T.exit ? leave() : tau < ENTER ? into(near, plan.chosen, span(tau, 0, ENTER)) : held(tau);
@@ -181,9 +181,9 @@ export function packetPose(u, plan, home, tall, calm = false) {
 }
 
 // The ride: from the trunk port along the first stretch of PATH (declared below), by length.
-const along = (k) => {
+const along = (k, from) => {
   const way = PATH.slice(0, 7);
-  way[0] = onSwitch(TRUNK_S + 0.22, PORT_V + 0.44, 0.34);
+  way[0] = from;
   const lengths = way.slice(1).map((p, i) => Math.hypot(p[0] - way[i][0], p[1] - way[i][1], p[2] - way[i][2]));
   let left = clamp(k) * lengths.reduce((a, b) => a + b, 0);
   let i = 0;

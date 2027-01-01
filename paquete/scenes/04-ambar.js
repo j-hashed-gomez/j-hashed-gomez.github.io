@@ -72,9 +72,10 @@ export default function createScene(ctx) {
     const v = WALK[kind].map((c) => c(calm ? 8.4 : u));
     if (calm) {
       // from half way down, not from the door, and slowly
+      // and it stops a step short of the ports: less of the detail sweeps past
       const far = WALK[kind].map((c) => c(3.0));
-      const k = smooth(1.8, 6.4, u);
-      for (let i = 0; i < 7; i++) v[i] = lerp(lerp(far[i], v[i], 0.45), v[i], k);
+      const k = smooth(1.4, 7.0, u);
+      for (let i = 0; i < 7; i++) v[i] = lerp(far[i], v[i], lerp(0.6, 0.95, k));
     }
     if (plan) {
       const T = plan.times;
@@ -94,6 +95,15 @@ export default function createScene(ctx) {
       const on = calm ? 0 : smooth(T.wave + 0.8, T.wave + 5.2, tau);
       const after = flat(RIGS[kind].after), later = flat(RIGS[kind].later);
       for (let i = 0; i < 7; i++) v[i] = lerp(v[i], lerp(after[i], later[i], on), back);
+    }
+
+    // a sideways phone has little height: at the switch, step back and let the scene sit
+    // lower, so that the words above the ports clear the header
+    if (!upright && typeof innerHeight === 'number' && innerHeight < 520) {
+      const turned = plan ? smooth(plan.times.wave - 0.85, plan.times.wave + 0.1, tau) : 0;
+      const atSwitch = (calm ? smooth(1.8, 6.4, u) : smooth(3.0, 5.0, u)) * (1 - turned);
+      v[4] += 0.2 * atSwitch;
+      v[6] *= 1 + 0.17 * atSwitch;
     }
 
     // the same shot the engine took, to keep the visitor's own glance and its framing
