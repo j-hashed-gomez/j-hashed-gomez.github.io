@@ -235,7 +235,8 @@ export function createSheet({ data, history }) {
         const w = rootLine.offsetWidth, h = rootLine.offsetHeight;
         const box = { x: clamp(closing.x - w / 2, 6, room.width - w - 6), y: room.top, w, h };
         blocked.push(box);
-        rootLine.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
+        // whole pixels: text is rastered the same way however the frame was reached
+        rootLine.style.transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
       }
       show(rootLine, closing.opacity);
 
@@ -257,7 +258,7 @@ export function createSheet({ data, history }) {
       shown.forEach(({ entry, x, y, w, h, opacity, color }, i) => {
         const at = places[i];
         if (!at) { hideTag(entry); return; }
-        entry.node.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+        entry.node.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
         show(entry.node, opacity);
         // one that had to move away is tied back to what it names
         if (at.away > 14) {

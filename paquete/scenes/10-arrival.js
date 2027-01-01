@@ -28,8 +28,8 @@ export const BACK_CALM = 1.8; // with less movement: the first picture just come
 export const CARD = [2.2, 9]; // the job card: whole for more than five seconds
 
 // How far back along the line the light has reached (9 = the last stop, below 0 = all of it).
-const front = monotone([[1.6, 9.8], [2.4, 8.1], [3.4, 6.7], [4.4, 5.4], [5.6, 4.0], [7, 2.6], [8.4, 1.2], [9.6, -0.4], [10.4, -1.2]]);
-export const frontAt = (u, calm = false) => (calm ? lerp(10.4, -1.2, smooth(1.1, 6.5, u)) : front(u));
+const front = monotone([[2.1, 10.4], [2.7, 9.0], [3.4, 7.0], [4.4, 5.4], [5.6, 4.0], [7, 2.6], [8.4, 1.2], [9.6, -0.4], [10.4, -1.2]]);
+export const frontAt = (u, calm = false) => (calm ? lerp(10.4, -1.2, smooth(1.6, 6.5, u)) : front(u));
 
 // Where the answer is on the line, `since` seconds after the action (s: 0 = 1986, 9 = here).
 export const answerAt = (since) => (since < 0 ? -5 : since >= ANSWER ? 9 + (since - ANSWER) * 4 : 9 * ease(since / ANSWER) - 0.4 * (1 - since / ANSWER));
@@ -224,14 +224,12 @@ export default function createScene(ctx) {
     rig.lookAt(...target);
     if (weight < 1) {
       camera.position.lerp(rig.position, weight);
-      if (calm) {
-        // Calm frames the whole road at once, a long way off: keep an eye on the packet while
-        // pulling back, and let go of it gently, so that the picture is never left empty.
-        rig.position.copy(camera.position);
-        vec.fromArray(anchor).lerp(plain.position.fromArray(target), weight * weight);
-        rig.lookAt(vec.x, vec.y, vec.z);
-        camera.quaternion.slerp(rig.quaternion, smooth(0, 0.06, weight));
-      } else camera.quaternion.slerp(rig.quaternion, weight);
+      // The road is framed a long way off: keep an eye on the packet while pulling back, and
+      // let go of it gently, so that it never drops out of an empty picture.
+      rig.position.copy(camera.position);
+      vec.fromArray(anchor).lerp(plain.position.fromArray(target), weight * weight);
+      rig.lookAt(vec.x, vec.y, vec.z);
+      camera.quaternion.slerp(rig.quaternion, smooth(0, calm ? 0.06 : 0.12, weight));
     } else {
       camera.position.copy(rig.position);
       camera.quaternion.copy(rig.quaternion);
