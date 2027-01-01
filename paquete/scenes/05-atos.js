@@ -102,7 +102,7 @@ export default function createScene(ctx) {
       const lined = Math.min(1, through * 2);
       for (const i of [0, 3]) v[i] = lerp(v[i], past[i], lined);
       for (const i of [1, 2, 4, 5, 6]) v[i] = lerp(v[i], past[i], through);
-      blend(v, wider(RISE), smooth(SOLIDIFY + 0.5, SOLIDIFY + 2.2, u) * through);
+      blend(v, wider(RISE), smooth(SOLIDIFY + 0.9, SOLIDIFY + 2.6, u) * through);
     }
 
     // the same shot the engine took, to keep the visitor's own glance and its framing

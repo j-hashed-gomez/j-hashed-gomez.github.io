@@ -614,7 +614,7 @@ void main() {
   plain *= 0.55 + 0.9 * texture2D(uNoise, vec2(vRest.x + vRest.z * 0.7, vRest.y * 0.55) / 11.0).b;
   col = mix(col, plain, vAway * 0.7);
   // the red of the beam, evenly, leaving the stone by its faces before its arrises
-  col += vec3(1.0, 0.04, 0.085) * vHeat * (vHeat * vHeat * 0.42 + 0.1 * pow(1.0 - abs(dot(n, V)), 2.0) + 0.01);
+  col += vec3(1.0, 0.04, 0.085) * vHeat * (vHeat * vHeat * 0.3 + 0.07 * pow(1.0 - abs(dot(n, V)), 2.0) + 0.01);
   col += rimLight(vPos, n, V);
   // those still waiting their turn fall back into the dark, so that the ones flying stand out
   col *= 1.0 - 0.6 * smoothstep(0.7, 1.7, tb) * (1.0 - smoothstep(0.0, 0.12, vO));
