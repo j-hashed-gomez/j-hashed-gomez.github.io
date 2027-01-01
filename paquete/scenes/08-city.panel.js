@@ -148,7 +148,10 @@ export function createPanel({ THREE, anchor, towers, pick }) {
     line.style.opacity = calm ? '1' : '';
     // last, so that the tags can keep clear of the line as well as of the packet
     const said = line_ && !dock ? line.getBoundingClientRect() : null;
-    arrange(boxes, narrow, [packetBox(camera), ...(said ? [{ x: said.left, y: said.top, w: said.width, h: said.height }] : [])]);
+    // and of the engine's hint, which stands low in the middle
+    const hint = document.getElementById('hint');
+    const hinted = hint && getComputedStyle(hint).visibility !== 'hidden' ? hint.getBoundingClientRect() : null;
+    arrange(boxes, narrow, [packetBox(camera), ...[said, hinted].filter((r) => r?.height).map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }))]);
   }
 
   // where the packet is on screen
