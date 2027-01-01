@@ -142,7 +142,9 @@ export default function createScene(ctx) {
       // leaving: after the blocks have set off, the camera follows them into the machine room
       // It goes no further than where the engine has it when the next stage takes the packet
       // (the end of this one), and looks from there into the room.
-      const follow = calm ? 0 : ease((u - LEAVE - 1.6) / 1.5);
+      // (calm: the same way in, begun with the first blocks and spread over much longer, so that
+      // neither the room nor the packet is left far off and small)
+      const follow = calm ? ease((u - LEAVE - 0.8) / 3.0) : ease((u - LEAVE - 1.6) / 1.5);
       if (follow > 0) {
         const arrive = shotAt(ctx.dur, { calm, portrait, aspect: camera.aspect });
         const eyeThere = arrive.position.map((v, i) => v - anchor[i]);

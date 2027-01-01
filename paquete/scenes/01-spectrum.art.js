@@ -226,8 +226,10 @@ void main() {
   // piece of the machine room grows up from the floor
   float vanish = smoothstep(1.45, 1.85, a);
   float grow = smoothstep(1.85, 2.55, a);
-  float fly = uCalm > 0.5 ? step(1.6, uT) : step(1.85, a);
-  float there = uCalm > 0.5 ? smoothstep(0.0, 0.45, abs(uT - 1.6)) : 1.0;
+  // calm: each block changes places at its own moment, so the picture is never empty
+  float swap = 1.5 + 1.2 * (fract(float(gl_InstanceID) * 0.618034) - 0.5);
+  float fly = uCalm > 0.5 ? step(swap, uT) : step(1.85, a);
+  float there = uCalm > 0.5 ? smoothstep(0.0, 0.25, abs(uT - swap)) : 1.0;
 
   float narrow = mix(1.0, 0.86, lift);
   float s = (c + 0.5 + position.x * narrow) * wide;
@@ -251,8 +253,11 @@ void main() {
   // comes up; once it is covered, it draws in to nothing.
   if (kind == ${TILE.toFixed(1)}) place.y -= 0.12;
   else if (kind != ${REEL_KIND.toFixed(1)}) {
+    // (no face of a sketch may lie on a face of the real thing: which of the two shows would
+    // then depend on the order they were built in)
     vec2 front = vec2(-sin(yaw), cos(yaw));
-    stand.xz -= front * dot(front, stand.xz) * 0.12;
+    stand.xz = (stand.xz - front * dot(front, stand.xz) * 0.12) * 0.985;
+    stand.y *= 0.992;
   }
   float gone = smoothstep(kind == ${REEL_KIND.toFixed(1)} ? 3.5 : 4.6, kind == ${REEL_KIND.toFixed(1)} ? 4.4 : 5.15, uT);
   stand *= 1.0 - gone;
@@ -385,6 +390,9 @@ function createTunnel(THREE, portrait, room) {
   const blocks = new THREE.Mesh(slabs, new THREE.ShaderMaterial({ vertexShader: BLOCK_VERT, fragmentShader: BLOCK_FRAG, uniforms, side: THREE.DoubleSide }));
   mesh.frustumCulled = blocks.frustumCulled = false;
   blocks.visible = false;
+  // drawn after the next stage's machines whichever scene was built first, so that an edge the
+  // two share always shows the same one
+  blocks.renderOrder = 8;
   return { mesh, blocks, uniforms, texture, count: t.around * t.rings, starts: map.starts };
 }
 
