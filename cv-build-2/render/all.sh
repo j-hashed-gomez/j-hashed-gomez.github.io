@@ -6,7 +6,12 @@ PORT=${PORT:-8000}
 PY=${PY:-python3}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
-MAIN=${MAIN:-origin/main}
+# The journey the page enters: main, or the branch that joins the polished scenes while it is ahead.
+if [ -z "${MAIN:-}" ]; then
+  MAIN=origin/feature/paquete-phase-7
+  if ! git -C "$REPO" rev-parse -q --verify "$MAIN" >/dev/null || git -C "$REPO" merge-base --is-ancestor "$MAIN" origin/main; then MAIN=origin/main; fi
+fi
+echo "journey: $MAIN $(git -C "$REPO" rev-parse --short "$MAIN")"
 WORK=$(mkdir -p "$1" && cd "$1" && pwd)
 shift
 [ -z "$(ls -A "$WORK")" ] || { echo "$WORK is not empty" >&2; exit 1; }
@@ -16,7 +21,17 @@ git -C "$REPO" archive "$MAIN" | tar -x -C "$WORK/journey"
 for branch in "$@"; do
   git -C "$REPO" diff "$MAIN...$branch" -- paquete ':!paquete/_tests' | (cd "$WORK/journey" && git apply)
 done
-(cd "$WORK/journey" && git apply "$HERE/../journey/journey.patch" "$HERE/hooks.patch")
+# after the move this folder is _cv/ and the assets are at the root
+ASSETS=$HERE/../assets
+[ "$(basename "$(dirname "$HERE")")" != _cv ] || ASSETS=$HERE/../../assets
+(
+  cd "$WORK/journey"
+  # a journey that already carries the CV's changes (moved and merged) is left as it is
+  git apply --reverse --check "$HERE/../journey/journey.patch" 2>/dev/null || git apply "$HERE/../journey/journey.patch"
+  git apply "$HERE/hooks.patch"
+  # the patched sheet asks for the CV's fonts
+  mkdir -p cv-build-2/assets && cp -r "$ASSETS/fonts" cv-build-2/assets/
+)
 cp "$HERE"/*.mjs "$HERE"/*.py "$WORK/out/"
 nice python3 -m http.server "$PORT" --bind "$HOST" -d "$WORK/journey" >"$WORK/server.log" 2>&1 &
 server=$!
@@ -30,5 +45,5 @@ sets=""
 for n in $names; do sets="$sets $n-d $n-p"; done
 nice "$PY" encode.py $sets
 "$PY" motion.py media/*.av1.mp4
-cp media/*.mp4 media/*.webp "$HERE/../assets/media/"
+cp media/*.mp4 media/*.webp "$ASSETS/media/"
 echo "all done after $(( $(date +%s) - start )) s"

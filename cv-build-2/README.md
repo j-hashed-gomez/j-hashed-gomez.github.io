@@ -4,12 +4,13 @@ The journey's `200 OK` sheet never closes: it is the page. Still in its own fold
 
 ## Open it
 
-The page enters `../paquete.html`. Serve the journey of `main` and this folder together, from any static server:
+The page enters `../paquete.html`. Serve the joined journey (`feature/paquete-phase-7` until it is in `main`) and this folder together, from any static server:
 
 ```sh
 mkdir cv-preview
-git archive origin/main | tar -x -C cv-preview
+git archive origin/feature/paquete-phase-7 | tar -x -C cv-preview
 git archive origin/feature/cv-build-2 cv-build-2 | tar -x -C cv-preview
+(cd cv-preview && git apply cv-build-2/journey/journey.patch)
 python3 -m http.server -d cv-preview          # then open /cv-build-2/ and /cv-build-2/es/
 ```
 
@@ -28,7 +29,7 @@ The PDFs are the page printed with Chromium (`render/pages.mjs`). The tests do n
 
 ## Footage
 
-Nothing runs backwards and nothing loops: each fragment plays once, the scene forwards and the camera to a rest, and holds its last frame, which then breathes. Every fragment has a poster (its first frame), which is on screen before, during and after. The instants are in `render/clips.mjs`, and again in `CLOCK` in `assets/page.js` so that entering the journey starts where the visitor was looking.
+Nothing runs backwards and nothing loops: each fragment plays once, the scene forwards and the camera to a rest. Every fragment has a poster (its first frame), on screen before, during and after. A held scene then goes on living: `assets/page.js` copies the bright parts of its last frame onto a canvas, and a band of light runs across them, always the same way, starting and ending off the picture. Off with reduced motion and with the pause. The instants are in `render/clips.mjs`, and again in `CLOCK` in `assets/page.js` so that entering the journey starts where the visitor was looking.
 
 To draw everything again, for instance when the scenes in polish are merged:
 
@@ -36,7 +37,7 @@ To draw everything again, for instance when the scenes in polish are merged:
 HOST=<loopback address> cv-build-2/render/all.sh <empty work dir> [branch with a newer scene ...]
 ```
 
-It copies the journey of `main`, lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 26 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
+It copies the journey (`MAIN`: `origin/feature/paquete-phase-7` while it is ahead of `main`, otherwise `origin/main`), lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 26 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. About 25 minutes. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
 
 ## The change of era
 
@@ -52,12 +53,16 @@ node --test cv-build-2/test/*.test.mjs
 
 See `journey/JOURNEY.md`.
 
-## What the rest of the site would have to change
+## The move to the root (not done yet)
 
-- `/` and `/es/` become these pages; `index.html` stops redirecting to `resume.html`; `resume.html` becomes the stub here.
-- `robots: noindex` goes; canonical addresses, `sitemap.xml` and social preview images are added.
-- `resume.js`, `resume-graphs.js`, `estilos.css` and the CDN libraries can be removed once nothing else uses them.
-- `platform.html` is not linked from here.
+Once the joined journey is in `main`, on a branch:
+
+```sh
+sh cv-build-2/move/move.sh
+node _cv/move/linkcheck.mjs && node --test _cv/test/*.test.mjs paquete/_tests/*.test.mjs
+```
+
+It applies `journey/journey.patch` with the new addresses, puts the pages at `/` (English, as today) and `/es/`, the assets at `/assets/`, writes `resume.html` (a stub that takes `#section-…` links, `?lang` and the old language cookie to their place) and `sitemap.xml` without the journey, drops `noindex` from the CV pages only, and moves sources, tests and READMEs to `_cv/`, which GitHub Pages does not publish. It commits nothing, and lists the files of the old site that are no longer used without deleting them.
 
 ## Left out of `resume-data.js`
 

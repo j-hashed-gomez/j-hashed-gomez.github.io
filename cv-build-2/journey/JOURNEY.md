@@ -1,7 +1,7 @@
 # What the journey (`paquete.html`, `paquete/`) needs
 
 Nothing here is applied: the journey is not edited in this branch. `journey.patch` is the exact
-change, made against `main` at `d3db440`. From the repository root:
+change, made against `feature/paquete-phase-7` (it applies at `efd896a` and at `824e5af`, which has the new Spectrum). From the repository root:
 
     git apply cv-build-2/journey/journey.patch
 
@@ -21,7 +21,8 @@ The sheet at the end of the journey is `#response` (`10-arrival.sheet.js`), not 
 `route` is 36% of the height, at least 230 px (30% and 170 px when the height is 700 px or less).
 
 Same panel (`#0b1020`, border `#252d45`, radius 10), same three fonts, same status line (only
-`200 OK` in green), same name and role. Both name the panel `view-transition-name: sheet` and
+`200 OK` in green), same name and role. The journey also names its words (`#arrival`, its header and its route bar) so that they leave before
+the page's arrive, and only the picture crosses. Both name the panel `view-transition-name: sheet` and
 declare `@view-transition { navigation: auto }` (not under reduced motion), so that a browser with
 cross-document view transitions turns one into the other. Others just navigate.
 

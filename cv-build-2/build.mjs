@@ -1,11 +1,17 @@
 // Writes index.html (English) and es/index.html from ../resume-data.js.
 // Run it after editing the data:  node cv-build-2/build.mjs
 // The test in test/drift.test.mjs fails when the committed pages fall behind.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { basename } from 'node:path';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+
+// Before the move this folder is the site (cv-build-2/). After it, the folder is `_cv/` (not
+// published by Pages) and the pages are written at the root, one level up.
+export const AT_ROOT = basename(here('.')) === '_cv';
+export const OUT = new URL(AT_ROOT ? '../' : './', import.meta.url);
 
 export function readData(file = here('../resume-data.js')) {
   const sandbox = { window: {} };
@@ -23,7 +29,7 @@ const ERAS = {
   cloudappi_2025: { short: 'CloudAppi', color: '#9a7bff', at: 153.8, clip: 'fleet', size: 'tall' },
   ingram_sre_2022: { short: 'Ingram Micro Cloud', color: '#4fa8ff', at: 130.5, clip: 'city', size: 'tall flip' },
   redhat_2021: { short: 'Red Hat', color: '#ff6a5a', at: 113.5, clip: 'redhat', size: 'tall' },
-  ingram_cloud_2019: { short: 'Ingram Micro Cloud', color: '#ffd9a0', at: 91, clip: 'monolith', size: 'bleed' },
+  ingram_cloud_2019: { short: 'Ingram Micro Cloud', color: '#ffd9a0', at: 97.8, clip: 'monolith', size: 'bleed' },
   atos_2016: { short: 'ATOS', color: '#ff4058', at: 80, clip: 'atos', size: 'short' },
   ambar_2011: { short: 'Ambar', color: '#29c7ff', at: 55.2, clip: 'ambar', size: 'short' },
   valnera_2008: { short: 'Valnera', color: '#ffb04a', at: 42.6, clip: 'mail', size: 'short' },
@@ -33,11 +39,11 @@ const ERAS = {
 // Where each era stands on the journey's last frame, in per cent of the picture (wide, then the
 // phone's crop of it).
 const STATIONS = [
-  [1986, [45.4, 25], [18.5, 17], 'root'], [2006, [58.1, 21.5], [36, 9], 'ibm_2006'],
-  [2008, [72, 25.5], [31.5, 24], 'valnera_2008'], [2011, [84.7, 22.5], [47.4, 22], 'ambar_2011'],
-  [2016, [91.4, 50], [43, 39], 'atos_2016'], [2019, [73.1, 54], [60, 37], 'ingram_cloud_2019'],
-  [2021, [58.5, 49.5], [56, 54], 'redhat_2021'], [2022, [48, 84], [73, 52], 'ingram_sre_2022'],
-  [2025, [66.6, 87], [71, 72], 'cloudappi_2025'], [2026, [83.1, 89], [78, 82], 'cloudblue_2026'],
+  [1986, [45.4, 25], [10.7, 16.3], 'root'], [2006, [58.1, 21.5], [29.9, 7.7], 'ibm_2006'],
+  [2008, [72, 25.5], [25, 23.8], 'valnera_2008'], [2011, [84.7, 22.5], [42.4, 21.6], 'ambar_2011'],
+  [2016, [91.4, 50], [37.6, 39.8], 'atos_2016'], [2019, [73.1, 54], [56.2, 37.7], 'ingram_cloud_2019'],
+  [2021, [58.5, 49.5], [51.8, 55.9], 'redhat_2021'], [2022, [48, 84], [70.4, 53.8], 'ingram_sre_2022'],
+  [2025, [66.6, 87], [68.2, 75.2], 'cloudappi_2025'], [2026, [83.1, 89], [75.9, 85.9], 'cloudblue_2026'],
 ];
 
 const T = {
@@ -89,8 +95,9 @@ function person(data, lang) {
 
 export function page(data, lang) {
   const s = T[lang];
-  const b = s.base; // from this page to cv-build-2/
-  const journey = (at) => `${b}../paquete.html?at=${at}&amp;lang=${lang}`;
+  const b = s.base; // from this page to the folder that holds assets/
+  const up = AT_ROOT ? b : `${b}../`; // and to the root of the site
+  const journey = (at) => `${up}paquete.html?at=${at}&amp;lang=${lang}`;
   const media = `${b}assets/media`;
   const meta = data.meta;
   const current = data.experience[0];
@@ -113,7 +120,7 @@ export function page(data, lang) {
   <div class="copy">${era.size === 'short' ? '<div class="head">' : ''}
     <p class="year"><span class="sr">${year}</span><span aria-hidden="true">${digits}</span></p>
     <p class="period">${esc(j.period[lang])}</p>
-    <h3 id="h-${j.id}">${esc(j.title[lang])}</h3>
+    <h3 id="h-${j.id}">${esc(j.title[lang]).replaceAll(' — ', '&nbsp;— ')}</h3>
     <p class="company">${esc(j.company)}</p>${era.size === 'short' ? '</div><div class="told">' : ''}
     <p>${esc(j.description[lang])}</p>${bullets.length ? `
     <ul>${bullets.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -123,7 +130,8 @@ export function page(data, lang) {
   <figure class="frag" data-clip="${clipName(era.clip)}" data-kind="${era.clip}">
     <a class="enter" href="${journey(era.at)}" data-at="${era.at}" tabindex="-1" aria-hidden="true">${picture(clipName(era.clip), s.alt[era.clip], era.size === 'short' ? { w: 960, h: 640, pw: 780, ph: 480 } : era.size === 'bleed' ? { w: 1280, h: 720, pw: 600, ph: 1150 } : {})}</a>
     <figcaption>${s.render}</figcaption>
-  </figure>
+  </figure>${era.size === 'bleed' ? '' : `
+  <i class="thread" aria-hidden="true"><b></b></i>`}
 </section>`;
   };
 
@@ -135,7 +143,7 @@ export function page(data, lang) {
     return +(((y + (m - 1) / 12 - FROM) / (TO - FROM)) * 100).toFixed(3);
   };
   const oldest = data.experience.at(-1);
-  const ruler = `<nav class="ruler" aria-label="${s.ruler}"><ol>
+  const ruler = `<nav class="ruler" aria-label="${s.ruler}" aria-keyshortcuts="ArrowLeft ArrowRight"><ol>
 <li style="--x:0;--w:${x('1987-01')};--era:#3fe8ff" class="origin"><a href="#root" tabindex="-1"><span>1986</span></a></li>
 <li style="--x:${x('1987-01')};--w:${+(x(oldest.start) - x('1987-01')).toFixed(3)}" class="gap" aria-hidden="true"></li>
 ${[...data.experience].reverse().map((j, i) => {
@@ -163,8 +171,7 @@ ${[...data.experience].reverse().map((j, i) => {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow">
-<meta name="color-scheme" content="dark">
+${AT_ROOT ? '' : '<meta name="robots" content="noindex, nofollow">\n'}<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#04060D">
 <title>${s.title}</title>
 <meta name="description" content="${esc(s.meta)}">
@@ -182,7 +189,7 @@ ${[...data.experience].reverse().map((j, i) => {
 <meta name="twitter:description" content="${esc(s.meta)}">
 <meta name="twitter:image" content="${SITE}/assets/og-${lang}.jpg">
 <script type="application/ld+json">${JSON.stringify(person(data, lang)).replace(/</g, '\\u003c')}</script>
-<link rel="icon" type="image/svg+xml" href="${b}../favicon.svg">
+<link rel="icon" type="image/svg+xml" href="${up}favicon.svg">
 <link rel="alternate" hreflang="en" href="${SITE}/">
 <link rel="alternate" hreflang="es" href="${SITE}/es/">
 <link rel="alternate" hreflang="x-default" href="${SITE}/">
@@ -201,6 +208,7 @@ ${[...data.experience].reverse().map((j, i) => {
     <a id="lang" href="${s.otherHref}" lang="${s.other}" hreflang="${s.other}">${s.otherName}</a>
   </nav>
 </header>
+${ruler}
 
 <main>
 <section class="hero" id="top" aria-labelledby="name">
@@ -229,7 +237,7 @@ ${[...data.experience].reverse().map((j, i) => {
   </div>
   <figure class="route" data-clip="route" data-kind="route" aria-label="${s.route}">
     <div class="map">
-      ${picture('route', s.route, { eager: true, w: 1440, h: 900, pw: 780, ph: 660 })}
+      ${picture('route', s.route, { eager: true, w: 1440, h: 900, pw: 712, ph: 616 })}
       <nav class="stations" aria-label="${s.route}">${stations}</nav>
     </div>
     <figcaption>${s.render}</figcaption>
@@ -275,13 +283,13 @@ ${data.experience.map(job).join('\n')}
   </section>
 </div>
 <section class="project" id="project" aria-labelledby="h-project">
-  <a class="shot" href="${b}../${project.link}"><img src="${b}../${project.media.poster[lang]}" width="1280" height="720" alt="${esc(project.title[lang])}" loading="lazy" decoding="async"></a>
+  <a class="shot" href="${up}${project.link}"><img src="${up}${project.media.poster[lang]}" width="1280" height="720" alt="${esc(project.title[lang])}" loading="lazy" decoding="async"></a>
   <div>
     <p class="kicker">${s.project} · ${esc(project.status[lang])}</p>
     <h2 id="h-project">${esc(project.title[lang])}</h2>
     <p>${esc(project.description[lang])}</p>
-    <p><a href="${b}../${project.link}">${s.openProject} <span aria-hidden="true">→</span></a> <span class="print-only">${SITE}/${project.link}</span></p>
-    <p><a href="${b}../${project.ar.link}">${s.ar} <span aria-hidden="true">→</span></a></p>
+    <p><a href="${up}${project.link}">${s.openProject} <span aria-hidden="true">→</span></a> <span class="print-only">${SITE}/${project.link}</span></p>
+    <p><a href="${up}${project.ar.link}">${s.ar} <span aria-hidden="true">→</span></a> <span class="print-only">${SITE}/${project.ar.link}</span></p>
   </div>
 </section>
 <section class="contact" id="contact" aria-labelledby="h-contact">
@@ -311,16 +319,23 @@ ${data.experience.map(job).join('\n')}
 </figure>
 <p class="end"><a href="#top">${s.top}</a></p>
 </main>
-<i class="thread" aria-hidden="true"><b></b></i>
-${ruler}
 </body>
 </html>
 `;
 }
 
+// the CV's own pages, and no other: the journey is not for search engines
+export const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${['', 'es/'].map((p) => `  <url><loc>${SITE}/${p}</loc>${[['en', ''], ['es', 'es/'], ['x-default', '']].map(([l, q]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}/${q}"/>`).join('')}</url>`).join('\n')}
+</urlset>
+`;
+
 export const OUTPUTS = [['index.html', 'en'], ['es/index.html', 'es']];
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const data = readData();
-  for (const [file, lang] of OUTPUTS) writeFileSync(here(file), page(data, lang));
+  mkdirSync(new URL('es/', OUT), { recursive: true });
+  for (const [file, lang] of OUTPUTS) writeFileSync(new URL(file, OUT), page(data, lang));
+  if (AT_ROOT) writeFileSync(new URL('sitemap.xml', OUT), sitemap());
 }

@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { page, readData, OUTPUTS } from '../build.mjs';
+import { page, readData, OUTPUTS, OUT } from '../build.mjs';
 
-const root = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+const root = (p) => fileURLToPath(new URL(p, OUT));
 const data = readData();
 
 for (const [file, lang] of OUTPUTS) {
@@ -15,7 +15,7 @@ for (const [file, lang] of OUTPUTS) {
   });
 
   test(`${file} carries every job, certification, training and paragraph`, () => {
-    const text = readFileSync(root(file), 'utf8').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const text = readFileSync(root(file), 'utf8').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ');
     const wanted = [
       ...data.experience.flatMap((j) => [`id="${j.id}"`, j.title[lang], j.company, j.period[lang], j.description[lang], ...j.bullets[lang]]),
       ...data.certifications.map((c) => c.name), ...data.trainings.map((t) => t.name[lang]), ...data.about[lang], data.meta.email,
@@ -25,7 +25,7 @@ for (const [file, lang] of OUTPUTS) {
 
   test(`${file} points only at files that exist, and loads nothing from elsewhere`, () => {
     const html = readFileSync(root(file), 'utf8');
-    const base = new URL(file, new URL('../', import.meta.url));
+    const base = new URL(file, OUT);
     for (const [, url] of html.matchAll(/(?:src|srcset|href)="([^"#?]+)/g)) {
       if (/^(https?:|mailto:)/.test(url)) continue;
       assert.ok(statSync(new URL(url, base), { throwIfNoEntry: false }), `broken: ${url}`);

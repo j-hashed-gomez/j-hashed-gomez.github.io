@@ -2,13 +2,17 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="robots" content="noindex">
+<link rel="canonical" href="https://joseluis.gomezmarin.es/">
 <title>Jose Luis Gómez Marín</title>
 <!-- What the site's resume.html becomes: old links keep working, its section anchors included. -->
 <script>
   const OLD = { dashboard: 'top', experience: 'experience', orbital: 'experience', skills: 'skills', projects: 'project',
     certs: 'certs', trainings: 'trainings', languages: 'languages', about: 'about', contact: 'contact' };
   const hash = location.hash.replace(/^#section-(\w+)$/, (all, name) => (OLD[name] ? '#' + OLD[name] : ''));
-  location.replace('./' + location.search + hash);
+  // the language the old page would have shown: ?lang, its cookie, otherwise English
+  const cookie = document.cookie.match(/(?:^|; )selectedLanguage=(es|en)/);
+  const lang = new URLSearchParams(location.search).get('lang') || (cookie && cookie[1]);
+  location.replace((lang === 'es' ? './es/' : './') + location.search + hash);
 </script>
 <noscript><meta http-equiv="refresh" content="0; url=./"></noscript>
 <p><a href="./">The CV has moved here</a></p>

@@ -9,7 +9,7 @@
   // Each fragment runs once, forwards, and holds its last frame:
   // [first instant, last instant, seconds] (see render/clips.mjs)
   const CLOCK = { route: [177.5, 180, 5], arrival: [171.6, 174.2, 6], fleet: [153.8, 156, 6], city: [130.5, 132, 6], redhat: [113.5, 114, 6],
-    monolith: [91, 93.2, 6], atos: [80, 82.2, 5], ambar: [55.2, 57, 5], ibm: [29.3, 29.9, 5], mail: [42.6, 44.4, 5], tape: [2.4, 3.5, 5] };
+    monolith: [97.8, 97.8, 6], atos: [80, 82.2, 5], ambar: [55.2, 57, 5], ibm: [29.3, 29.9, 5], mail: [42.6, 44.4, 5], tape: [2.4, 3.5, 5] };
   const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
   const H264 = 'video/mp4; codecs="avc1.640028"';
 
@@ -29,6 +29,7 @@
     let video = figure.querySelector('video');
     if (video && video.dataset.shape === shape()) return video;
     video?.remove();
+    quiet(figure);
     video = document.createElement('video');
     Object.assign(video, { muted: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
     video.setAttribute('aria-hidden', 'true');
@@ -43,11 +44,44 @@
     // shown only once it has a picture: the poster stays underneath, so there is never a blank
     video.style.visibility = 'hidden';
     video.addEventListener('playing', () => { video.style.visibility = ''; });
-    video.addEventListener('ended', () => video.classList.add('held'));
+    video.addEventListener('ended', () => { video.classList.add('held'); enliven(figure, video); });
     const picture = figure.querySelector('picture');
     picture.after(video);
     return video;
   }
+
+  // A held scene goes on living. Its bright parts are copied once onto a canvas over it, and the
+  // stylesheet runs a band of light across them; nothing in the picture moves back.
+  function enliven(figure, source) {
+    figure.querySelector('.life')?.remove();
+    if (!allowed() || paused) return;
+    const w = source.videoWidth || source.naturalWidth;
+    const h = source.videoHeight || source.naturalHeight;
+    if (!w) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'life';
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.width = Math.min(640, w);
+    canvas.height = Math.round(h * canvas.width / w);
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    g.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const image = g.getImageData(0, 0, canvas.width, canvas.height);
+    const p = image.data;
+    // "bright" is relative to the scene: its lightest tenth or so
+    const count = new Uint32Array(256);
+    for (let i = 0; i < p.length; i += 4) count[Math.max(p[i], p[i + 1], p[i + 2])]++;
+    let floor = 255;
+    for (let n = 0; floor > 90 && n < p.length / 4 * 0.1; floor--) n += count[floor];
+    for (let i = 0; i < p.length; i += 4) {
+      const v = Math.max(p[i], p[i + 1], p[i + 2]);
+      p[i + 3] = v <= floor ? 0 : Math.min(255, (v - floor) * 255 / Math.max(24, 255 - floor) * 1.4);
+      // (the tape is saturated already: only towards white can it be seen to light up)
+      for (let k = 0; k < 3; k++) p[i + k] = Math.min(255, figure.dataset.kind === 'tape' ? p[i + k] * 0.4 + 165 : p[i + k] * 1.5 + 24);
+    }
+    g.putImageData(image, 0, 0);
+    source.closest('picture')?.after(canvas) ?? source.after(canvas);
+  }
+  const quiet = (figure) => figure?.querySelector('.life')?.remove();
 
   function seen(figure) {
     const r = figure.getBoundingClientRect();
@@ -72,8 +106,13 @@
     // last picture does not jump back to the first) and goes once it is out of sight.
     for (const video of document.querySelectorAll('[data-clip] video')) {
       const f = video.closest('[data-clip]');
-      if (f !== best && (seen(f) === 0 || !whole(video))) video.remove();
+      if (f !== best && (seen(f) === 0 || !whole(video))) { video.remove(); quiet(f); }
     }
+    // the closing picture is a still: it lives from the moment it is seen
+    const last = document.querySelector('.last');
+    const img = last.querySelector('img');
+    if (seen(last) === 0 || paused || !allowed()) quiet(last);
+    else if (!last.querySelector('.life') && img.complete && img.naturalWidth) enliven(last, img);
     if (best) {
       const video = videoOf(best);
       if (video.paused && !video.ended) video.play().catch(() => {});
@@ -105,6 +144,8 @@
     button.hidden = !allowed();
     button.textContent = paused ? body.dataset.play : body.dataset.pause;
     if (!allowed()) for (const v of document.querySelectorAll('[data-clip] video')) v.remove();
+    if (!allowed() || paused) for (const n of document.querySelectorAll('.life')) n.remove();
+    else for (const v of document.querySelectorAll('[data-clip] video.held')) enliven(v.closest('[data-clip]'), v);
     playing = null;
     choose();
   }
@@ -136,7 +177,6 @@
   // ---------- where you are ----------
   const jobs = [...document.querySelectorAll('.job, .root')];
   const ticks = [...document.querySelectorAll('.ruler a')];
-  const thread = document.querySelector('.thread');
   const day = document.querySelector('.day');
   let here = null;
   let spot = null; // the part of the page being read, for the other language
@@ -167,16 +207,49 @@
         else a.removeAttribute('aria-current');
       }
     }
-    const inJob = now?.classList.contains('job');
-    thread.classList.toggle('on', !!inJob && !now.classList.contains('bleed'));
-    thread.classList.toggle('flip', !!now?.classList.contains('flip'));
-    if (inJob) {
-      thread.style.setProperty('--era', now.style.getPropertyValue('--era'));
-      const first = jobs[0].getBoundingClientRect().top;
-      const last = jobs.at(-1).getBoundingClientRect().top;
-      thread.style.setProperty('--at', Math.max(0, Math.min(1, (middle - first) / (last - first))).toFixed(4));
-    }
+    for (const job of jobs) job.classList.toggle('here', job === now);
+    const first = jobs[0].getBoundingClientRect().top;
+    const last = jobs.at(-1).getBoundingClientRect().top;
+    document.documentElement.style.setProperty('--at', Math.max(0, Math.min(1, (middle - first) / (last - first))).toFixed(4));
+    rove();
   }
+
+  // ---------- by keyboard, from anywhere: one stop on the ruler, and the arrows ----------
+  const rulerLinks = [...document.querySelectorAll('.ruler a')]; // oldest first
+  let held = null;
+  function rove(link) {
+    // not on the first screen, whose own list of years is already in the order
+    const stop = link ?? held ?? (body.classList.contains('past') ? rulerLinks.find((a) => a.getAttribute('aria-current')) ?? rulerLinks.at(-1) : null);
+    for (const a of rulerLinks) a.tabIndex = a === stop ? 0 : -1;
+  }
+  function jump(step) {
+    const middle = innerHeight * 0.5;
+    // the era on screen; above the first job, one before it; in daylight, one after the oldest
+    let from = jobs.findIndex((s) => s.getBoundingClientRect().bottom > middle);
+    if (from < 0) from = jobs.length;
+    else if (jobs[from].getBoundingClientRect().top > middle) from -= step > 0 ? 1 : 0;
+    const to = jobs[Math.max(0, Math.min(jobs.length - 1, from + step))];
+    to.scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth' });
+    to.tabIndex = -1;
+    to.focus({ preventScroll: true });
+  }
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.closest('input, textarea, select')) return;
+    const on = rulerLinks.indexOf(event.target);
+    if (on >= 0) {
+      const to = { ArrowLeft: on - 1, ArrowRight: on + 1, Home: 0, End: rulerLinks.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      held = rulerLinks[Math.max(0, Math.min(rulerLinks.length - 1, to))];
+      rove(held);
+      held.focus();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      // left is earlier, as on the ruler: further down the page
+      event.preventDefault();
+      jump(event.key === 'ArrowLeft' ? 1 : -1);
+    }
+  });
+  document.querySelector('.ruler').addEventListener('focusout', (e) => { if (!e.currentTarget.contains(e.relatedTarget)) held = null; });
 
   let queued = false;
   const later = () => {

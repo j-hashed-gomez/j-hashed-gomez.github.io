@@ -11,6 +11,7 @@ OUT = 'media'
 AV1_LIMIT, H264_LIMIT = 400_000, 485_000
 MEDIAN = 0.157          # luma the middle pixel of a poster should reach
 FIXED = {'route': (1.35, 1.1), 'arrival': (1.35, 1.1), 'redhat': (1.3, 1.05)}   # gamma, gain
+GROUND = (4, 6, 13)
 QUALITY = {'route': 52, 'arrival': 50, 'fleet': 48}      # posters the first view pays for
 os.makedirs(OUT, exist_ok=True)
 
@@ -35,6 +36,11 @@ for d in sys.argv[1:]:
         gamma = max(1.0, math.log(m) / math.log(MEDIAN)) if m < MEDIAN else 1.0
         gamma = min(gamma * (1.03 if gamma > 1 else 1), 1.7)
     lut = [min(255, round(255 * min(1, v / 255 * gain) ** (1 / gamma))) for v in range(256)] * 3
+    if d == 'route-p':
+        # the phone's map: the drawing brighter, its ground exactly the page's, so that it has no box
+        corner = sorted(list(zip(*[iter(first.crop((0, first.height // 2, 60, first.height)).tobytes())] * 3)), key=sum)  # the ground: the median pixel of the empty corner
+        bg = corner[len(corner) // 2]
+        lut = [round(g + (255 - g) * min(1, max(0, v - b - 9) / (255 - b - 9) * 1.18) ** (1 / 1.45)) for b, g in zip(bg, GROUND) for v in range(256)]
     if n == 1:
         first.save(f'{OUT}/{d}.webp', quality=72, method=6)
         print(d, 'still', os.path.getsize(f'{OUT}/{d}.webp'), flush=True)
