@@ -122,8 +122,8 @@ export default function createScene(ctx) {
   // The camera: the engine's own path on the way in and out, this scene's in between.
   // The request on the far wall is full while the camera rests on it and low while it travels.
   function wallLight(u, start, calm) {
-    const from = calm ? start - 0.5 : clamp(start + 2.4, 10.4, 11.2) - 0.5;
-    const rests = calm ? start + 4.2 : from + 1.15;
+    const from = calm ? start - 0.5 : clamp(start + 2.4, 10.4, 10.6) - 0.5;
+    const rests = calm ? start + 3.4 : from + 1.15;
     const travel = smooth(from, from + 0.5, u) * (1 - smooth(rests, rests + 0.6, u));
     return 1 - 0.94 * Math.max(travel, calm ? smooth(13.8, 14.4, u) : smooth(13.0, 13.6, u));
   }
@@ -131,7 +131,10 @@ export default function createScene(ctx) {
   // The room goes down while the camera moves among the drives (and for good as the shift
   // ends): lit faces and rows of lamps sweeping past would shimmer.
   function roomLight(u, start, calm) {
-    const travel = calm && start !== null ? smooth(start - 1.2, start - 0.5, u) * (1 - smooth(start + 4.6, start + 5.4, u)) : 0;
+    let travel = calm && start !== null ? smooth(start - 1.2, start - 0.5, u) * (1 - smooth(start + 3.8, start + 4.6, u)) : 0;
+    // (a late answer leaves little time: the slot, your drive and the wall come in one long
+    // move, so the room goes down for it)
+    if (!calm && start !== null) travel = smooth(8.8, 9.4, start) * smooth(start - 1.2, start - 0.7, u) * (1 - smooth(11.4, 12.0, u));
     const down = Math.max(travel, calm ? smooth(13.8, 14.4, u) : smooth(13.0, 13.7, u));
     return { hush: 1 - 0.75 * down, room: 1 - 0.6 * down };
   }
@@ -154,8 +157,8 @@ export default function createScene(ctx) {
       if (calm) {
         // (two unhurried moves, back to your machine and over its top to the wall, and there
         // it stays; straight across would brush past the drives)
-        towards(rig_.drive, (at_.drive = smooth(start - 0.6, start + 2.0, u)));
-        towards(rig_.wall, (at_.wall = smooth(start + 2.0, start + 4.8, u)));
+        towards(rig_.drive, (at_.drive = smooth(start - 0.6, start + 1.6, u)));
+        towards(rig_.wall, (at_.wall = smooth(start + 1.6, start + 4.0, u)));
       } else {
         // the jobs ahead of yours take their turn down the rank; with none, straight to yours
         if (jobsAhead(choice)) towards(rig_.queue, (at_.queue = smooth(at, at + 0.9, u)));
@@ -164,7 +167,7 @@ export default function createScene(ctx) {
         // your machine, large and at work
         towards(rig_.drive, (at_.drive = smooth(start + 1.0, start + 1.8, u)));
         // then past it to the wall, clear, and a slow push towards it
-        const wallAt = clamp(start + 2.4, 10.4, 11.2);
+        const wallAt = clamp(start + 2.4, 10.4, 10.6);
         towards(rig_.wall, (at_.wall = smooth(wallAt, wallAt + 1.0, u)));
         v[2] -= Math.max(0, u - start - 1.8) * 0.16 * at_.drive;
         towards(rig_.leave, (at_.leave = smooth(13.0, 16.2, u)));
