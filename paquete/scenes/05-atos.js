@@ -57,7 +57,7 @@ export default function createScene(ctx) {
     [1.6, [0.8, -0.8, 21], [0, 0.6, -6], 54], [2.5, [0, 0.1, 14.6], [0, 0, 0], 52], [7.9, [0, 0.1, 15], [0, -0.1, 0], 52],
     [8.8, [0, 1.4, 16], [0, -0.5, -5], 52], [12.3, [0, 1.2, 15.2], [0, -0.6, -5], 52], [18, [0, 1.2, 15], [0, -0.6, -5], 52],
   ] : [
-    [1.6, [2.6, -1.7, 15.5], [-0.6, 0.6, -6], 46], [2.5, [0.25, 0.3, 10.4], [0, -0.1, 0], 40], [3.6, [-0.15, 0.15, 11.4], [0, -0.05, 0], 40], [7.9, [-0.15, 0.15, 11.2], [0, -0.05, 0], 40],
+    [1.2, [2.6, -1.7, 15.5], [-0.6, 0.6, -6], 46], [2.8, [0.25, 0.3, 10.6], [0, -0.1, 0], 40], [3.6, [-0.15, 0.15, 11.4], [0, -0.05, 0], 40], [7.9, [-0.15, 0.15, 11.2], [0, -0.05, 0], 40],
     [8.8, [0, 1.0, 11.6], [0, -0.7, -5], 43], [12.3, [0, 0.7, 10.4], [0, -0.75, -5], 43], [18, [0, 0.7, 10.2], [0, -0.75, -5], 43],
   ];
   const curves = [0, 1, 2, 3, 4, 5, 6].map((c) => monotone(BASE.map(([t, eye, aim, fov]) => [t, [...eye, ...aim, fov][c]])));
@@ -85,7 +85,7 @@ export default function createScene(ctx) {
       const speed = calm ? 1.8 : 1;
       const arrive = (from, to) => smooth(from, from + (to - from) * speed, tau);
       if (plan.refused) {
-        blend(v, FACING, calm ? 0 : arrive(0, T.wall + 0.1));
+        blend(v, FACING, calm ? 0 : arrive(0, T.wall + 0.5));
         blend(v, BACK, calm ? 0 : arrive(T.back, T.back + 1.0));
         through = arrive(T.go2, T.clamp + 0.2);
       } else through = arrive(T.go, T.clamp + 0.2);
@@ -118,9 +118,9 @@ export default function createScene(ctx) {
       const s = tau - plan.times.wall;
       if (s > 0 && s < 1) {
         const k = Math.exp(-s * 5) * (1 - s) * smooth(0, 0.04, s);
-        rig.rotateX(0.028 * k * Math.cos(s * 16));
-        rig.rotateZ(0.02 * k * Math.cos(s * 14));
-        rig.translateZ(1.2 * k);
+        rig.rotateX(0.018 * k * Math.cos(s * 14));
+        rig.rotateZ(0.012 * k * Math.cos(s * 12));
+        rig.translateZ(0.8 * k);
       }
     }
     camera.position.lerp(rig.position, weight);
@@ -451,6 +451,15 @@ export default function createScene(ctx) {
       U.uClose23.value = 1;
       U.uClose443.value = shut443;
       U.uCross.value = cross;
+      let pass = 0, dim = 0;
+      if (plan) {
+        const T = plan.times;
+        const go = plan.refused ? T.go2 : T.go;
+        pass = 0.85 * smooth(go - 0.2, go + 0.3, tau);
+        if (plan.refused) dim = 0.6 * smooth(0, T.wall, tau);
+      }
+      U.uPass.value = pass;
+      U.uDim.value = dim;
 
       const layers = setLayers(frame, pose);
       set.update({ scanY: layers.scanY, scan: layers.scan, quality: frame.quality ?? 2 });

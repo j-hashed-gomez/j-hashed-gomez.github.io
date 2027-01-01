@@ -49,8 +49,8 @@ export const innerRod = (col, rank) => [(col - (INNER.cols - 1) / 2) * INNER.pit
 export function timeline(port, at) {
   const refused = port === 23;
   const base = refused
-    ? { fold: 0.15, go: 0.2, wall: 0.75, back: 1.1, resend: 2.6, go2: 2.9, cross: 3.5, clamp: 3.9, open: 4.3, clear: 4.9 }
-    : { fold: 0.2, go: 0.3, cross: 0.9, clamp: 1.4, open: 1.85, clear: 2.5 };
+    ? { fold: 0.15, go: 0.2, wall: 0.75, back: 1.1, resend: 2.5, go2: 2.8, cross: 3.5, clamp: 4.2, open: 4.6, clear: 5.2 }
+    : { fold: 0.2, go: 0.3, cross: 1.1, clamp: 1.9, open: 2.3, clear: 2.9 };
   const k = clamp((OVER - at) / base.clear, 0.7, 1);
   return { ...Object.fromEntries(Object.entries(base).map(([n, v]) => [n, v * k])), k };
 }

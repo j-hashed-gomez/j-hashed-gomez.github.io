@@ -38,7 +38,7 @@ function smoke(THREE) {
 
 const COMMON = /* glsl */`
 uniform sampler2D uNoise;
-uniform float uU, uTime, uPower, uGone, uClose23, uClose443, uG, uHalf, uStone;
+uniform float uU, uTime, uPower, uGone, uClose23, uClose443, uG, uHalf, uStone, uDim, uPass;
 uniform vec3 uCamL;
 float noise(vec2 p) { return texture2D(uNoise, p).r; }
 `;
@@ -78,12 +78,12 @@ void main() {
     if (t > 0.0) {
       vec3 hit = vP + R * t;
       float high = 1.0 - smoothstep(2.0, 11.0, hit.y);
-      col += ${RED} * comb(hit.x, 0.05 + t * 0.012) * high * fres * (0.12 + 0.55 * pool) * uPower;
+      col += ${RED} * comb(hit.x, 0.05 + t * 0.012) * high * fres * (0.12 + 0.55 * pool) * uPower * (1.0 - max(uDim, uPass));
     }
   }
   // the pool of light each emitter lays round its foot
   float near = abs(vP.z - ${f(WALL_Z)});
-  col += ${RED} * (comb(vP.x, 0.16 + near * 0.22) * exp(-near * 1.1) * 0.1 + exp(-near * 0.45) * 0.008) * uPower * (0.5 + fine);
+  col += ${RED} * (comb(vP.x, 0.16 + near * 0.22) * exp(-near * 1.1) * 0.1 + exp(-near * 0.45) * 0.008) * uPower * (0.5 + fine) * (1.0 - max(uDim, uPass) * 0.7);
   // the cold light the balancer stands in
   vec2 bal = (vP.xz - vec2(uG, ${f(BALANCER_Z + 0.6)})) / vec2(3.4, 2.6);
   col += vec3(0.012, 0.026, 0.065) * exp(-dot(bal, bal) * 1.6) * (0.5 + fine) * uPower;
@@ -164,6 +164,9 @@ void main() {
   vec3 col = ${RED} * (air * air * air * (0.006 + 0.11 * body) + skin * 0.15 * level)
     + mix(${RED}, vec3(1.0, 0.55, 0.62), 0.45) * core * hot * level * (0.85 + 0.3 * s);
   col *= mix(1.0, 1.2, gate) * mix(1.0, 0.55, inner) * vGain;
+  // thin bright lines sweeping across the screen flicker: the wall is turned down while the
+  // lens crosses it, and behind a gate that has just refused
+  col *= 1.0 - mix(max(uDim, uPass), uPass, gate);
   // where it leaves its emitter and meets the other end
   float ends = exp(-vAlong * 2.2) + exp(-(vLen - vAlong) * 2.2);
   col *= 1.0 + ends * 0.9;
@@ -267,7 +270,7 @@ void main() {
   vec3 d = (0.5 - abs(vL)) * vS;
   float mid = d.x + d.y + d.z - min(d.x, min(d.y, d.z)) - max(d.x, max(d.y, d.z));
   float edge = 1.0 - smoothstep(0.008, 0.035, mid);
-  col += edge * (vec3(0.02, 0.026, 0.045) * (0.15 + key) + ${RED} * 0.05 * vLook.y * uPower * (0.4 + grain));
+  col += edge * (vec3(0.02, 0.026, 0.045) * (0.15 + key) + ${RED} * 0.05 * vLook.y * uPower * (0.4 + grain)) * (1.0 - uPass * 0.7);
   // red from the beams that stand beside it
   float side = 0.25 + 0.75 * max(abs(n.x), max(n.y, 0.0));
   col += ${RED} * vLook.y * uPower * (side * 0.006 + fres * 0.05) * (0.3 + grain * 1.4) * groove;
@@ -275,9 +278,13 @@ void main() {
   if (vLook.w > 0.5 && n.z > 0.5) {
     vec2 at = vL.xy * vS.xy;
     float r = length(at - vec2(0.0, vS.y * 0.12));
-    col += (vLook.w > 1.5 ? vec3(0.75, 0.85, 1.0) * 0.6 : ${RED} * 0.9) * (1.0 - smoothstep(0.025, 0.055, r)) * uPower;
+    col += (vLook.w > 1.5 ? vec3(0.75, 0.85, 1.0) * 0.6 : ${RED} * 0.9) * (1.0 - smoothstep(0.025, 0.055, r)) * uPower * (1.0 - uPass * 0.8);
   }
-  gl_FragColor = vec4(col, 1.0 - uGone);
+  // what the lens is about to pass through gets out of its way
+  float here = mix(1.0, smoothstep(1.6, 4.6, distance(uCamL, vP)), uPass / 0.85);
+  // it still writes depth: faded far enough, it must not hide what is behind
+  if (here < 0.4) discard;
+  gl_FragColor = vec4(col, (1.0 - uGone) * here);
 }`;
 
 function instanced(THREE, base, attrs, count) {
@@ -295,7 +302,7 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   const uniforms = {
     uNoise: { value: noise }, uU: { value: 0 }, uTime: { value: 0 }, uPower: { value: 0 }, uGone: { value: 0 },
     uClose23: { value: 1 }, uClose443: { value: 1 }, uG: { value: G }, uHalf: { value: half }, uCamL: { value: new THREE.Vector3() },
-    uCross: { value: 0 }, uShort: { value: 0 }, uStone: { value: 0 }, uScan: { value: 0 }, uScanY: { value: 0 },
+    uCross: { value: 0 }, uShort: { value: 0 }, uStone: { value: 0 }, uDim: { value: 0 }, uPass: { value: 0 }, uScan: { value: 0 }, uScanY: { value: 0 },
   };
   const mat = (vertexShader, fragmentShader, extra = {}, own = {}) =>
     new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...uniforms, ...own }, ...extra });

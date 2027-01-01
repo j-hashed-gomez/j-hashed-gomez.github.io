@@ -605,7 +605,7 @@ void main() {
   // while they are on their way they are plain dark masses: the grain of the rock would
   // only be noise on something that thin and moving
   float side = max(dot(n, normalize(vec3(-0.75, 0.4, 0.5))), 0.0);
-  vec3 plain = vec3(0.0025, 0.0033, 0.0062) + vec3(0.02, 0.026, 0.048) * side + vec3(0.07, 0.1, 0.19) * pow(1.0 - abs(dot(n, V)), 4.0);
+  vec3 plain = vec3(0.0025, 0.0033, 0.0062) + vec3(0.012, 0.016, 0.03) * side + vec3(0.035, 0.05, 0.095) * pow(1.0 - abs(dot(n, V)), 3.0);
   // chiselled, in broad strokes
   plain *= 0.55 + 0.9 * texture2D(uNoise, vec2(vRest.x + vRest.z * 0.7, vRest.y * 0.55) / 11.0).b;
   col = mix(col, plain, vAway * 0.7);
