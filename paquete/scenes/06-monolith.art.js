@@ -677,9 +677,11 @@ void main() {
     float lit = max(dot(n, normalize(vec3(-0.5, 0.7, 0.5))), 0.0);
     vec3 body = vec3(0.006, 0.011, 0.026) + cool * (0.075 + lit * 0.15) + max(n.y, 0.0) * cool * 0.12
       + cool * fres * 0.3 + vec3(0.5, 0.7, 1.0) * pow(max(dot(R, normalize(vec3(-0.4, 0.5, 0.75))), 0.0), 30.0) * 0.5;
+    // once it all runs, the machines hold a light of their own against the night
+    body += cool * (0.035 + lit * 0.04) * smoothstep(${f(BEAT + 0.4)}, ${f(BEAT + 2.0)}, tb);
     // (on its way out of the system it is not lit any harder: dozens of bright blocks
     // crossing the frame would flicker; where it is small it is even a little quieter)
-    body *= 1.0 - 0.2 * vGoing * (1.0 - step(0.9, uBright));
+    body *= 1.0 - 0.1 * vGoing * (1.0 - step(0.9, uBright));
     body += cool * vGoing * 0.07 * step(0.9, uBright);
     // the face turned to us has a lit window with a status light in it
     vec3 m = abs(vLocal);

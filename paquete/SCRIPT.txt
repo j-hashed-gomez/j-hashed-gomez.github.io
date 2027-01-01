@@ -109,17 +109,20 @@ Palette   Black stone, a thin warm line on the horizon, warm light from inside; 
 Light     A cold key on one flank of the stone; then only what leaks through the fracture, the
           blaze of its heart as it opens, and the traffic between the services.
 Shots     1.5-6.6 SILENCE: very wide, a hewn block on a wet plain, lamps and low mist at its
-          foot, its top out of frame, the packet tiny beside it, no words · low and close for
+          foot, its top out of frame, the packet tiny beside it, no words; its windows come on
+          floor by floor and say how big it is: one program, all in one piece · low and close for
           the blows · pulls back with the burst · drifts slowly round the running system.
 Action    Strike it.
-Record    The packet rams it twice. Each blow dents the stone and throws chips and dust; the
+Record    The packet rams it twice. Each blow puts out its windows further from where it lands,
+          dents the stone and throws chips and dust; the
           light splits it along the stones it is made of. It bursts into hundreds of cubes that
           stop in the air instead of falling, fly in waves into blocks of replicas, link up one
-          by one, light all at once, serve requests, and one service grows new replicas.
+          by one, light all at once, serve requests, and one service grows new replicas. Each
+          stands on a lit pad, and below them lies what is left of the block.
 Sound     Drone held back, a dull blow, a heavier one, rising strain, the burst and glass, a
           click as each service docks, a rising run as one grows, a quiet steady figure.
-Becomes   Each service flies, whole and lit, to a stretch of an image layer of the next world and
-          lies down in it, the lowest layer first.
+Becomes   The services fall in, one rank for each image layer of the next world; the ranks close
+          into the frames, the lowest first.
 
 7. 2021 · RED HAT, OPENSHIFT · 16 s — the image
 Rhythm    Precise: one layer, one beat; then it runs.
