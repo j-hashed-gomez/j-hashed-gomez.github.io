@@ -28,6 +28,8 @@ body.booting > :not(#boot):not(noscript):not(script):not(#stage):not(#refusal) {
 .bar nav { display: flex; gap: 4px; pointer-events: auto; }
 .where { display: flex; flex-direction: column; font-family: var(--mono); }
 .where b { font-size: 13px; letter-spacing: .08em; }
+/* the name is also the way into the console: it looks the same and is easy to tap */
+#btn-console { display: flex; font-family: inherit; line-height: inherit; padding: 10px 8px; margin: -10px -8px; pointer-events: auto; }
 .where > span { font-size: 12px; color: var(--dim); }
 .where em { font-style: normal; color: var(--ink); }
 .bar nav button, .bar nav a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 11px; font-size: 12px;

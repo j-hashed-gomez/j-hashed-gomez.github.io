@@ -3,7 +3,7 @@
 import * as THREE from './lib/three.module.min.js';
 import { readParams } from './core/params.js';
 import { pickLanguage, STRINGS } from './core/i18n.js';
-import { STAGES, TOTAL, IN, landing, locate } from './core/timeline.js';
+import { STAGES, STARTS, TOTAL, IN, landing, locate } from './core/timeline.js';
 import { ANCHORS, pointAt, journeyPoint, stageCoord, shotAt, revealAt } from './core/path.js';
 import { freeArea, fit } from './core/layout.js';
 import { packetAt, framesAt } from './core/packet.js';
@@ -18,6 +18,7 @@ import { createInput } from './core/input.js';
 import { createUI } from './core/ui.js';
 import { clamp, lerp, ease, rng, smooth } from './core/math.js';
 import { LOOKS, ERA_COLORS } from './scenes/worlds.js';
+import { createConsole } from './console/panel.js';
 
 // The glass takes each era's colour; the last one, white on the line, stays blue here.
 const GLASS_TINT = [...ERA_COLORS.slice(0, 9), '6fd6ff'];
@@ -217,6 +218,7 @@ function start() {
       const q = new URLSearchParams(location.search);
       if (q.has('lang')) { q.set('lang', lang); history.replaceState(null, '', `?${q}`); }
       ui.setLanguage(lang, audio.on);
+      terminal.relabel();
       dirty = true;
     },
     replay() { state.decisions = {}; glideTo(0); },
@@ -225,6 +227,29 @@ function start() {
   ui.setLanguage(lang, false);
   ui.hexOpen(state.hex);
   createInput(canvas, on);
+
+  // ---------- the console ----------
+  const decided = () => ({ ...params.decisions, ...state.decisions });
+  const packetNow = (i) => stages.call(i, 'packet') ?? packetAt(i, choices());
+  const terminal = createConsole({
+    opener: document.getElementById('btn-console'),
+    touch,
+    state: () => ({ lang, stage: locate(state.t).i, packet: packetNow(locate(state.t).i) }),
+    // (loaded when asked for: a scene's file that fails must not take the journey with it)
+    async act(action, close) {
+      if (action.type === 'capture') {
+        const { downloadCapture } = await import('./scenes/10-arrival.capture.js');
+        downloadCapture({ lang, data, history: decided() });
+      }
+      if (action.type !== 'dport') return;
+      // the choice of stage 5, made from here: go there to see it happen
+      const { CUE_FROM } = await import('./scenes/05-atos.plan.js');
+      state.decisions.dport5 = { value: action.value, at: CUE_FROM };
+      glideTo(STARTS[4] + CUE_FROM - 1);
+      setTimeout(close, 1500);
+      dirty = true;
+    },
+  });
 
   // ---------- size and quality ----------
   const LEVELS = [
@@ -571,7 +596,7 @@ function start() {
     get memory() { return { ...renderer.info.memory }; },
     get level() { return level; },
     // the packet in hand, and every frame sent at a stage (a retransmission keeps both)
-    packet: () => stages.call(locate(state.t).i, 'packet') ?? packetAt(locate(state.t).i, choices()),
+    packet: () => packetNow(locate(state.t).i),
     frames: (stage = locate(state.t).i) => framesAt(stage, choices()),
   };
 
