@@ -22,6 +22,9 @@ The object you return (all members optional)
   cue                the single action: { id, hint, from, auto, hold?, value?, quiet? }
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
+                       strict  acting before `from` is ignored
+                       high  the hint sits under the header, clear of controls low on the screen
+                       again(current, u)  true while the action may be repeated
                        auto  seconds when it happens by itself (Infinity: only by hand)
                        hint  'open', 'unfold' or 'strike' (texts in core/i18n.js), or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
@@ -77,8 +80,25 @@ Handover from stage 6 to stage 7 (the services become the image layers)
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
 
+Handover from stage 7 to stage 8 (the floor plates become the city)
+  Stage 7 draws the city's floors itself and returns matter:false until the transition into
+  stage 8 is over (t = 127.6); from there the engine draws the same boxes. They are exactly
+  what WORLDS.city (scenes/worlds.js) builds at stage 8's anchor with makeForm seed 107,
+  box for box and in the same order, windows included.
+  time       (t in the piece) the finished image is cut at 122.5; floor plates leave it,
+             lowest level first, and lie flat on the ground (y = -7) by 125.2; floors shoot
+             up street after street, nearest first, and all stand by 127.0
+  look       sky and light blend from stage 7's to LOOKS[7] by the engine's own mix
+  camera     stage 7 eases back to the engine's path by 127.5, during your first 1.5 s
+  A stage 8 that gives its own matter('in') must keep these boxes where they are, or change
+  WORLDS.city (stage 7 builds the floors from it). If it draws its own first frames, take
+  over at or after 127.6.
+
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
-  ?d=open4:1@6,vlan:30,dport:23     ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
+  ?d=open4:1@6,vlan:30,dport:23   stage 7: d=place7:4@3.5 (layer picked, 1..5 from the
+                                 bottom, at seconds into the stage); repeat for more:
+                                 d=place7:2@3,place7:21@6 (every pick so far, one digit each)
+      ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
   ?fail=3  or  ?fail=3:update
   Tests, from the repository root: node --test paquete/_tests/*.test.mjs

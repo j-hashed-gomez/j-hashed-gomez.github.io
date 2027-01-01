@@ -95,15 +95,21 @@ Becomes   Each service flies, whole and lit, to a stretch of an image layer of t
           lies down in it, the lowest layer first.
 
 7. 2021 · RED HAT, OPENSHIFT · 16 s — the image
-Rhythm    Precise: one layer, one beat.
-Palette   Deep reds and warm white on black.
-Light     A lit edge on each layer as it seats.
-Shots     0 high, looking down the stack · 4.4 left third · 8-16 level, right third.
-Action    Place the layers in order. Wrong order: the build fails on that layer.
-Record    Seen from straight above, the seven layers click into one square shaft around the
-          cube; the container starts and a single ring of light runs down all of them.
-Sound     A deeper note for each layer; a chord when the container runs.
-Becomes   Layers drop to the ground as floor plates and the floors raise a city.
+Rhythm    Precise: one layer, one beat; then it runs.
+Palette   Iron, steel, brass, deep red lacquer and warm white on black.
+Light     A dark studio: soft box overhead, red from one side; each joint glows as it closes.
+Shots     0-3 the frames close into five layers that wait around the packet · the camera climbs
+          and closes in as they seat · straight down the shaft for the run.
+Action    Place the layers, bottom first: tap one. Click or Space places the next right one.
+          Wrong one: it hangs jammed over the gap and shows the real error (no shell, no pip,
+          no module, no file), goes back, and the right one goes down.
+Record    The lid latches; a band of light runs down the image, and the movement under the
+          packet starts: a toothed rim turns, a balance beats. The image carries the SHA-256
+          of its manifest; each layer the SHA-256 of its own instruction.
+Sound     A deeper note and two latches for each layer; a clank for a wrong one; a chord and
+          a ticking movement when it runs.
+Becomes   The image is cut into floor plates that slap flat into a street grid, and the floors
+          shoot up into the city.
 
 8. 2022 · INGRAM MICRO CLOUD, SRE TECHNICAL LEAD · 18 s — the city at night
 Rhythm    Living calm, a fall, an alarm that spreads, recovery.
