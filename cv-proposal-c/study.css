@@ -1,0 +1,142 @@
+@font-face { font-family: Serif4; src: url(stills/serif.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+@view-transition { navigation: auto; }
+:root { --paper: #f4f1ea; --ink: #14171f; --soft: #50545e; --rule: #d6d0c3; --night: #04060d; --link: #1744b8; --ok: #0b6b3a;
+  --serif: Serif4, Charter, Cambria, serif; --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; --pad: clamp(20px, 4vw, 56px); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--paper); color: var(--ink); font: 400 clamp(17px, 1.25vw, 19px)/1.5 var(--serif); }
+a { color: var(--link); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+img { display: block; }
+
+.bar { display: flex; justify-content: space-between; align-items: center; height: 56px; padding: 0 var(--pad); font: 13px/1 var(--mono); border-bottom: 1px solid var(--rule); }
+.bar nav { display: flex; gap: 4px; } .bar nav a { color: var(--ink); padding: 12px 10px; }
+.ok b { color: var(--ok); margin-right: .8em; }
+
+.btn { display: inline-flex; align-items: center; gap: .6em; min-height: 48px; padding: 0 24px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); font: 600 16px/1 var(--serif); text-decoration: none; cursor: pointer; }
+.btn.ghost { background: none; color: var(--ink); }
+.btn.light { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.btn.line { background: none; border-color: var(--paper); color: var(--paper); }
+.doors { display: flex; flex-wrap: wrap; gap: 10px; font-style: normal; }
+.btn small { font: 12px var(--mono); color: var(--soft); }
+
+/* first screen: paper on the left, the night the request came through on the right */
+.hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-rows: 1fr auto; height: calc(100svh - 56px); min-height: 640px; }
+.who { align-self: center; padding: 24px var(--pad); container-type: inline-size; }
+h1 { font-weight: 640; font-size: clamp(44px, 14.2cqi, 124px); line-height: .94; letter-spacing: -.028em; }
+h1 span { display: block; }
+.role { margin-top: 24px; font-size: 1.45em; font-weight: 600; }
+.role small { display: inline-block; font-size: .72em; font-weight: 400; color: var(--soft); margin-left: .5em; }
+.lead { max-width: 34em; margin-top: 8px; color: var(--soft); }
+.status { margin-top: 24px; font-weight: 600; color: var(--ok); }
+.status::before { content: ""; display: inline-block; width: .55em; height: .55em; margin-right: .6em; border-radius: 50%; background: currentColor; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.meta { margin-top: 16px; font: 13px/1.8 var(--mono); color: var(--soft); }
+
+.night { position: relative; background: var(--night); color: var(--paper); min-height: 0; }
+.night picture, .night img { width: 100%; height: 100%; }
+.night img { object-fit: cover; }
+.door { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 24px; font-style: italic; background: linear-gradient(transparent, var(--night) 70%); }
+
+/* the cube, in CSS alone: it sits on the seam, between the night and the page */
+.cube-wrap { --s: 132px; position: absolute; left: calc(var(--s) / -2); top: 12%; width: var(--s); height: var(--s); perspective: 700px; }
+.cube { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(-18deg) rotateY(-28deg); }
+.cube i { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); place-items: center; padding: 9%; font-style: normal; background: rgb(6 30 44 / .82); border: 1px solid #7fe9ff; box-shadow: inset 0 0 24px rgb(80 220 255 / .35); }
+.cube b { font: 600 calc(var(--s) * .095)/1 var(--mono); color: #eafcff; }
+.cube .f { transform: translateZ(calc(var(--s) / 2)); }
+.cube .bk { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); }
+.cube .r { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)); }
+.cube .l { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); }
+.cube .t { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); }
+.cube .bt { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); }
+
+/* forty years to scale: each segment is as wide as the months it lasted */
+.ruler { grid-column: 1 / -1; display: flex; padding: 0 var(--pad) 12px; border-top: 1px solid var(--rule); }
+.ruler a { position: relative; flex: var(--m) 1 0; min-width: 0; padding: 20px 0 6px; font: 11px/1 var(--mono); color: var(--ink); text-decoration: none; }
+.ruler a::before { content: ""; position: absolute; left: 0; right: 2px; top: 8px; height: 6px; background: var(--c); }
+.ruler a.gap::before { height: 0; border-top: 2px dashed #8b8577; top: 10px; }
+.ruler a:hover::before, .ruler a:focus-visible::before { top: 4px; height: 14px; }
+.ruler em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ruler span { white-space: nowrap; } .ruler .short { visibility: hidden; } /* a year that would collide with the next */
+.ruler a:last-child span { position: absolute; right: 0; }
+.print-only { display: none; }
+
+/* one job */
+.trace { padding: 24px var(--pad) 0; font: 13px var(--mono); }
+.job { display: grid; grid-template-columns: 44px minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: 32px; padding: 32px 0 32px var(--pad); }
+.near { padding: 16px var(--pad) 16px calc(var(--pad) + 76px); font-size: 14px; border-block: 1px solid var(--rule); }
+.near a { color: var(--soft); text-decoration: none; } .near b { color: var(--c); font-size: 24px; font-weight: 300; margin-right: .5em; }
+.trace + .near { margin-top: 16px; }
+.spine { grid-row: 1 / -1; position: relative; }
+.spine > i { position: absolute; left: 21px; top: 0; bottom: -32px; width: 3px; background: var(--c); transform-origin: top; }
+.spine .rider { position: sticky; top: 45vh; height: 44px; }
+.spine .cube-wrap { --s: 30px; left: 7px; top: 7px; }
+.spine .cube i { background: #082436; } .spine .cube b { display: none; }
+.year { grid-column: 2; } .year b { display: block; font-size: clamp(64px, 8vw, 112px); font-weight: 300; line-height: .9; letter-spacing: -.04em; color: var(--c); }
+.year span { font: 13px var(--mono); color: var(--soft); }
+.text { grid-column: 2; padding-top: 32px; }
+h2 { overflow-wrap: anywhere; font-size: clamp(22px, 7vw, 1.75em); line-height: 1.1; font-weight: 640; }
+.co { margin: 6px 0 20px; font-weight: 600; color: var(--c); }
+.does { margin: 20px 0; list-style: none; } .does li { padding: 8px 0; border-top: 1px solid var(--rule); }
+.stack { font: 13px/1.9 var(--mono); color: var(--soft); }
+.window { grid-column: 3; grid-row: 1 / -1; align-self: start; position: sticky; top: 24px; }
+.window a { position: relative; display: block; background: var(--night); }
+.window picture, .window img { width: 100%; }
+.window img { height: min(calc(100vh - 48px), 820px); object-fit: cover; }
+.window .btn { position: absolute; right: 16px; bottom: 16px; }
+
+.scene { background: var(--night); color: var(--paper); }
+.scene img { width: 100vw; height: 100svh; object-fit: cover; }
+
+@media (max-width: 800px) {
+  .hero { display: flex; flex-direction: column; height: auto; min-height: 0; }
+  .who { padding-top: 14px; padding-bottom: 14px; align-self: stretch; }
+  h1 { font-size: 15.4cqi; }
+  .role { margin-top: 14px; font-size: 1.25em; } .status { margin-top: 14px; }
+  .who .lead { display: none; } .role small { margin-left: 0; }
+  .actions { margin-top: 12px; } .meta { margin-top: 10px; }
+  .night img { height: auto; aspect-ratio: 780 / 520; }
+  .door { position: static; background: none; padding: 0 var(--pad) 16px; } .door > span:first-child { font-size: .95em; }
+  .cube-wrap { --s: 60px; left: auto; right: 20px; top: -30px; }
+  .ruler { padding-top: 4px; } .ruler span { display: none; } .ruler a:first-child span, .ruler a:last-child span { display: block; }
+  .near { padding-left: 42px; }
+  .job { grid-template-columns: 20px minmax(0, 1fr); grid-template-rows: none; column-gap: 14px; padding: 24px 0 32px 8px; }
+  .year, .text { padding-right: 20px; }
+  .spine { grid-row: 1 / span 3; } .spine > i { left: 9px; } .spine .cube-wrap { --s: 18px; left: 1px; right: auto; top: 0; }
+  .year, .text, .window { grid-column: 2; }
+  .window { grid-row: 2; position: static; margin-top: 20px; }
+  .window img { height: auto; aspect-ratio: 4 / 4.2; }
+}
+
+/* motion only for those who have not asked for less, and only where the browser drives it from the scroll */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .cube { animation: turn linear both; animation-timeline: scroll(root); }
+    @keyframes turn { to { transform: rotateX(-18deg) rotateY(332deg); } }
+    .spine > i { animation: draw linear both; animation-timeline: view(); animation-range: entry 0% cover 55%; }
+    @keyframes draw { from { transform: scaleY(0); } }
+    .window a { animation: open linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+    @keyframes open { from { clip-path: inset(38% 12%); } to { clip-path: inset(0); } }
+  }
+}
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html { background: #fff; font-size: 10pt; }
+  .bar, .night, .ruler, .actions, .who .lead { display: none; }
+  .hero { display: block; height: auto; min-height: 0; } .who { padding: 0; }
+  h1 { font-size: 28pt; } h1 span { display: inline; }
+  .role, .status { margin-top: 4pt; font-size: 11pt; } .meta { margin-top: 2pt; font-size: 8pt; }
+  .print-only { display: block; } .print-only h2 { font-size: 12pt; margin-top: 10pt; border-top: .5pt solid #999; padding-top: 5pt; break-after: avoid; }
+  .print-only .co { margin: 0 0 2pt; color: #333; } .print-only ul { padding-left: 12pt; } .print-only .stack { font-size: 8pt; }
+}
+
+/* keep the doors off the route, and bring the phone still close enough to read the cube */
+.night picture { display: block; height: calc(100% - 118px); }
+@media (max-width: 800px) {
+  .night picture { height: auto; }
+  .window a { overflow: hidden; }
+  .window img { transform: scale(1.35); transform-origin: 50% 40%; }
+  .window .btn { z-index: 1; }
+}
+@media print { .night picture { display: none; } }
