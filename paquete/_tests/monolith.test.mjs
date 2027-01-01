@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BLOCK, GROUND, STRIKE, AUTO, FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, WAVES, SKEW, LAYERS,
   cubes, skew, throwOf, services, slots, assign, links, snaps, replicas, route, asked, folds,
-  BEAT, LEAVE, SPREAD, CARRY, SWAP, BUILT,
+  BEAT, LEAVE, SPREAD, FORM, PEEL, LAY, CARRY, SWAP, BUILT,
 } from '../scenes/06-monolith.layout.js';
 import { fracture, seams } from '../scenes/06-monolith.maps.js';
 import { dash, crackAt, impact, squash } from '../scenes/06-monolith.js';
@@ -117,7 +117,10 @@ test('the handover: services leave in turn, from the lowest layer up, and are la
   const to = folds(groups, places);
   // the beat that ends the ordering comes before anything leaves
   assert.ok(AUTO + BURST + BEAT < LEAVE);
-  assert.ok(to.go.every((t) => t >= LEAVE && t <= LEAVE + SPREAD));
+  assert.ok(to.form.every((t) => t >= LEAVE && t <= LEAVE + SPREAD));
+  // every rank is complete before it moves on, and no two services share a place in one
+  assert.ok(LEAVE + SPREAD + FORM <= PEEL + 0.3 && to.go.every((t) => t >= PEEL && t + LAY <= BUILT + 1e-9));
+  assert.equal(new Set(to.rank.map((p) => p.join())).size, groups.length);
   // built, then carried to its own anchor, then handed over, all while this scene is still drawn
   assert.ok(BUILT < CARRY[1] && CARRY[0] < CARRY[1] && CARRY[1] <= SWAP);
   assert.ok(SWAP + 0.4 < STAGES[5].dur + 2);
