@@ -1,6 +1,6 @@
 // The Monolith's sound, all synthesised: nothing, a blow, a heavier one, the burst, and then
 // many small things falling into step. Events fire as the scene's clock passes them.
-import { FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, SCALES } from './06-monolith.layout.js';
+import { FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, SCALES, PEEL, STEP, LAY, LAYERS, REBORN, dieAt } from './06-monolith.layout.js';
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 const note = (step, base = 220) => base * Math.pow(2, SCALE[step % SCALE.length] / 12);
@@ -123,6 +123,15 @@ export function createSound(docks) {
         if (k % 4 === 0) tone(a, 0, 82.4, 80, 0.7, 0.09);
       } });
     }
+    // one service dies, low and short, and another comes up in its place
+    const died = dieAt(s);
+    list.push({ at: died, play: (a) => { tone(a, 0, 190, 70, 0.6, 0.07, 'triangle'); grit(a, 0, 'lowpass', 900, 150, 0.4, 0.06); } });
+    for (let k = 0; k < 4; k++) list.push({ at: died + REBORN + k * 0.22, play: (a) => tone(a, 0, note(k, 523), note(k, 523), 0.18, 0.025, 'triangle') });
+    // each frame snaps shut on its beat, a step higher than the one under it
+    LAYERS.forEach((_, l) => list.push({ at: PEEL + l * STEP + LAY, play: (a) => {
+      grit(a, 0, 'bandpass', 2400, 1600, 0.05, 0.09, 5);
+      tone(a, 0, note(l, 220), note(l, 220) * 0.99, 0.2, 0.05, 'triangle', 0.003);
+    } }));
     return list;
   }
 
