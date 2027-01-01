@@ -119,12 +119,15 @@ Becomes   Towers come apart into packets that file into lanes.
 9. 2025 · CLOUDAPPI, DEVOPS MANAGER · 15 s — many
 Rhythm    Quick and musical.
 Palette   Teal and violet on black.
-Light     Each packet carries its own; lanes are drawn by their traffic.
-Shots     0 above the lanes · 4.6 close, left third · 7.4-15 pulled back, right third.
-Action    Deal your copies across the clients. One left unattended queues up until served.
-Record    One cube becomes a formation that splits, in step, into every lane.
-Sound     A rhythm that gains a voice with each lane.
-Becomes   The five lanes twist round each other into a braid and close into one strand.
+Light     Each copy carries its own bytes; the five destinations light when they are served.
+Shots     The copies peel out of the cube 1.6-4 · the whole floor, held still 4-11.4 · back
+          into one and away along the lanes 11.4-15.
+Action    Share the fifteen copies among five destinations (from 4.6; by itself at 7). All to
+          one: it floods, twelve copies queue behind the three it takes, the other four wait idle, and the
+          balancer shares them out again.
+Record    One cube becomes a formation, and all five are served on the same beat.
+Sound     A rhythm that gains a voice with each destination.
+Becomes   The five lanes twist round each other into a braid and close into one line.
 
 10. 2026 · CLOUDBLUE, OPEN END · 21 s — 200 OK
 Rhythm    Arrival, quiet, the long pull back, the answer.

@@ -18,7 +18,8 @@ ctx
 The object you return (all members optional)
   look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
   style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
-  cue                the single action: { id, hint, from, auto, hold?, value?, quiet? }
+  cue                the single action: { id, hint, from, auto, hold?, value?, quiet?, strict?, still? }
+                       still  the scene has framed itself round the hint: no re-framing for it
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
                        auto  seconds when it happens by itself (Infinity: only by hand)
@@ -102,6 +103,19 @@ Handover from stage 8 to stage 9 (the city becomes the coordinated packets)
   A stage 9 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.fleet. fleetForm, laneAt, matterSeeds, packetsOf and lanesOf in scenes/08-city.js
   read that form; if the order or sizes of its boxes change, check them (city.test.mjs does).
+
+What stage 9 does with what stage 8 hands over
+  The boxes of WORLDS.fleet are left where stage 8 puts them. The engine draws them until
+  t = 145.6, when stage 9 takes them over with a second shared-matter mesh (same shader, same
+  order, same seeds: scenes/09-fleet.braid.js) and returns matter:false from then on.
+
+Handover from stage 9 to stage 10 (the lanes become the road)
+  Stage 10 receives its matter('in'), WORLDS.line (scenes/worlds.js, seed 109), unchanged.
+  Stage 9 braids the five lanes it received into five rails and has every box exactly where
+  that form has it by 1.6 s into stage 10 (t = 160.6); its own drawing is gone by then. The
+  pieces are paired inside each quality cut (55%, 80%, 100%), so a lighter draw keeps the
+  same boxes at both ends. WORLDS.line can change, as long as both sides use the same one:
+  stage 9 builds it with the seed and ctx.vertical that stage 10 uses.
 
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
