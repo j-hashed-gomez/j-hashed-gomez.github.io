@@ -271,7 +271,7 @@ void main() {
   float edge = 1.0 - smoothstep(0.0, w, mid);
 
   float diff = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, v)), 0.0), 3.0);
   float spec = pow(max(dot(reflect(-v, n), normalize(vec3(0.3, 0.5, -0.8))), 0.0), 24.0);
   vec3 base = vColor.rgb;
   // tiny pieces would be all edge: fade the line instead of letting it sparkle

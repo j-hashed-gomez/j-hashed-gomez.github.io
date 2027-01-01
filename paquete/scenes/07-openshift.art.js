@@ -303,7 +303,7 @@ void main() {
   vec3 key = normalize(vec3(-0.5, 0.8, 0.42));
   float nl = max(dot(n, key), 0.0);
   float nv = max(dot(n, V), 0.0);
-  vec3 fres = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
+  vec3 fres = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(max(1.0 - nv, 0.0), 5.0);
   vec3 R = reflect(-V, n);
   vec3 H = normalize(key + V);
   float shine = 2.0 / max(rough * rough * rough, 0.002);
@@ -322,10 +322,10 @@ void main() {
   float seam = smoothstep(0.13, 0.0, vObj.y) * (1.0 - on.y);
   col += vec3(1.0, 0.25, 0.1) * seam * uSeam * 1.7 + vec3(1.0, 0.55, 0.3) * uSeam * uSeam * 0.05;
   // refused: the whole piece takes on the alarm, without blinking
-  col = mix(col, col * vec3(1.6, 0.35, 0.3) + vec3(0.16, 0.004, 0.0) * (0.4 + pow(1.0 - nv, 2.0) * 1.8), uJam);
+  col = mix(col, col * vec3(1.6, 0.35, 0.3) + vec3(0.16, 0.004, 0.0) * (0.4 + pow(abs(1.0 - nv), 2.0) * 1.8), uJam);
   // it starts: one band of light runs down the whole image
-  float band = exp(-pow((vPos.y - uRunY) * 3.2, 2.0));
-  col += vec3(1.0, 0.7, 0.46) * band * uRun * (0.18 + pow(1.0 - nv, 2.0) * 0.5 + inside * 0.3);
+  float band = exp(-pow(abs((vPos.y - uRunY) * 3.2), 2.0));
+  col += vec3(1.0, 0.7, 0.46) * band * uRun * (0.18 + pow(abs(1.0 - nv), 2.0) * 0.5 + inside * 0.3);
   // and once running, a low warm light stays in the shaft
   col += vec3(0.5, 0.17, 0.07) * inside * uLive * 0.14;
   // cut into floor plates: the cut lines open before it comes apart
@@ -387,7 +387,7 @@ void main() {
   // the shadow of what stands on it
   col *= 1.0 - uShade * 0.86 * (1.0 - smoothstep(3.4, 6.2, box));
   // the shock of a layer seating
-  float ring = exp(-pow((box - uRing) * 3.5, 2.0));
+  float ring = exp(-pow(abs((box - uRing) * 3.5), 2.0));
   col += vec3(1.0, 0.38, 0.22) * ring * uRingA * 0.16;
   float fade = 1.0 - smoothstep(11.0, 24.0, d);
   gl_FragColor = vec4(col, uAlpha * fade);
@@ -566,7 +566,7 @@ float noise(vec2 p) {
 vec3 facade(vec3 n, vec3 V, vec2 grid, vec2 fw, vec2 flat_, float arris, float af) {
   float seed = vCityI.x, tower = vCityI.y;
   float diff = max(dot(n, normalize(vec3(-0.55, 0.62, 0.56))), 0.0);
-  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
+  float fres = 0.04 + 0.96 * pow(abs(1.0 - max(dot(n, V), 0.0)), 4.0);
   vec3 R = reflect(-V, n);
   vec3 sky = mix(vec3(0.030, 0.045, 0.095), vec3(0.004, 0.010, 0.030), smoothstep(0.0, 0.6, R.y));
   vec3 col;
@@ -654,7 +654,7 @@ void main() {
   float edge = 1.0 - smoothstep(0.0, w, mid);
   edge *= mix(0.3, 1.0, smoothstep(3.0, 9.0, vPx));
   float diff = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, v)), 0.0), 3.0);
   float spec = pow(max(dot(reflect(-v, n), normalize(vec3(0.3, 0.5, -0.8))), 0.0), 24.0);
   vec3 base = vColor.rgb;
   vec3 col = base * (0.10 + uKey * diff * 0.55) + uRim * (fres * 0.05 + spec * 0.18);

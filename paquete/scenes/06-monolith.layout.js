@@ -298,7 +298,8 @@ export function victim(list, portrait = false) {
 export function named(list, hubs, dead, portrait = false) {
   const out = [{ service: dead, text: 'auth' }];
   const spots = portrait ? [[-6, 16], [6, 22], [-5, 4], [6, 2], [0, 28]] : [[-11, 14], [13, 17], [-8, 4], [15, 4], [1, 20]];
-  const wants = [['api', 0], ['db', 1], ['queue', 2], ['cache', 3], ['search', 0]];
+  // (a phone has no room for the last two: they fall under the header or off the side)
+  const wants = [['api', 0], ['db', 1], ['queue', 2], ['cache', 3], ['search', 0]].slice(0, portrait ? 3 : 5);
   wants.forEach(([text, kind], k) => {
     const free = list.map((_, i) => i).filter((i) => !out.some((o) => o.service === i) && (text === 'api' ? hubs.includes(i) : list[i].tier === 2 && list[i].kind === kind));
     const far = (i) => Math.hypot(list[i].c[0] - spots[k][0], list[i].c[1] - spots[k][1]);

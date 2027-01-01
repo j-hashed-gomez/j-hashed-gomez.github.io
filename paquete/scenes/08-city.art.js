@@ -215,7 +215,7 @@ void main() {
   float af = max(0.012, fwidth(arris) * 1.2);
 
   float diff = max(dot(n, normalize(vec3(-0.55, 0.62, 0.56))), 0.0);
-  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
+  float fres = 0.04 + 0.96 * pow(abs(1.0 - max(dot(n, V), 0.0)), 4.0);
   vec3 R = reflect(-V, n);
   vec3 sky = mix(vec3(0.030, 0.045, 0.095), vec3(0.004, 0.010, 0.030), smoothstep(0.0, 0.6, R.y));
 
@@ -241,7 +241,7 @@ void main() {
       dead = smoothstep(0.0, 0.07, uU - ${f(FAIL)} - (11.0 - vFloor) * ${f(CUT)}) * (1.0 - step(0.001, born));
     }
     float mine = vKind < 3.5 ? uTargets.x : uTargets.y;
-    if (vKind > 2.5 && mine > 0.5) pulse = exp(-pow((uU - uLand - (11.0 - vFloor) * 0.035 - 0.1) / 0.18, 2.0)) * step(uLand, uU);
+    if (vKind > 2.5 && mine > 0.5) pulse = exp(-pow(abs((uU - uLand - (11.0 - vFloor) * 0.035 - 0.1) / 0.18), 2.0)) * step(uLand, uU);
   }
 
   vec3 col;
@@ -343,7 +343,7 @@ void main() {
 
   // the blow: for a moment the street round it is lit by what bursts out of it
   float since_ = uU - ${f(IMPACT)};
-  float blow = step(0.0, since_) * smoothstep(0.0, 0.07, since_) * exp(-since_ * 3.5);
+  float blow = step(0.0, since_) * smoothstep(0.0, 0.07, since_) * exp(-max(since_, 0.0) * 3.5);
   vec2 from_ = vPos.xz - vec2(0.0, TRIO_Z);
   col += vec3(1.0, 0.42, 0.2) * blow * 0.22 / (1.0 + dot(from_, from_) * 0.018) * (1.0 - uMirror);
 
@@ -423,12 +423,12 @@ void main() {
   float far = abs(p.x - uFrom) + abs(p.y - TRIO_Z);
   float street = max(road, plaza * 0.35);
   float going = step(0.01, uHeal) * (1.0 - smoothstep(13.9, 15.3, uU));
-  float clear_ = exp(-pow((far - uHeal) / 3.0, 2.0)) * going * (1.0 - smoothstep(100.0, 140.0, uHeal));
+  float clear_ = exp(-pow(abs((far - uHeal) / 3.0), 2.0)) * going * (1.0 - smoothstep(100.0, 140.0, uHeal));
   col += vec3(0.18, 0.72, 1.0) * clear_ * (street * 0.3 + 0.014);
   col += vec3(0.03, 0.5, 0.75) * street * going * (1.0 - smoothstep(uHeal - 8.0, uHeal, far)) * exp(-far / 45.0) * 0.07;
   // the blow
   float since_ = uU - ${f(IMPACT)};
-  float blow = step(0.0, since_) * smoothstep(0.0, 0.07, since_) * exp(-since_ * 3.5);
+  float blow = step(0.0, since_) * smoothstep(0.0, 0.07, since_) * exp(-max(since_, 0.0) * 3.5);
   vec2 hit_ = p - vec2(0.0, TRIO_Z);
   col += vec3(1.0, 0.4, 0.18) * blow * 0.2 / (1.0 + dot(hit_, hit_) * 0.03);
   // where the building went down
@@ -644,11 +644,11 @@ void main() {
   // the alarm: a head running down the link, red behind it
   float q = (uU - ${f(ALERT)} - (hop - 1.0) * ${f(HOP)}) / ${f(TRAVEL)};
   float bad = step(t, q);
-  float head = exp(-pow((t - q) * 7.0, 2.0)) * step(0.0, q) * step(q, 1.15);
+  float head = exp(-pow(abs((t - q) * 7.0), 2.0)) * step(0.0, q) * step(q, 1.15);
   // and the same way back once something answers
   float h = (uU - uLand - 0.25 - (hop - 1.0) * 0.22) / 0.3;
   float good = step(t, h);
-  float front = exp(-pow((t - h) * 6.0, 2.0)) * step(0.0, h) * step(h, 1.15);
+  float front = exp(-pow(abs((t - h) * 6.0), 2.0)) * step(0.0, h) * step(h, 1.15);
   vec3 col = mix(vec3(0.05, 0.34, 0.6) * 0.3, vec3(1.0, 0.05, 0.025) * 0.5, bad);
   col = mix(col, vec3(0.12, 0.85, 0.62) * 0.5, good);
   col += vec3(1.0, 0.35, 0.2) * head * 1.2 * (1.0 - good) + vec3(0.6, 1.0, 0.9) * front * 0.45;

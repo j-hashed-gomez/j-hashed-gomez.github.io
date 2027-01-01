@@ -49,7 +49,7 @@ void main() {
   vec2 d = min(vUv, 1.0 - vUv) * vec2(uSize.x, uSize.y * uCut);
   float edge = 1.0 - step(0.03, min(d.x, d.y));
   float bar = 1.0 - step(0.08, vUv.x * uSize.x);
-  float at = exp(-pow((vW.y - uScanY) * 5.0, 2.0)) * uScan * uLit;
+  float at = exp(-pow(abs((vW.y - uScanY) * 5.0), 2.0)) * uScan * uLit;
   vec3 glass = vec3(0.0042, 0.0048, 0.0085) + uColour * (0.004 + 0.006 * uLit) * (1.0 - vUv.y);
   vec3 col = mix(glass, t.rgb * 1.15, t.a * mix(0.3, 1.0, uLit));
   col = mix(col, uColour * (0.1 + 0.25 * uLit), edge * 0.85);
@@ -67,7 +67,7 @@ uniform float uK;
 varying vec2 vUv;
 void main() {
   float r = length(vUv - 0.5) * 2.0;
-  float at = exp(-pow((r - (0.1 + 0.86 * uK)) * 22.0, 2.0)) * (1.0 - uK) * (1.0 - uK);
+  float at = exp(-pow(abs((r - (0.1 + 0.86 * uK)) * 22.0), 2.0)) * (1.0 - uK) * (1.0 - uK);
   gl_FragColor = vec4(uColour * at * smoothstep(0.0, 0.08, uK), 1.0);
 }`;
 
@@ -96,7 +96,7 @@ void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(cameraPosition - vW);
   float key = max(dot(n, normalize(vec3(-0.5, 0.75, 0.42))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, V)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, V)), 0.0), 3.0);
   // black anodised metal: a cold key from above, the red of the wall from the sides
   vec3 col = vec3(0.35, 0.45, 0.75) * vLook.x * (0.0015 + key * key * key * 0.02);
   float gloss = pow(max(dot(reflect(-V, n), normalize(vec3(-0.3, 0.75, 0.55))), 0.0), 30.0);

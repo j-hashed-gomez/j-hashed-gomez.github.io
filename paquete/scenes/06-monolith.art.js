@@ -140,7 +140,7 @@ vec3 stone(vec3 rest, vec3 restN, vec3 N, vec3 T, vec3 B, vec3 pos) {
   vec3 key = normalize(vec3(-0.62, 0.55, 0.56));
   vec3 col = vec3(0.72, 0.82, 1.0) * albedo * (max(dot(n, key), 0.0) * 2.1 + 0.2 + 0.2 * n.y + max(-n.x, 0.0) * 1.9);
   vec3 R = reflect(-V, n);
-  float fres = 0.035 + 0.965 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  float fres = 0.035 + 0.965 * pow(max(1.0 - max(dot(n, V), 0.0), 0.0), 5.0);
   col += skyColor(vec3(R.x, abs(R.y), R.z)) * fres * gloss * 1.4;
   // a broad soft light beside the viewer: what makes a polished face read as a surface
   float soft = max(dot(R, normalize(vec3(-0.5, 0.34, 0.8))), 0.0);
@@ -166,7 +166,7 @@ float edgeLight(vec3 rest, vec3 restN) {
 
 vec3 haze(vec3 col, vec3 pos) {
   float d = length(uCam - pos);
-  float fog = 1.0 - exp(-pow(d / 190.0, 2.0));
+  float fog = 1.0 - exp(-pow(abs(d / 190.0), 2.0));
   return mix(col, skyColor(vec3(0.0, 0.06, -1.0)), fog);
 }
 `;
@@ -202,7 +202,7 @@ const RIM = /* glsl */`
 uniform float uRimK;
 vec3 rimLight(vec3 p, vec3 n, vec3 V) {
   float side = exp(-(${f(BLOCK.w / 2)} - abs(p.x)) * 0.9) + exp(-max(${f(GROUND + BLOCK.h)} - p.y, 0.0) * 0.9);
-  float graze = pow(1.0 - abs(dot(n, V)), 2.0);
+  float graze = pow(abs(1.0 - abs(dot(n, V))), 2.0);
   return vec3(0.16, 0.24, 0.52) * uRimK * (min(side, 1.0) * (0.35 + 0.65 * graze) + graze * 0.08);
 }
 `;
@@ -270,12 +270,12 @@ vec3 flight(float tb, out float o, out float e, out float freed, out float angle
     float k = clamp((tb - aSlot.w) / 0.45, 0.0, 1.0);
     o = 1.0; e = 1.0;
     size = ${f(NODE)} * aSvc.x * smoothstep(0.0, 0.6, k);
-    return mix(aVel.xyz, aSlot.xyz, 1.0 - pow(1.0 - k, 3.0)) + vec3(0.0, sin(uTime * 0.7 + aSlot.x * 0.23 + aSlot.y * 0.11) * 0.14, 0.0);
+    return mix(aVel.xyz, aSlot.xyz, 1.0 - pow(max(1.0 - k, 0.0), 3.0)) + vec3(0.0, sin(uTime * 0.7 + aSlot.x * 0.23 + aSlot.y * 0.11) * 0.14, 0.0);
   }
   size = full;
   if (tb <= 0.0) return rest;
   o = clamp((tb - ${f(ORDER)} - aSlot.w) / ${f(TRAVEL)}, 0.0, 1.0);
-  e = o < 0.5 ? 4.0 * o * o * o : 1.0 - pow(2.0 - 2.0 * o, 3.0) * 0.5;
+  e = o < 0.5 ? 4.0 * o * o * o : 1.0 - pow(max(2.0 - 2.0 * o, 0.0), 3.0) * 0.5;
   // it gives way from the blow outwards, not all at once
   float late = length(rest.xy - vec2(${f(STRIKE[0])}, ${f(STRIKE[1])})) * 0.0065 + fract(seed * 13.7) * 0.07;
   freed = max(tb - late * (1.0 - uCalm), 0.0);
@@ -413,7 +413,7 @@ void main() {
   vec3 scale = mix(vec3(size) * slim * mix(1.0, aMove.x, e1) * form * there, slab, e2);
   // and each frame, once closed, gives one small start
   float shut = uDepart - aGo - ${f(LAY)};
-  scale *= 1.0 + vec3(0.0, 1.6, 0.0) * step(0.0, shut) * exp(-shut * 11.0) * smoothstep(0.0, 0.05, shut) * step(0.5, e2);
+  scale *= 1.0 + vec3(0.0, 1.6, 0.0) * step(0.0, shut) * exp(-max(shut, 0.0) * 11.0) * smoothstep(0.0, 0.05, shut) * step(0.5, e2);
   // once the engine draws the layers, ours narrow away inside its rows
   scale *= aFold.w > 0.0 ? vec3(1.0, 1.0 - uGone, 1.0 - uGone) : vec3(1.0 - uGone, 1.0 - uGone, 1.0);
   scale *= 1.0 - step(0.999, uGone);
@@ -453,7 +453,7 @@ void main() {
   vNew = step(wait, died) * exp(-max(died - wait, 0.0) * 2.2) * (1.0 - e1);
   // the ranks above the packet are lit a little harder while they wait their turn
   vUpper = smoothstep(${f(PEEL - 0.2)}, ${f(PEEL + 0.25)}, uDepart) * step(${f(NEXT[1])}, aRank.y) * (1.0 - e2) * smoothstep(0.0, 0.3, e1);
-  vSnap = step(0.0, shut) * exp(-shut * 7.0) * smoothstep(0.0, 0.08, shut) * step(0.5, e2);
+  vSnap = step(0.0, shut) * exp(-max(shut, 0.0) * 7.0) * smoothstep(0.0, 0.08, shut) * step(0.5, e2);
   // where this point lies in its frame: across the three rows, and along the side
   vec3 q = position * slab;
   float along = aFold.w > 0.0 ? aFold.x + q.x : aFold.z + q.z;
@@ -472,14 +472,14 @@ void main() {
   float docked = tb - ${f(ORDER + TRAVEL)} - aSlot.w;
   if (aRest.w < 0.0) docked = tb - aSlot.w - 0.45;
   // a replica that has just been added stays lit for a few seconds
-  if (aRest.w < 0.0) act += step(0.0, docked) * exp(-docked * 0.45) * 1.1;
+  if (aRest.w < 0.0) act += step(0.0, docked) * exp(-max(docked, 0.0) * 0.45) * 1.1;
   // the beat: once all are in their places, the whole system lights at once
   float beat = tb - ${f(BEAT)};
-  float together = step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-beat * 2.4) * step(0.001, uBurst);
+  float together = step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-max(beat, 0.0) * 2.4) * step(0.001, uBurst);
   // and it lights again as it arrives in its layer
   float home = uDepart - aGo - ${f(LAY)};
-  vAct = (min(act, 1.4) * (0.35 + 0.65 * mine) + step(0.0, docked) * exp(-docked * 4.0) * 0.9 + together * 1.2
-    + step(0.0, home) * exp(-home * 4.0) * 0.8) * smoothstep(0.85, 1.0, o) * (1.0 - e2);
+  vAct = (min(act, 1.4) * (0.35 + 0.65 * mine) + step(0.0, docked) * exp(-max(docked, 0.0) * 4.0) * 0.9 + together * 1.2
+    + step(0.0, home) * exp(-max(home, 0.0) * 4.0) * 0.8) * smoothstep(0.85, 1.0, o) * (1.0 - e2);
   gl_Position = projectionMatrix * viewMatrix * vec4(world + modelMatrix[3].xyz, 1.0);
 }`;
 
@@ -525,7 +525,7 @@ varying float vA;
 void main() {
   float t = uBurst - aAt.x;
   float beat = uBurst - ${f(BEAT)};
-  vA = (step(0.0, t) * smoothstep(0.0, 0.1, t) * exp(-t * 4.5) * 0.5 + step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-beat * 3.0) * 0.28)
+  vA = (step(0.0, t) * smoothstep(0.0, 0.1, t) * exp(-max(t, 0.0) * 4.5) * 0.5 + step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-max(beat, 0.0) * 3.0) * 0.28)
     * step(uDepart, ${f(LEAVE)});
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -592,7 +592,7 @@ void main() {
   vec3 n = normalize(vN);
   float key = max(dot(n, normalize(vec3(-0.62, 0.55, 0.56))), 0.0);
   float back = max(dot(n, normalize(vec3(0.0, 1.6, -14.0) - vPos)), 0.0);
-  float rim = pow(1.0 - abs(dot(n, normalize(uCam - vPos))), 3.0);
+  float rim = pow(max(1.0 - abs(dot(n, normalize(uCam - vPos))), 0.0), 3.0);
   vec3 col = vec3(0.55, 0.62, 0.78) * (0.012 + key * key * 0.06) + vec3(1.0, 0.46, 0.13) * back * back * uHeat * 0.16 + vec3(0.025, 0.04, 0.07) * rim;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -657,12 +657,12 @@ void main() {
     float far = length(to);
     float glow = exp(-tb * 0.6) * smoothstep(0.0, 0.12, tb);
     float facing = max(dot(n, to / max(far, 0.01)), 0.0);
-    col += vec3(0.06, 0.12, 0.24) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * smoothstep(0.3, 1.2, tb);
+    col += vec3(0.06, 0.12, 0.24) * pow(max(1.0 - max(dot(n, V), 0.0), 0.0), 3.0) * smoothstep(0.3, 1.2, tb);
     col += WARM * facing * facing * glow * uBright * 1.4 / (1.0 + far * far * 0.022);
     if (vInner > 0.5) {
       vec2 uv = abs(vRestN.z) > 0.5 ? vRest.xy : abs(vRestN.x) > 0.5 ? vRest.zy : vRest.xz;
       float a = texture2D(uNoise, uv / 9.0).b, b = texture2D(uNoise, uv / 2.3 + 0.4).b;
-      float vein = pow(1.0 - clamp(abs(a - 0.5) * 7.0, 0.0, 1.0), 3.0) * (0.3 + b);
+      float vein = pow(max(1.0 - clamp(abs(a - 0.5) * 7.0, 0.0, 1.0), 0.0), 3.0) * (0.3 + b);
       col += WARM * vein * glow * uBright * uBright * 1.15 * exp(-length(vRest - heart) * 0.11);
     }
   }
@@ -673,12 +673,12 @@ void main() {
   // while they are on their way they are plain dark masses: the grain of the rock would
   // only be noise on something that thin and moving
   float side = max(dot(n, normalize(vec3(-0.75, 0.4, 0.5))), 0.0);
-  vec3 plain = vec3(0.0025, 0.0033, 0.0062) + vec3(0.012, 0.016, 0.03) * side + vec3(0.035, 0.05, 0.095) * pow(1.0 - abs(dot(n, V)), 3.0);
+  vec3 plain = vec3(0.0025, 0.0033, 0.0062) + vec3(0.012, 0.016, 0.03) * side + vec3(0.035, 0.05, 0.095) * pow(max(1.0 - abs(dot(n, V)), 0.0), 3.0);
   // chiselled, in broad strokes
   plain *= 0.55 + 0.9 * texture2D(uNoise, vec2(vRest.x + vRest.z * 0.7, vRest.y * 0.55) / 11.0).b;
   col = mix(col, plain, vAway * 0.7);
   // the red of the beam, evenly, leaving the stone by its faces before its arrises
-  col += vec3(1.0, 0.04, 0.085) * vHeat * (vHeat * vHeat * 0.3 + 0.07 * pow(1.0 - abs(dot(n, V)), 2.0) + 0.01);
+  col += vec3(1.0, 0.04, 0.085) * vHeat * (vHeat * vHeat * 0.3 + 0.07 * pow(abs(1.0 - abs(dot(n, V))), 2.0) + 0.01);
   col += rimLight(vPos, n, V);
   // those still waiting their turn fall back into the dark, so that the ones flying stand out
   col *= 1.0 - 0.25 * smoothstep(0.7, 1.7, tb) * (1.0 - smoothstep(0.0, 0.12, vO));
@@ -695,7 +695,7 @@ void main() {
     vec3 tone = mix(WARM, cool, smoothstep(0.35, 1.0, vO));
     col += tone * line * (0.035 + 0.3 * order) * smoothstep(0.05, 0.6, tb);
     vec3 R = reflect(-V, n);
-    float fres = pow(1.0 - max(dot(n, V), 0.0), 4.0);
+    float fres = pow(abs(1.0 - max(dot(n, V), 0.0)), 4.0);
     float lit = max(dot(n, normalize(vec3(-0.5, 0.7, 0.5))), 0.0);
     vec3 body = vec3(0.006, 0.011, 0.026) + cool * (0.075 + lit * 0.15) + max(n.y, 0.0) * cool * 0.12
       + cool * fres * 0.3 + vec3(0.5, 0.7, 1.0) * pow(max(dot(R, normalize(vec3(-0.4, 0.5, 0.75))), 0.0), 30.0) * 0.5;
@@ -766,7 +766,7 @@ void main() {
   vec3 n = normalize(vec3((wet.r - 0.5) * 0.07 + (fine.r - 0.5) * 0.05, 1.0, (wet.g - 0.5) * 0.07 + (fine.g - 0.5) * 0.05 + (ripple.g - 0.5) * 0.09));
   vec3 R = reflect(-V, n);
   R.y = abs(R.y);
-  float fres = 0.05 + 0.95 * pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
+  float fres = 0.05 + 0.95 * pow(max(1.0 - clamp(V.y, 0.0, 1.0), 0.0), 5.0);
   float gloss = smoothstep(0.3, 0.7, wet.b);
   // the far warm line comes back broken by the water, never as a flat band
   vec3 refl = skyColor(vec3(R.x, R.y + 0.015 + abs(fine.b - 0.5) * 0.22, R.z));
@@ -801,9 +801,9 @@ void main() {
   float from = length(vPos.xz - vec2(0.0, FRONT - 6.0));
   float t1 = uBurst, t2 = uBurst - ${f(BEAT)};
   float wave = (from - t1 * 42.0) / (1.2 + t1 * 2.0);
-  col += vec3(1.0, 0.55, 0.2) * step(0.0, t1) * exp(-wave * wave) * exp(-t1 * 1.5) * 0.24;
+  col += vec3(1.0, 0.55, 0.2) * step(0.0, t1) * exp(-wave * wave) * exp(-max(t1, 0.0) * 1.5) * 0.24;
   wave = (from - t2 * 30.0) / 2.2;
-  col += vec3(0.1, 0.4, 1.0) * step(0.0, t2) * exp(-wave * wave) * exp(-t2 * 1.4) * 0.16;
+  col += vec3(0.1, 0.4, 1.0) * step(0.0, t2) * exp(-wave * wave) * exp(-max(t2, 0.0) * 1.4) * 0.16;
   float far = length(vPos.xz - uCam.xz);
   col = mix(col, skyColor(vec3(0.0, 0.05, -1.0)) * 0.7, smoothstep(50.0, 420.0, far));
   float solidness = mix(0.8, 1.0, smoothstep(30.0, 90.0, far));
@@ -980,9 +980,9 @@ void main() {
   vec3 col = vec3(0.55, 0.65, 0.9) * (0.004 + key * key * 0.04) * (0.4 + 1.2 * grain);
   // what the system above it casts down: order standing on ruin
   col += vec3(0.01, 0.05, 0.17) * max(n.y, 0.0) * uBlue;
-  col += vec3(0.05, 0.16, 0.4) * pow(1.0 - abs(dot(n, V)), 4.0) * 0.35 * uBlue;
+  col += vec3(0.05, 0.16, 0.4) * pow(abs(1.0 - abs(dot(n, V))), 4.0) * 0.35 * uBlue;
   // and what was inside, still hot in the cracks of it
-  float vein = pow(1.0 - clamp(abs(texture2D(uNoise, (vPos.xz * 1.3 + vPos.y) / 8.0).b - 0.5) * 8.0, 0.0, 1.0), 3.0);
+  float vein = pow(max(1.0 - clamp(abs(texture2D(uNoise, (vPos.xz * 1.3 + vPos.y) / 8.0).b - 0.5) * 8.0, 0.0, 1.0), 0.0), 3.0);
   col += WARM * vein * (0.12 + 0.9 * exp(-tb * 0.7)) * smoothstep(GROUND + 5.0, GROUND, vPos.y);
   col *= uFloor;
   gl_FragColor = vec4(col, 1.0);
@@ -1003,7 +1003,7 @@ void main() {
   float c = cos(aWhen.z), s = sin(aWhen.z);
   vec3 p = aPad.xyz + vec3(q.x * c + q.y * s, sin(uBurst * 0.7 + aPad.x * 0.23) * 0.1, q.y * c - q.x * s);
   vA = open * (1.0 - smoothstep(aWhen.y - 0.1, aWhen.y + 0.25, uDepart));
-  vHot = step(0.0, t) * exp(-t * 3.5) + step(0.0, uBurst - ${f(BEAT)}) * exp(-(uBurst - ${f(BEAT)}) * 2.2);
+  vHot = step(0.0, t) * exp(-max(t, 0.0) * 3.5) + step(0.0, uBurst - ${f(BEAT)}) * exp(-max(uBurst - ${f(BEAT)}, 0.0) * 2.2);
   gl_Position = vA > 0.0 ? projectionMatrix * modelViewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
@@ -1069,9 +1069,9 @@ void main() {
   vec3 col = vec3(0.015, 0.075, 0.23) * tree * (0.5 + core) * (vInfo.w > 1.75 ? 3.0 : vInfo.w > 1.25 ? 2.0 : 0.8);
   // the snap of closing
   float age = uBurst - vInfo.x;
-  col += vec3(0.35, 0.65, 0.9) * step(0.0, age) * exp(-age * 6.0) * core;
+  col += vec3(0.35, 0.65, 0.9) * step(0.0, age) * exp(-max(age, 0.0) * 6.0) * core;
   float beat = uBurst - ${f(BEAT)};
-  col += vec3(0.2, 0.45, 0.75) * step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-beat * 2.4) * core;
+  col += vec3(0.2, 0.45, 0.75) * step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-max(beat, 0.0) * 2.4) * core;
   float p = pulse(fract(uTime * 0.42 - vInfo.z * 0.14 + vInfo.y), vS) * (vInfo.w < 0.75 ? 0.0 : 1.0);
   float p2 = pulse(fract(uTime * 0.27 - vInfo.z * 0.14 + vInfo.y * 2.7 + 0.5), vS);
   col += vec3(0.45, 0.8, 1.0) * p * core * 0.7 + vec3(0.1, 0.9, 0.65) * p2 * core * 0.4;
@@ -1142,7 +1142,7 @@ function createLabels(THREE, material, items) {
     { uSheet: { value: sheet }, uRows: { value: items.length } }));
   out.frustumCulled = false;
   out.renderOrder = 6;
-  return out;
+  return { mesh: out, sheet };
 }
 
 // A unit cube with its edges cut: 'aBevel' says which way each corner retreats.
@@ -1384,10 +1384,10 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
     const left = Math.min(...row.map((s) => targets.rank[s][0]));
     const digest = Array.from({ length: 6 }, () => Math.floor(hex() * 16).toString(16)).join('');
     items.push({ text: `sha256:${digest}…`, at: groups.every((g) => g.col < 5)
-      ? [next[0] + left + 1.6, next[1] + targets.rank[row[0]][1] + 1.25, next[2] + 1, 1]
+      ? [next[0] + left + 2.3, next[1] + targets.rank[row[0]][1] + 1.25, next[2] + 1, 1]
       : [next[0] + left - 3.4, next[1] + targets.rank[row[0]][1], next[2] + 1, 1], from: LEAVE + 0.5, to: PEEL + l * STEP });
   });
-  const labels = createLabels(THREE, material, items);
+  const { mesh: labels, sheet } = createLabels(THREE, material, items);
 
   // links
   const linkGeo = new THREE.InstancedBufferGeometry();
@@ -1479,7 +1479,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
     block, pieces, mirror, ground, sky, mist, dust, shards, puffs, lines, trails, asks, lands, lamps, heart, ruin, pads, labels,
     objects: [sky, ground, block, pieces, mirror, mist, puffs, shards, dust, lines, trails, asks, lands, lamps, heart, ruin, pads, labels],
     // the group only frees geometries and materials; the textures are ours to free
-    dispose() { grainMap.dispose(); facetMap.dispose(); crackMap.dispose(); },
+    dispose() { grainMap.dispose(); facetMap.dispose(); crackMap.dispose(); sheet.dispose(); },
   };
 }
 

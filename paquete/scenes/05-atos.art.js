@@ -70,7 +70,7 @@ void main() {
   vec3 n = normalize(vec3((fine - 0.5) * 0.09, 1.0, (noise(vP.xz / vec2(3.1, 9.0)) - 0.5) * 0.16));
   vec3 R = reflect(-V, n);
   R.y = abs(R.y);
-  float fres = 0.06 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+  float fres = 0.06 + 0.94 * pow(abs(1.0 - clamp(V.y, 0.0, 1.0)), 4.0);
   float pool = smoothstep(0.3, 0.68, wet * 0.7 + fine * 0.3);
   vec3 col = vec3(0.0016, 0.0012, 0.0018) * (0.5 + fine);
   if (R.z < -0.02) {
@@ -225,8 +225,8 @@ void main() {
     // smoke rolling through it, and rays fanning from the two heads
     float s = texture2D(uNoise, vec2(p.x * 0.085 - uTime * 0.07, p.z * 0.16 + p.y * 0.2)).r;
     float rays = texture2D(uNoise, vec2((p.z + 0.4) / (abs(p.x) * 0.18 + 1.0) * 0.9, 0.31 + uTime * 0.012)).r;
-    sum += edge * exp(-pow(p.y / 0.55, 2.0)) * (0.1 + 2.1 * smoothstep(0.35, 0.75, s) * smoothstep(0.3, 0.8, rays));
-    core += edge * exp(-pow(p.y / 0.07, 2.0));
+    sum += edge * exp(-pow(abs(p.y / 0.55), 2.0)) * (0.1 + 2.1 * smoothstep(0.35, 0.75, s) * smoothstep(0.3, 0.8, rays));
+    core += edge * exp(-pow(abs(p.y / 0.07), 2.0));
   }
   vec3 col = ${RED} * sum * step_ * 0.15 + mix(${RED}, vec3(1.0, 0.55, 0.6), 0.5) * min(core * step_ * 0.16, 0.3);
   gl_FragColor = vec4(col * uScan, 1.0);
@@ -257,7 +257,7 @@ void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(uCamL - vP);
   float key = max(dot(n, normalize(vec3(-0.55, 0.7, 0.45))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, V)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, V)), 0.0), 3.0);
   // brushed black metal: the grain shows only where light catches it
   float grain = noise(vec2(vP.x * 0.9 + vP.z * 0.7, vP.y * 0.04));
   float fine = noise(vec2(vP.x * 0.07, vP.y * 1.7 + vP.z * 0.5));

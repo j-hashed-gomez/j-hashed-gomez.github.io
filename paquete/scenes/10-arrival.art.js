@@ -403,7 +403,7 @@ void main() {
     if (k <= 0.0) vShow = 0.0;
   }
   // the answer passes under each era and lifts it, stone by stone
-  float lift = exp(-pow((era - uPulse + (fract(delay * 5.17) - 0.5) * 0.5) * 2.4, 2.0));
+  float lift = exp(-pow(abs((era - uPulse + (fract(delay * 5.17) - 0.5) * 0.5) * 2.4), 2.0));
   p.y += lift * (0.9 + 1.6 * fract(delay * 3.31)) * (1.0 - uCalm);
   // the shared matter never draws a piece thinner than two pixels: neither does what takes it over
   vPx = 100.0;
@@ -471,7 +471,7 @@ void main() {
   vec3 base = vC.rgb;
   float diff = max(dot(n, normalize(vec3(-0.45, 0.8, 0.42))), 0.0);
   float fill = max(dot(n, normalize(vec3(0.6, 0.1, 0.8))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, v)), 0.0), 3.0);
   float spec = pow(max(dot(reflect(-v, n), normalize(vec3(0.25, 0.55, -0.8))), 0.0), 20.0);
   int era = int(clamp(vEra, 0.0, 10.0) + 0.5);
   vec3 tint = uEra[era];
@@ -536,7 +536,7 @@ void main() {
   col = kind == ${LIGHT} ? col * (1.0 - 0.45 * uDusk) : col + (base * 0.18 + tint * 0.05) * uDusk;
 
   // the answer running the road from 1986 to you lights each era as it passes
-  float near = exp(-pow((vEra - uPulse) * 2.2, 2.0));
+  float near = exp(-pow(abs((vEra - uPulse) * 2.2), 2.0));
   col *= 1.0 + near * 0.8;
 
   // matter just received looks as the shared matter did, fog and all
@@ -563,7 +563,7 @@ varying float vS, vD;
 varying vec3 vN, vV, vW;
 void main() {
   // it swells where the answer is
-  float swell = exp(-pow((aS - uPulse) * 2.4, 2.0));
+  float swell = exp(-pow(abs((aS - uPulse) * 2.4), 2.0));
   vec3 p = position + normal * uWidth * (1.0 + swell * 2.0);
   if (uMirror > 0.5) p.y = 2.0 * uGroundY - p.y;
   vec4 w = modelMatrix * vec4(p, 1.0);
@@ -587,7 +587,7 @@ void main() {
   // packets still travelling it, slowly
   float t = fract(vD / 46.0 - uTime * 0.16);
   float packet = smoothstep(0.86, 0.985, t) * (1.0 - smoothstep(0.985, 1.0, t));
-  float answer = exp(-pow((vS - uPulse) * 3.0, 2.0));
+  float answer = exp(-pow(abs((vS - uPulse) * 3.0), 2.0));
   float ahead = 1.0 - smoothstep(9.05, 10.55, vS);
   vec3 col = c * core * (mix(0.07, 0.95, lit) + packet * lit * 1.5 * (1.0 - uMoving) + uAnswered * 0.35 * lit);
   col += vec3(1.0, 0.98, 0.95) * answer * 2.6 * lit;
@@ -613,7 +613,7 @@ void main() {
     vec2 d = vO.xz - uAt[i].xz;
     float l = length(d);
     float lit = smoothstep(uFront - 0.7, uFront + 0.3, float(i));
-    float answer = exp(-pow((float(i) - uPulse) * 1.6, 2.0));
+    float answer = exp(-pow(abs((float(i) - uPulse) * 1.6), 2.0));
     // a pool of its colour, and the ring it left where it happened
     col += uEra[i] * lit * (exp(-l * l / 260.0) * 0.05 + exp(-l * l / 1500.0) * 0.012) * (1.0 + answer * 1.4);
     float ring = 1.0 - smoothstep(0.05, 0.05 + w, abs(l - uAt[i].y));
@@ -622,7 +622,7 @@ void main() {
   // and where it arrives, the ground answers once: a ring that spreads from you
   if (uShock >= 0.0) {
     float l = length(vO.xz);
-    float band = exp(-pow((l - uShock * 95.0) / (3.0 + uShock * 9.0), 2.0));
+    float band = exp(-pow(abs((l - uShock * 95.0) / (3.0 + uShock * 9.0)), 2.0));
     col += vec3(0.5, 0.72, 1.0) * band * 0.55 * exp(-uShock * 1.9);
   }
   float far = smoothstep(220.0, 700.0, dist);

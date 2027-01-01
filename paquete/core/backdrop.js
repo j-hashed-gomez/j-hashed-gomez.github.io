@@ -19,7 +19,7 @@ export function createSky() {
       void main() {
         vec2 d = (vUv - uFocus) * vec2(uAspect, 1.0);
         float halo = exp(-dot(d, d) * 3.2);
-        float band = exp(-pow((vUv.y - uHorizon) * 3.4, 2.0));
+        float band = exp(-pow(abs((vUv.y - uHorizon) * 3.4), 2.0));
         gl_FragColor = vec4(uBg + uHaze * (halo * 0.9 + band * 0.45), 1.0);
       }`,
   });
