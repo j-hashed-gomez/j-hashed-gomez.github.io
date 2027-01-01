@@ -4,6 +4,10 @@ import { run } from './commands.js';
 
 // The key left of 1: ` on an English keyboard, º on a Spanish one (where ` is a dead key).
 export const opens = (e) => !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Backquote' || e.key === '`' || e.key === 'º' || e.key === 'ª');
+// The grave accent of a Spanish keyboard, right of P: a dead key, so it says nothing of what it
+// is. It only opens, and never from a line being typed in, where it is there to accent.
+export const opensDead = (e) => e.key === 'Dead' && e.code === 'BracketLeft' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+  && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName ?? '') && !e.target?.isContentEditable;
 
 const WORDS = {
   es: { title: 'Consola', input: 'Orden', close: 'Cerrar la consola', hello: 'Consola del paquete. Escribe help. Esc cierra.' },
@@ -31,6 +35,11 @@ const CSS = `
   #console .chips { flex: none; flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; }
   #console .chips button { flex: none; min-height: 30px; }
 }
+@media (pointer: coarse) {
+  #console header button { min-width: 44px; min-height: 44px; }
+  #console .chips button { min-height: 44px; }
+  #console input { min-height: 44px; }
+}
 `;
 
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -40,7 +49,6 @@ export function createConsole({ opener, state, act, touch }) {
   let box = null;
   let out = null;
   let input = null;
-  let before = null;
   const typed = [];
   let recall = 0;
 
@@ -49,7 +57,9 @@ export function createConsole({ opener, state, act, touch }) {
     while (out.childElementCount > KEPT) out.firstChild.remove();
   }
 
-  function submit(line) {
+  function submit(typedLine) {
+    // (the accent that opened the console lands in front of the first letter)
+    const line = typedLine.replace(/^[`´]+/, '');
     if (!line.trim()) return;
     typed.push(line);
     recall = typed.length;
@@ -70,9 +80,11 @@ export function createConsole({ opener, state, act, touch }) {
     const style = el('style', { textContent: CSS });
     box = el('section', { id: 'console', hidden: true });
     box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
     const header = el('header');
     const shut = el('button', { type: 'button', textContent: '✕' });
-    shut.addEventListener('click', () => close());
+    // (pressed with a key, focus goes back to the button that opens it)
+    shut.addEventListener('click', (e) => close(!e.detail));
     header.append(el('span'), shut);
     out = el('div', { id: 'console-out', className: 'scrolls', tabIndex: 0 });
     out.setAttribute('role', 'log');
@@ -123,7 +135,6 @@ export function createConsole({ opener, state, act, touch }) {
     if (!box) build();
     const w = words();
     if (!box.hidden) return;
-    before = document.activeElement;
     box.hidden = false;
     opener.setAttribute('aria-expanded', 'true');
     if (!out.childElementCount) print(w.hello);
@@ -132,15 +143,23 @@ export function createConsole({ opener, state, act, touch }) {
     else input.focus();
   }
 
-  function close() {
+  // keyboard: closed with a key, so focus goes back to GET /jose. A pointer leaves none behind,
+  // and Space goes on acting on the journey.
+  function close(keyboard = true) {
     if (!box || box.hidden) return;
     const inside = box.contains(document.activeElement);
     box.hidden = true;
     opener.setAttribute('aria-expanded', 'false');
-    if (inside) {
-      if (before?.isConnected && before !== document.body) before.focus();
-      else document.activeElement.blur();
-    }
+    if (keyboard) opener.focus();
+    else if (inside) document.activeElement.blur();
+  }
+
+  // While it is open, Tab goes round inside it.
+  function tab(e) {
+    const stops = [...box.querySelectorAll('button, input, [tabindex="0"]')];
+    const at = stops.indexOf(document.activeElement);
+    const next = at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+    stops[next].focus();
   }
 
   const isOpen = () => !!box && !box.hidden;
@@ -149,16 +168,33 @@ export function createConsole({ opener, state, act, touch }) {
   // Before the journey's own keys see them.
   addEventListener('keydown', (e) => {
     if (opens(e)) toggle();
+    else if (!isOpen() && opensDead(e)) open();
     else if (e.key === 'Escape' && isOpen()) close();
-    else return;
+    else if (e.key === 'Tab' && isOpen()) tab(e);
+    else {
+      // open, nothing typed outside it reaches the journey (the browser's own keys do)
+      if (isOpen() && !box.contains(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+      return;
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  // Nor does a click or a tap on the picture behind it: it only closes the console.
+  // (a click made by script, as a download is, is let through)
+  for (const type of ['pointerdown', 'click']) {
+    addEventListener(type, (e) => {
+      if (!e.isTrusted || !isOpen() || box.contains(e.target) || (e.target === opener || opener.contains(e.target))) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (type === 'click') close(false);
+    }, true);
+  }
   // A click or a tap leaves no focus behind, so Space goes on acting on the journey; who got
   // here with the keyboard is given their place back.
   opener.addEventListener('click', (e) => {
     if (e.detail) opener.blur();
-    toggle();
+    if (isOpen()) close(!e.detail);
+    else open();
   });
 
   return { open, close, isOpen, relabel: () => { if (box) words(); } };

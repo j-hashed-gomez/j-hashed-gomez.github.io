@@ -301,6 +301,11 @@ function start() {
         const { downloadCapture } = await import('./scenes/10-arrival.capture.js');
         downloadCapture({ lang, data, history: decided(), seen: visited() });
       }
+      // (what window.paquete.zoom does)
+      if (action.type === 'zoom') {
+        if (action.factor === null) on.unzoom();
+        else on.zoom(action.factor, action.x, action.y);
+      }
       if (action.type !== 'dport') return;
       // the choice of stage 5, made from here: go there to see it happen
       const { CUE_FROM } = await import('./scenes/05-atos.plan.js');

@@ -72,4 +72,3 @@ function around(list, serverTtl, opening, synComment) {
   if (!list.some((f) => f.flags & (FIN | RST))) send(Math.max(...list.map((f) => f.ts)) + STEP, false, ACK, serverSeq, last.seq + last.payload.length);
   return out;
 }
-
