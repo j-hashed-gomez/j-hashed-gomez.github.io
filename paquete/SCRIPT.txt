@@ -116,15 +116,21 @@ Becomes   Each service flies, whole and lit, to a stretch of an image layer of t
           lies down in it, the lowest layer first.
 
 7. 2021 · RED HAT, OPENSHIFT · 16 s — the image
-Rhythm    Precise: one layer, one beat.
-Palette   Deep reds and warm white on black.
-Light     A lit edge on each layer as it seats.
-Shots     0 high, looking down the stack · 4.4 left third · 8-16 level, right third.
-Action    Place the layers in order. Wrong order: the build fails on that layer.
-Record    Seen from straight above, the seven layers click into one square shaft around the
-          cube; the container starts and a single ring of light runs down all of them.
-Sound     A deeper note for each layer; a chord when the container runs.
-Becomes   Layers drop to the ground as floor plates and the floors raise a city.
+Rhythm    Precise: one layer, one beat; then it runs.
+Palette   Iron, steel, brass, deep red lacquer and warm white on black.
+Light     A dark studio: soft box overhead, red from one side; each joint glows as it closes.
+Shots     0-2 the frames close up solid and gather into five layers, each narrower than the one
+          it will sit on · the camera climbs as they seat · down the shaft for the run, and in.
+Action    Place the layers, bottom first: tap one. Click or Space places the next right one.
+          Wrong one: two steel bars slide under it, it hits them and lies cocked, with the error
+          the real tool gives (no shell, no pip, no command, no python, no file); it goes back.
+Record    The packet goes down into the shaft and the lid closes round it; a short hold; a band
+          of light runs down the image and the movement starts; the camera closes on the digest
+          of the manifest. Each layer carries the SHA-256 of its own instructions.
+Sound     A deeper note and two latches for each layer; a clank for a wrong one; a chord and
+          a ticking movement when it runs.
+Becomes   The layers come apart, top first, into thick blocks that fly down the way and raise
+          the buildings of the next world, the first standing while the last are in the air.
 
 8. 2022 · INGRAM MICRO CLOUD, SRE TECHNICAL LEAD · 18 s — the city at night
 Rhythm    Living calm, a fall, an alarm that spreads, recovery.

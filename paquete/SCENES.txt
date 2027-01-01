@@ -31,9 +31,12 @@ The object you return (all members optional)
                        again(decision, u)  true if the visitor may act once more; the decision
                              then keeps every attempt in decision.tries (in the URL, repeat
                              the key: d=retry3:1@6,retry3:1@8)
+  covers             true if the scene draws what the stage before hands over: that one is then
+                     given frame.covered and may stop drawing it; update may return covers:true
+                     to hide the shared matter while it is still the one coming in
                        auto  seconds when it happens by itself (Infinity: only by hand)
                        aside  on a narrow screen on its side, a high hint goes to the left
-                       hint  'open', 'unfold', 'strike', 'retry' or 'vlan' (texts in core/i18n.js),
+                       hint  the name of a text in core/i18n.js ('open', 'retry', 'place'...: <hint>Hint),
                              or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
@@ -118,17 +121,22 @@ Handover from stage 6 to stage 7 (the services become the image layers)
   time       (t in the piece) services leave at 106.0-107.6, from the lowest frame up; all frames
              are laid by 109.35; they ride with the packet to stage 7's anchor, arriving at 111.1;
              the engine's matter takes over at 111.15 and stage 6's pieces are gone by 111.55
+  covered    stage 7 draws the frames itself from 109.35 (same places, same ride), closed up
+             into solid plates; stage 6 stops drawing them when frame.covered is set
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
 
 What stage 8 receives from stage 7 (the image layers become the city)
-  Nothing is assumed about stage 7 but its matter('out') (today WORLDS.layers, 2600 boxes):
-  the engine's 'layers to city' movement carries each box to stage 8's matter('in'), dark
-  blocks where the towers and buildings of scenes/08-city.layout.js stand. Stage 8 draws its
-  own city over them from 1.18 to 1.52 s into the stage (t 127.18-127.52) and hides the shared
-  matter at 127.55. Its sky and wet ground fade in from t 124.4 to 127.0, and its camera takes
-  over from the shared path from t 124.5. Stage 7 should leave its matter in place until the
-  engine moves it, and keep anything of its own out of the way by t 127.
+  Stage 8 owns the city: its buildings are those of scenes/08-city.layout.js, and its
+  matter('in') raises them as dark blocks. It draws its own city over them from 1.18 to 1.52 s
+  into the stage (t 127.18-127.52) and hides the shared matter at 127.55. Its sky and wet ground
+  fade in from t 124.4 to 127.0, and its camera takes over from the shared path from t 124.5.
+  Stage 7 brings the blocks itself and keeps the shared matter hidden (matter:false): its layers
+  come apart from t 122.65 and fly to exactly those boxes (from the same layout, a hair inside
+  them), lit with the same windows as stage 8 paints; all stand before 127.0, they are drawn
+  until stage 8's city has covered them, and gone at 127.6. If stage 8 changes where or how big
+  its blocks are (buildings, blocks, trio) stage 7 follows by itself; if it changes how a
+  facade is lit (CITY_FRAG), copy the change to facade() in scenes/07-openshift.art.js.
 
 Handover from stage 8 to stage 9 (the city becomes the coordinated packets)
   Stage 8 ends by building stage 9's own WORLDS.fleet form (scenes/worlds.js, seed 108) round
@@ -168,6 +176,9 @@ Handover from stage 9 to stage 10 (the lanes become the road)
 
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
-  ?d=open4:1@6,vlan:30,dport:23     ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
+  ?d=open4:1@6,vlan:30,dport:23   stage 7: d=place7:4@3.5 (layer picked, 1..5 from the
+                                 bottom, at seconds into the stage); repeat for more:
+                                 d=place7:2@3,place7:21@6 (every pick so far, one digit each)
+      ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
   ?fail=3  or  ?fail=3:update
   Tests, from the repository root: node --test paquete/_tests/*.test.mjs

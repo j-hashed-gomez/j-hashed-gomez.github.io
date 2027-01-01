@@ -1,6 +1,8 @@
 // The packet: the only source of the bytes shown on screen.
 // Addresses are reserved for documentation: RFC 5737 (IPv4), RFC 7042 (MAC), RFC 2606 (names).
 
+import { accepted } from '../scenes/07-openshift.plan.js';
+
 export const ADDR = {
   client: [192, 0, 2, 86],
   server: [198, 51, 100, 20],
@@ -140,6 +142,8 @@ export function packetAt(stage, decisions = {}) {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
   });
+  // the layers the visitor placed, in the order tried: no header carries it, the record does
+  if (stage === 6 && decisions.place) return { ...packet, image: { picks: accepted(decisions.place) } };
   return record ? { ...packet, record } : packet;
 }
 

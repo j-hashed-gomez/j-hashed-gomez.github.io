@@ -174,6 +174,8 @@ function start() {
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
       if (name === 'volume' || name === 'vlan' || name === 'dport' || name === 'prio' || name === 'replica' || name === 'share') out[name] = d.value;
+      // the layers placed in the image: every attempt, so the whole decision
+      if (name === 'place') out[name] = d;
     }
     return out;
   }
@@ -429,6 +431,8 @@ function start() {
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
         decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height,
+        // the scene coming in may draw what this one hands over, before the hand-over is done
+        covered: j === from && from !== to && !!stages.scene(to)?.covers,
         // what the visitor has done so far, how long the piece has rested at its end, and how far back it has gone
         history: { ...params.decisions, ...state.decisions }, after: state.after, rewind: state.rewind ? clamp(state.rewind.age / state.rewind.length) : undefined };
       const out = stages.call(j, 'update', frame);
@@ -443,6 +447,8 @@ function start() {
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; split = out.split ?? 0; scan = out.scan ?? null; sealed = out.sealed ?? 0; at.card = out.card; }
       // the scene on screen, or one still handing over, may draw the matter itself
       if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
+      // and the one coming in may already have drawn those very boxes itself
+      if (j === to && from !== to && out?.covers) showMatter = false;
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
