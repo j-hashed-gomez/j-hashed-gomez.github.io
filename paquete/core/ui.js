@@ -13,7 +13,7 @@ export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
 // full for four seconds at least.
 const CARD_UNTIL = { 0: 17.6, 1: 17.1, 2: 16.8, 3: 17.2, 4: 18.4, 5: 21, 7: 10 };
 // Seconds a card takes to come and to go, where it is not the usual.
-const CARD_FADE = { 4: 0.4 };
+const CARD_FADE = { 4: 0.4, 6: 0.4 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {

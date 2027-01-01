@@ -54,3 +54,14 @@ test('every card is read in full for four seconds, and its room is given back li
     assert.ok(full >= 4, `stage ${i + 1}: ${full.toFixed(2)} s`);
   }
 });
+
+test('the room held for a card is given back little by little at the change from stage 7', async () => {
+  const fs = await import('node:fs');
+  // what the scene asks for ends early enough for the fade of the room to finish in the stage
+  const scene = fs.readFileSync(new URL('../scenes/07-openshift.js', import.meta.url), 'utf8');
+  const [, latest, until] = scene.match(/card: \[Math\.min\(run \+ 0\.7, ([\d.]+)\), ([\d.]+)\]/);
+  assert.ok(+until + 0.9 <= STAGES[6].dur + 1e-9);
+  let full = 0;
+  for (let n = 0; n < STAGES[6].dur * 100; n++) if (cardAt(6, n / 100, [+latest, +until]).v > 0.999) full += 0.01;
+  assert.ok(full >= 4, `${full.toFixed(2)} s`);
+});

@@ -596,7 +596,8 @@ export default function createScene(ctx) {
       return {
         open: 0, cube: nudge, squash, matter: false, covers: u >= TAKE,
         // the card comes once the image runs, and stays four seconds and more
-        card: [Math.min(run + 0.7, 10.5), 15.96],
+        // gone, and its room given back, before the stage ends: the picture never steps
+        card: [Math.min(run + 0.7, 10.2), 15.1],
       };
     },
 
