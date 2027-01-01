@@ -3,7 +3,7 @@
 // building that goes down. Everything is set from uniforms and attributes each frame.
 import { rng } from '../core/math.js';
 import {
-  GROUND, FLOOR, FAIL, CUT, DROP, IMPACT, ALERT, HOP, TRAVEL, STUMP, PITCH, TRIO_Z, HEAL_SPEED, trio, dependencies,
+  GROUND, FLOOR, FAIL, CUT, DROP, IMPACT, ALERT, HOP, TRAVEL, STUMP, PITCH, TRIO_Z, HEAL_SPEED, trio, dependencies, stays,
 } from './08-city.layout.js';
 
 const f = (n) => n.toFixed(4);
@@ -725,8 +725,6 @@ export function createArt(THREE, { blocks, list, portrait, lanes, depth, next })
   const all = [...floors, ...blocks];
   const order = all.map((b, i) => [Math.hypot(b.x - 4, (b.z + 12) * 0.8) + (GROUND + 30 - b.y) * 0.35, i]).sort((a, b) => a[0] - b[0]);
   const aLane = attr(cityGeo, 'aInfoLane', total, 2);
-  // what is well to either side of the way on stays standing while the rest leaves past it
-  const stays = (b) => b.kind < 0.5 && b.z < 6 && Math.abs(b.x - 13 * Math.min(1, Math.max(0, (-b.z - 10) / 60))) > 11;
   const movers = order.map(([, i]) => i).filter((i) => !stays(all[i]));
   // the movers are dealt among the lanes by how many packets each has; along a lane the file
   // is cut into one run for each of them, the nearest run for the packet that will be nearest

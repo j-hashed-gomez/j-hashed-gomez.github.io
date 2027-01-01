@@ -304,6 +304,10 @@ export function cubeAt(u, s, home, portrait, calm = false) {
 export const size = (u) => 1 + 0.5 * smooth(0.4, 1.8, u) * (1 - smooth(3.0, 4.4, u))
   + 0.5 * smooth(10.9, 12.4, u) * (1 - smooth(14.4, 16.0, u));
 
+// When the city comes apart, what is well to either side of the way on (which bends from the
+// replicas towards the next stage) stays standing while the rest leaves past it.
+export const stays = (b) => b.kind < 0.5 && b.z < 6 && Math.abs(b.x - 13 * clamp((-b.z - 10) / 60)) > 11;
+
 // Flattened by the landing, and back.
 export function squash(u, land) {
   const q = u - land;
