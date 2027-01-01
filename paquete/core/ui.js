@@ -187,8 +187,9 @@ export function createUI({ data, on, touch }) {
   function timing(at, failed) {
     const { t, i, u, dur } = at;
     // The last stage keeps its second half for the response, so its card comes early.
-    const from = CARD_FROM[i];
-    const until = i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4;
+    // a scene may move its card with what happens in it (frame.card = [from, until])
+    const from = at.card?.[0] ?? CARD_FROM[i];
+    const until = at.card?.[1] ?? (i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4);
     const has = !failed && card(i);
     return {
       intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },

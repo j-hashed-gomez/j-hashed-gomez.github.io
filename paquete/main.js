@@ -143,6 +143,8 @@ function start() {
     look: [0, 0],
     hex: params.hex,
     landed: -1,
+    after: 0,
+    rewind: null,
   };
   state.landed = locate(state.t).i;
 
@@ -173,6 +175,8 @@ function start() {
 
   function glideTo(target) {
     target = clamp(target, 0, TOTAL);
+    state.after = 0;
+    state.rewind = null;
     if (frozen) { state.t = target; dirty = true; return; }
     const span = Math.abs(target - state.t);
     state.pending = 0;
@@ -183,6 +187,8 @@ function start() {
     scrub(seconds) {
       if (frozen) return glideTo(state.t + seconds);
       state.seek = null;
+      state.rewind = null;
+      if (seconds < 0) state.after = 0;
       state.pending = clamp(state.pending + seconds, -12, 12);
     },
     step(seconds) { glideTo((state.seek?.to ?? state.t) + seconds); },
@@ -211,7 +217,13 @@ function start() {
       ui.setLanguage(lang, audio.on);
       dirty = true;
     },
-    replay() { state.decisions = {}; glideTo(0); },
+    replay() {
+      const at = locate(state.t);
+      // a scene with a way back of its own takes it; otherwise the journey glides back
+      const length = !frozen && !state.rewind ? stages.scene(at.i)?.back : 0;
+      if (length) { state.rewind = { age: 0, length }; stages.ensure(0); }
+      else if (!state.rewind) { state.decisions = {}; glideTo(0); }
+    },
   };
   const ui = createUI({ data, on, touch });
   ui.setLanguage(lang, false);
@@ -346,6 +358,7 @@ function start() {
     const { i, u, from, to, mix } = at;
 
     const wanted = new Set([from, to, i]);
+    if (state.rewind) wanted.add(0);
     if (i + 1 < STAGES.length) wanted.add(i + 1);
     stages.keep(wanted);
 
@@ -381,6 +394,8 @@ function start() {
     let nudge = null;
     let showMatter = true;
     let squash = null;
+    let shrink = 1;
+    let staged = false;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -389,8 +404,13 @@ function start() {
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
+        decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height,
+        // what the visitor has done so far, how long the piece has rested at its end, and how far back it has gone
+        history: { ...params.decisions, ...state.decisions }, after: state.after, rewind: state.rewind ? clamp(state.rewind.age / state.rewind.length) : undefined };
       const out = stages.call(j, 'update', frame);
+      if (out?.card) at.card = out.card;
+      if (j === i) shrink = out?.scale ?? 1;
+      if (j === i) staged = out?.staged === true;
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
@@ -408,7 +428,8 @@ function start() {
     cube.group.position.set(home[0], home[1] + Math.sin(time * 0.8) * 0.08, home[2]);
     if (nudge) cube.group.position.x += nudge[0], cube.group.position.y += nudge[1], cube.group.position.z += nudge[2];
     // Seen from far away it stays a bright point at the end of the line.
-    cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25));
+    // a scene that frames its own view also sizes the packet in it
+    cube.group.scale.setScalar(staged ? shrink : lerp(1, 9, reveal) * (1 - unfold * 0.25) * shrink);
     const accent = hexOf(lookA.accent, lookB.accent, k);
     const mu = matter.uniforms;
     blend(lookA.key, lookB.key, k, mu.uKey.value);
@@ -417,15 +438,19 @@ function start() {
     blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
-    const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+    // a scene may say which of its packets is in hand (a retransmission, say)
+    const bytesOf = (j) => stages.call(j, 'packet') ?? packetAt(j, chosen);
+    const packet = bytesOf(heading);
+    cube.update({ from: bytesOf(from), to: bytesOf(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
     // a scene may flatten the cube against what it hits (width, height)
     if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
-    compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
+    const hint = ui.hintAt(at, { action, decision, failed: stages.failed(i) });
+    if (staged) framing = null;
+    else compose(at, size, shot, { open, unfold, hint });
 
     mu.uGrammar.value = from;
     mu.uCube.value.copy(cube.group.position);
@@ -449,8 +474,8 @@ function start() {
     dust.uniforms.uTime.value = time;
     journey.uniforms.uReveal.value = reveal;
     journey.uniforms.uTime.value = time;
-    journey.mesh.visible = reveal > 0;
-    rings.update(reveal, camera);
+    journey.mesh.visible = reveal > 0 && !staged;
+    rings.update(staged ? 0 : reveal, camera);
 
     post.render(world, cube.scene, camera, {
       seed: Math.floor(at.t * 24) % 997,
@@ -459,7 +484,7 @@ function start() {
     });
 
     ui.update({
-      at, packet, panes: cube.panes(), open, unfold, action, decision, failed: stages.failed(i), reveal, heading,
+      at, packet, panes: cube.panes(), open, unfold, action, decision, failed: stages.failed(i), reveal: staged ? 0 : reveal, heading,
       project(what) {
         if (typeof what === 'number') projector.fromArray(journeyPoint(what, vertical));
         else {
@@ -475,6 +500,26 @@ function start() {
     stages.call(i, 'sound', audio.graph());
   }
 
+  // Back at the start: the last picture of the way back stays on top and thins away over
+  // the first one, so that there is no cut.
+  function home() {
+    draw();
+    const still = document.createElement('canvas');
+    still.width = canvas.width;
+    still.height = canvas.height;
+    still.getContext('2d').drawImage(canvas, 0, 0);
+    still.setAttribute('aria-hidden', 'true');
+    still.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity 1.4s ease';
+    canvas.after(still);
+    requestAnimationFrame(() => requestAnimationFrame(() => { still.style.opacity = '0'; }));
+    setTimeout(() => still.remove(), 1600);
+    state.decisions = {};
+    state.t = 0;
+    state.after = 0;
+    state.rewind = null;
+    state.landed = 0;
+  }
+
   // ---------- loop ----------
   let last = null;
   let running = true;
@@ -486,7 +531,10 @@ function start() {
     adapt(last === null ? 0 : (now - last) / 1000);
     last = now;
     if (!frozen) {
-      if (state.seek) {
+      if (state.rewind) {
+        state.rewind.age += dt;
+        if (state.rewind.age >= state.rewind.length && (stages.scene(0) || stages.failed(0))) home();
+      } else if (state.seek) {
         const s = state.seek;
         s.age += dt;
         state.t = lerp(s.from, s.to, ease(s.age / s.length));
@@ -494,6 +542,7 @@ function start() {
       } else {
         const take = state.pending * (1 - Math.exp(-7 * dt));
         state.pending -= take;
+        if (state.t >= TOTAL && take >= 0) state.after += dt;
         state.t = clamp(state.t + dt + take, 0, TOTAL);
       }
       const at = locate(state.t);
@@ -541,6 +590,12 @@ function start() {
       state.t = clamp(t, 0, TOTAL);
       draw();
       document.body.classList.remove('booting');
+    },
+    // how far back along its own way the last scene is (0..1), for checks
+    back(k) {
+      const length = stages.scene(STAGES.length - 1)?.back ?? 1;
+      state.rewind = k === null ? null : { age: k * length, length };
+      draw();
     },
     get t() { return state.t; },
     get held() { return stages.held(); },
