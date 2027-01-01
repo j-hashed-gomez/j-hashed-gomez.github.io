@@ -563,6 +563,9 @@ function start() {
     const kept = { t: state.t, rewind: state.rewind, decisions: state.decisions, after: state.after };
     Object.assign(state, { t: 0, rewind: null, decisions: {}, after: 0 });
     peeking = true;
+    // twice: the shot is framed against the words the draw before left on screen, and those of
+    // the end are not those of the opening
+    draw();
     draw();
     peeking = false;
     still ??= document.createElement('canvas');
