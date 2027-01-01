@@ -1,6 +1,6 @@
 // The perimeter itself: black hardware on a wet floor, beams with body in the smoke,
 // the two gates, the balancer behind them. No screen derivatives: ?t= must not change them.
-import { rng } from '../core/math.js';
+import { rng, smooth } from '../core/math.js';
 import {
   FLOOR, WALL_Z, BALANCER_Z, LINTEL, gateX, gateHalf, outerBeams, INNER, innerRod,
 } from './05-atos.plan.js';
@@ -381,7 +381,10 @@ export function createPerimeter(THREE, { tall, rails = true }) {
     for (let k = 0; k < 8; k++) {
       const y = FLOOR + 0.75 + k * ((LINTEL - FLOOR - 1.1) / 7);
       const from = k % 2 ? x + half : x - half;
-      beam([from, y, WALL_Z + 0.05], [2 * x - from, y, WALL_Z + 0.05], 1.0 + k * 0.05, 0.028, group);
+      // 443 is open to others: its two lowest bars are only stubs, and their packets go
+      // through between them
+      const to = group === 2 && k < 2 ? from + (k % 2 ? -0.4 : 0.4) * half : 2 * x - from;
+      beam([from, y, WALL_Z + 0.05], [to, y, WALL_Z + 0.05], 1.0 + k * 0.05, 0.028, group);
     }
     // above each gate the wall goes on
     for (let k = -1; k <= 1; k++) beam([x + k * half * 0.66, LINTEL + 1.44, WALL_Z], [x + k * half * 0.66, TOP, WALL_Z], 0.8, 0.03, 0);
@@ -395,10 +398,30 @@ export function createPerimeter(THREE, { tall, rails = true }) {
       beam([x, FLOOR + 0.4, z], [x, FLOOR + INNER.height, z], 1.0 + rank * 0.12 + Math.abs(col - 4.5) * 0.05, 0.04, 3);
     }
   }
+  // the other stubs of that opening (drawn last, so that no other beam changes its grain)
+  for (let k = 0; k < 2; k++) {
+    const y = FLOOR + 0.75 + k * ((LINTEL - FLOOR - 1.1) / 7), from = k % 2 ? G - half : G + half;
+    beam([from, y, WALL_Z + 0.05], [from + (k % 2 ? 0.4 : -0.4) * half, y, WALL_Z + 0.05], 1.0 + k * 0.05, 0.028, 2);
+  }
   const strip = new THREE.BufferGeometry();
   strip.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
   strip.setIndex([0, 1, 2, 0, 2, 3]);
   add(new THREE.Mesh(instanced(THREE, strip, { aA: [3, A], aB: [3, B], aInfo: [4, info] }, A.length / 3), mat(BEAM_VERT, BEAM_FRAG, glowing)), 4);
+
+  // ----- the cut -----
+  // The wall arrives by cutting into what is still there of the last stage: some of its
+  // beams, drawn over everything, fall from the top where they will go on standing.
+  const cutA = [], cutB = [], cutInfo = [];
+  outer.filter((x) => Math.abs(x) < 11).forEach((x, i) => {
+    if (i % 2) return;
+    cutA.push(x, TOP, WALL_Z);
+    cutB.push(x, FLOOR, WALL_Z);
+    cutInfo.push(0.05 + ((i * 3) % 11) * 0.025, 0.085, 0, (i * 0.137) % 1);
+  });
+  const cutGone = { value: 1 };
+  const cut = add(new THREE.Mesh(instanced(THREE, strip, { aA: [3, cutA], aB: [3, cutB], aInfo: [4, cutInfo] }, cutA.length / 3),
+    mat(BEAM_VERT, BEAM_FRAG, { ...glowing, depthTest: false }, { uGone: cutGone, uDim: { value: 0 }, uPass: { value: 0 } })), 5);
+  cut.visible = false;
 
   // ----- smoke -----
   const fogs = [[-4.2, 0.45], [-8.5, 0.9], [-17, 0.8], [-30, 1.2]].map(([z, weight], i) => {
@@ -415,7 +438,9 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   return {
     objects,
     uniforms,
-    update({ scanY, scan, quality }) {
+    update({ u, scanY, scan, quality }) {
+      cutGone.value = Math.max(1 - smooth(0.02, 0.2, u), smooth(1.15, 1.8, u));
+      cut.visible = cutGone.value < 0.999;
       sheet.position.y = scanY;
       sheet.visible = scan > 0.001;
       uniforms.uScan.value = scan;
