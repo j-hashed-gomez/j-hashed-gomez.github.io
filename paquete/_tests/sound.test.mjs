@@ -158,3 +158,16 @@ test('a stage left behind rings out and is then released; after the end, everyth
   assert.equal(audio.graph(9), null);
   delete globalThis.window;
 });
+
+test('the notes of 2021 to 2025 fall where their scenes put the events', async () => {
+  const ship = await import('../scenes/07-openshift.plan.js');
+  const { story: city } = await import('../scenes/08-city.layout.js');
+  const { story: fleet } = await import('../scenes/09-fleet.layout.js');
+  const { score } = await import('../core/music.js');
+  const has = (stage, d, at) => assert.ok(score(stage, d).some((n) => Math.abs(n.at - at) < 1e-9), `stage ${stage + 1}: no note at ${at.toFixed(2)}`);
+  for (const d of [null, { value: 21, at: 5.7, tries: [3.5, 5.7] }, { value: 12345, at: 7, tries: [3, 4, 5, 6, 7] }]) {
+    has(6, d, ship.runsAt(ship.schedule(ship.picksOf(d))) + 0.9);
+  }
+  for (const value of [1, 2, 3]) has(7, { value, at: 7 }, city({ value, at: 7 }).land + 2.7);
+  for (const value of [3, 6]) has(8, { value, at: 5 }, fleet({ value, at: 5 }).land + 0.35);
+});

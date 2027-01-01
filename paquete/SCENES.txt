@@ -195,10 +195,7 @@ Sound
   * Levels: do not rewrite a scene to make it louder or softer; change its row in core/mix.js.
     Rows 7 to 10 are set for the scene sounds on the review branches.
   * The motif is data (MOTIF in core/music.js): score(stage, decision) is all of it. Stages 1
-    to 5 read their refusals from the scenes' plans. Stages 7 to 9 restate timings that live in
-    their scenes (a layer lands 0.82 s after its pick; the dead replica takes 1.7 + 0.75 s, a
-    live one 0.95; a flooded share is served again after 3 + 1.1 s): check them when those
-    scenes are merged, and if they change.
+    to 9 read their times and refusals from the scenes' own plans.
   Measuring, from the repository root (needs chromium; writes outside the repository):
     node paquete/_tests/sound-render.mjs /tmp/sound auto refused jumps --pictures
 

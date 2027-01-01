@@ -6,6 +6,9 @@ import { outcome as mail, T451 } from '../scenes/03-valnera.plan.js';
 import { outcome as vlan } from '../scenes/04-ambar.plan.js';
 import { outcome as port } from '../scenes/05-atos.plan.js';
 import { BURST, ORDER, SETTLED } from '../scenes/06-monolith.layout.js';
+import { schedule, picksOf, runsAt, FLIGHT } from '../scenes/07-openshift.plan.js';
+import { story as city, FAIL } from '../scenes/08-city.layout.js';
+import { story as fleet } from '../scenes/09-fleet.layout.js';
 
 // One cell, "up a fifth, back a step", said three times, each a step higher, and then begun a
 // fourth time and left open: it stops on the ninth. [note (MIDI), length in beats]
@@ -82,42 +85,31 @@ const SCORES = [
       ...phrase(5, burst + SETTLED + 0.1, 3, 9, 0.46, 1, { under: -12 }),
     ].filter((n) => n.at < 20.5);
   },
-  // 2021: a note for each layer that seats, a false start for one that cannot
-  // (the rules for stages 7 to 9 restate their scenes' timings: see SCENES.txt)
+  // 2021: a note for each layer the visitor seats, a false start for one that cannot, and the
+  // motif once the image runs (the times of 2021 to 2025 are the scenes' own)
   (d) => {
-    const run = phrase(6, 10.6, 0, 9, 0.3);
-    if (!d) return run;
-    const times = d.tries ?? [d.at];
-    let need = 1;
-    const picks = String(d.value).split('').map(Number).flatMap((id, k) => {
-      const at = times[k];
-      if (at === undefined) return [];
-      if (id !== need) return broken(phrase(6, at + 0.2, 0, 3, 0.35), at + 0.82);
-      need++;
-      return phrase(6, at + 0.82, id - 1, id, 0.5);
-    });
-    return [...picks, ...run];
+    const events = schedule(picksOf(d));
+    const picks = events.filter((e) => e.by === 'visitor').flatMap((e) => (e.ok
+      ? phrase(6, e.at + FLIGHT, e.id - 1, e.id, 0.5)
+      : broken(phrase(6, e.at + 0.2, 0, 3, 0.35), e.at + FLIGHT)));
+    return [...picks, ...phrase(6, runsAt(events) + 0.9, 0, 9, 0.3)];
   },
   // 2022: the pod dies in the middle of it; the recovered city says three cells
   (d) => {
-    const first = broken(phrase(7, 3.6, 0, 6, 0.45), 5.0);
+    const first = broken(phrase(7, 3.6, 0, 6, 0.45), FAIL);
     if (!d) return first;
-    const at = Math.max(d.at, 6.4);
-    const dead = d.value === 1;
-    const land = at + (dead ? 1.7 + 0.75 : 0.95);
-    const again = dead ? broken(phrase(7, at + 0.2, 0, 3, 0.35), at + 0.9) : [];
-    return [...first, ...again, ...phrase(7, land + 2.7, 0, 9, 0.28)];
+    const s = city(d);
+    const again = s.dead ? broken(phrase(7, s.at + 0.2, 0, 3, 0.35), s.at + 0.9) : [];
+    return [...first, ...again, ...phrase(7, s.land + 2.7, 0, 9, 0.28)];
   },
   // 2025: many at once: the phrase in two voices, on the measure they all keep
   (d) => {
     const first = phrase(8, 2.4, 0, 3, 0.35, 0.7);
     if (!d) return first;
-    const at = Math.max(d.at, 4.1);
-    const poor = d.value !== 6;
-    const land = poor ? at + 3.0 + 1.1 : at + 1.4;
-    const again = poor ? broken(phrase(8, at + 0.2, 0, 3, 0.35), at + 0.85) : [];
-    const lead = phrase(8, land + 0.35, 0, 9, 0.35);
-    const follow = phrase(8, land + 1.4, 0, 6, 0.35, 0.55);
+    const s = fleet(d);
+    const again = s.poor ? broken(phrase(8, s.at + 0.2, 0, 3, 0.35), s.at + 0.85) : [];
+    const lead = phrase(8, s.land + 0.35, 0, 9, 0.35);
+    const follow = phrase(8, s.land + 1.4, 0, 6, 0.35, 0.55);
     return [...first, ...again, ...lead, ...follow];
   },
   // 2026: 200 OK. The whole of it, once, and it does not come home.
