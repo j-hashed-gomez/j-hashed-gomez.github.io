@@ -366,7 +366,7 @@
     try { sessionStorage.setItem(KEY, section.id); } catch { /* private mode */ }
     history.replaceState(null, '', !section.id || section.id === 'top' ? location.pathname : `#${section.id}`);
     event.preventDefault();
-    if (link.dataset.at !== '0') handOver(figure);
+    handOver(figure);
     if (still.matches || !figure) { location.assign(url); return; }
     move(figure, box(figure.getBoundingClientRect()), screen(), () => location.assign(url));
   });

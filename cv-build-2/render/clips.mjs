@@ -12,8 +12,8 @@ export const CLIPS = {
   city:      { a: 130.5, b: 132.0, len: 6, from: [-1, 0, 1, 0, 0], to: still, ...job },
   redhat:    { a: 113.5, b: 114, len: 6, orbit: [-0.3, 0.12, 12], ...job },
   // the instant the journey shows it cracked, lit and still standing: only the camera moves. The
-  // phone starts far enough back to see its whole shape.
-  monolith:  { a: 97.8, b: 97.8, len: 6, from: [0, 2, 36, 0, 0], to: still, fromp: [0, 10, 110, 0, 0], top: [0, 2, 48, 0, 0], d: [1280, 720], p: [600, 1150] },
+  // phone starts far enough back to see its whole shape, and comes to rest where the journey opens.
+  monolith:  { a: 97.8, b: 97.8, len: 6, from: [0, 2, 36, 0, 0], to: still, fromp: [0, 10, 110, 0, 0], d: [1280, 720], p: [600, 1150] },
   atos:      { a: 80, b: 82.2, len: 5, from: [-1, 0, 1, 0, 0], to: still, ...short },
   ambar:     { a: 55.2, b: 57, len: 5, from: [0, 0, 1, 0, 0], to: still, ...short },
   ibm:       { a: 29.3, b: 29.9, len: 5, from: [-0.8, 0, 0.6, 0, 0], to: still, ...short },

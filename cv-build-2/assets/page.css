@@ -302,6 +302,8 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .sheet .place { margin: 0 0 8px; font-size: 13px; line-height: 1.4; }
 
   .job.tall, .job.short { min-height: 0; }
+  /* the refused card sits high in the 2016 scene: the phone's strip must not cut it off */
+  .job [data-kind='atos'] :is(img, video, canvas) { object-position: 50% 15%; }
   .job .frag { position: sticky; top: var(--bar); height: 38svh; z-index: 2; border-bottom: 2px solid var(--era); }
   .job.short .frag { position: relative; top: 0; height: 20svh; }
   /* the words come first in the document and second on the screen */

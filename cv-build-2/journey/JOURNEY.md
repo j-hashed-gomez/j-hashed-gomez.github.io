@@ -38,7 +38,7 @@ catches that; the patch adds no script for it.
 Entering from a job, the page leaves that scene's picture full screen and hands it over
 (`sessionStorage`, key `cv-frame`). `paquete.html` lays it over its own loading card until
 `body[data-ready]` says the first frame is drawn (20 s at most), so no black card comes between two
-pictures of the same thing. The door to the whole journey (`at=0`) hands over nothing.
+pictures of the same thing. The door to the whole journey (`at=0`) hands over the map, so that no loading card comes between it and 1986.
 
 ## 2. Back to the job of the era
 
