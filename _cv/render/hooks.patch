@@ -1,0 +1,29 @@
+diff --git a/paquete/main.js b/paquete/main.js
+index b74fc5b..186b893 100644
+--- a/paquete/main.js
++++ b/paquete/main.js
+@@ -582,6 +582,24 @@ function start() {
+     cubeAt = [clamp(projector.x, -1, 1), clamp(projector.y, -1, 1)];
+     focused(true);
+ 
++    // hooks for the renderer of the CV page's loops (_cv/render): never in the journey
++    if (window.__orbit) {
++      // turn about a point straight ahead, that far away
++      const [angle, far] = window.__orbit;
++      const at = camera.getWorldDirection(camera.position.clone()).multiplyScalar(far).add(camera.position);
++      const arm = camera.position.clone().sub(at);
++      const c = Math.cos(angle), s = Math.sin(angle);
++      camera.position.set(at.x + arm.x * c + arm.z * s, camera.position.y, at.z - arm.x * s + arm.z * c);
++      camera.lookAt(at);
++      camera.updateMatrixWorld();
++    }
++    if (window.__sway) {
++      const [dx, dy, dz, yaw = 0, pitch = 0] = window.__sway;
++      camera.translateX(dx); camera.translateY(dy); camera.translateZ(dz);
++      camera.rotateY(yaw); camera.rotateX(pitch);
++      camera.updateMatrixWorld();
++    }
++
+     mu.uGrammar.value = from;
+     mu.uCube.value.copy(cube.group.position);
+     mu.uResY.value = height;
