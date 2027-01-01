@@ -93,12 +93,14 @@ export function createBraid(from, to) {
   // u: seconds into this stage; time: the clock the shared matter runs on; head: where the
   // packet is, relative to the anchor it left; dim: how quiet the lanes are (0..1).
   function update({ u, time, head, dim = 1, calm = false }) {
+    // the traffic slows while the ensemble plays: less of it moves under what matters
+    const flow = time - (calm ? 0.3 : 1) * 0.72 * Math.max(0, u - TAKE);
     const close = smooth(DEPART + 0.1, DEPART + 1.1, u); // dashes close up into rails
-    const twist = smooth(DEPART + 0.6, DEPART + 2.2, u); // which leave the ground and wind round one another
+    const twist = smooth(DEPART + 0.5, DEPART + 1.9, u); // which leave the ground and wind round one another
     // seen from the side, not down its length: it lies over towards the line's own way early
-    const swing = ease(clamp((u - DEPART - 0.7) / 3.0));
+    const swing = ease(clamp((u - DEPART - 0.15) / 1.9));
     const settle = smooth(DEPART + 2.6, ARRIVED - 0.4, u); // onto the exact line
-    const ride = ease(clamp((u - DEPART - 0.5) / 2.2)); // carried along with the packet
+    const ride = ease(clamp((u - DEPART - 0.4) / 1.8)); // carried along with the packet
     const packets = 1 - smooth(1.9, 3.1, u); // the small cubes of the lanes sink into them
     const roll = (1 - settle) * (calm ? 0.3 : 2.6);
     // the axis turns from straight ahead (-z) round to the side the line leaves by
@@ -117,7 +119,7 @@ export function createBraid(from, to) {
       const s = order[i];
       const j = s.i;
       // ---- in its lane, as the shared matter would draw it ----
-      const run = 12 - s.z + time * speed[j];
+      const run = 12 - s.z + flow * speed[j];
       let z = 12 - wrap(run, 56);
       const fade = smooth(-44, -34, z) * (1 - smooth(6, 12, z));
       const will = 1.3 + Math.max(0, -z) * 0.2;
@@ -142,6 +144,8 @@ export function createBraid(from, to) {
         cr = lerp(cr, lit[0], k); cg = lerp(cg, lit[1], k); cb = lerp(cb, lit[2], k);
         glow = lerp(glow, 0.55, k);
       }
+      // dim while they slide into place: hundreds of edges in motion would fizz
+      if (close > 0 && close < 1) { const hush = 1 - 0.55 * Math.sin(Math.PI * close); cr *= hush; cg *= hush; cb *= hush; glow *= hush; }
       if (twist > 0) {
         // ---- round one another, about the way ahead ----
         const along = Math.max(0, t.along);
@@ -160,8 +164,10 @@ export function createBraid(from, to) {
         // turn the long side from z onto the axis
         const th = Math.acos(clamp(a[2], -1, 1));
         const rx = -a[1], ry = a[0], rl = Math.hypot(rx, ry) || 1;
-        const h = Math.sin((th * k) / 2);
-        q = [(rx / rl) * h, (ry / rl) * h, 0, Math.cos((th * k) / 2)];
+        // each box keeps lying along its rail until it is nearly on the rope
+        const turned = th * smooth(0.55, 1, k);
+        const h = Math.sin(turned / 2);
+        q = [(rx / rl) * h, (ry / rl) * h, 0, Math.cos(turned / 2)];
         if (t.near) glow = lerp(glow, to.color[i * 4 + 3], settle);
       } else if (close > 0) {
         x += head[0] * ride; y += head[1] * ride; z += head[2] * ride;
@@ -188,6 +194,8 @@ export function createBraid(from, to) {
         const ml = Math.hypot(...m) || 1;
         q = m.map((v) => v / ml);
       }
+      // contained while they fill the frame on their way
+      if (t.near && twist > 0) { const hold = 1 - 0.3 * twist * (1 - settle); cr *= hold; cg *= hold; cb *= hold; glow *= hold; }
       // the pulse the next world runs along its line, taken on as these become it
       if (swing > 0) {
         const pz = z + A[2];

@@ -9,7 +9,7 @@ export const RANK = 0.44; // one rank after another, on the beat
 export const OPEN = 0.9; // how long a copy takes to reach its place
 export const CUE_FROM = 4.4; // they can be shared out
 export const AUTO = 7.0; // left alone they share themselves out
-export const FLIGHT = 1.35; // from the formation to its socket
+export const FLIGHT = 1.5; // from the formation to its socket
 export const STUCK = 2.1; // how long a queue lasts before the load is shared again
 export const AGAIN = 1.5; // the way from the queue to a free socket
 export const PERIOD = 1.05; // the measure they all keep once served
@@ -36,10 +36,10 @@ export function plan(portrait) {
     clients: [0, 1, 2, 3, 4].map((i) => ({ x: laneX(i, z), z })),
     rows: portrait ? [0.3, 1.75, 3.2] : [-2.3, -0.75, 0.8], // of the formation, farthest first
     // stepped like a choir's risers, so that every rank shows its face
-    risers: [-0.75, -1.45, -2.12],
+    risers: [-0.5, -1.15, -1.82],
     hover: -1.95,
-    hero: portrait ? [0, -1.35, 6.8] : [0, -1.4, 4.1],
-    heroSize: portrait ? 0.74 : 0.68,
+    hero: portrait ? [0, -1.5, 6.8] : [0, -1.72, 4.1],
+    heroSize: portrait ? 0.74 : 0.62,
   };
 }
 
@@ -166,11 +166,11 @@ export function pose(i, u, s, p, calm = false) {
       // a quarter turn each measure, one destination after another: a hand passing over them
       const turn = ease(clamp((f * PERIOD - a.client * 0.07) / 0.5));
       yaw = (n + (n >= 1 ? turn : 0) - (n >= 1 ? 1 : 0)) * (Math.PI / 2);
-      if (n >= 1) pos[2] += Math.sin(Math.PI * turn) * 0.55;
+      if (n >= 1) pos[2] += Math.sin(Math.PI * turn) * 0.3;
     } else yaw = 0;
   }
   // and back into the one they came from
-  const back = clamp((u - DEPART - (2 - row) * 0.16 - Math.abs(col - 2) * 0.05) / 1.1);
+  const back = clamp((u - DEPART - (2 - row) * 0.12 - Math.abs(col - 2) * 0.04) / 1.45);
   if (back > 0) {
     const k = ease(back);
     const from = socket(p, a.client, a.level);
@@ -192,14 +192,14 @@ export function clients(u, s, p) {
   const filled = Array.from({ length: 5 }, () => [0, 0, 0]);
   who.forEach((a, i) => {
     const early = s.poor && a.queue === null ? s.at + 1.1 + 0.08 * (2 - a.level) : s.land;
-    filled[a.client][a.level] = smooth(early - 0.04, early + 0.06, u) * (1 - smooth(DEPART + 0.2, DEPART + 0.7, u));
+    filled[a.client][a.level] = smooth(early - 0.04, early + 0.06, u) * (1 - smooth(DEPART + 0.2, DEPART + 1.5, u));
   });
   const q = u - s.land;
-  const beat = q < 0 ? 0 : Math.exp(-(q % PERIOD) * 4.2) * smooth(0, 0.07, q % PERIOD) * (q < PERIOD ? 1 : 0.38);
-  const out = 1 - smooth(DEPART + 0.2, DEPART + 1, u);
+  const beat = q < 0 ? 0 : Math.exp(-(q % PERIOD) * 4.2) * smooth(0, 0.07, q % PERIOD) * (q < PERIOD ? 1 : 0.22);
+  const out = 1 - smooth(DEPART + 0.2, DEPART + 1.8, u);
   return [0, 1, 2, 3, 4].map((c) => ({
     filled: filled[c],
-    served: smooth(s.land - 0.02, s.land + 0.1, u) * out,
+    served: smooth(s.land - 0.02, s.land + 0.22, u) * out,
     beat: beat * out,
     strain: s.flooded === c ? smooth(s.at + 0.7, s.at + 1.5, u) * (1 - smooth(s.again, s.again + 0.9, u)) : 0,
     // left waiting with nothing to do while one is flooded

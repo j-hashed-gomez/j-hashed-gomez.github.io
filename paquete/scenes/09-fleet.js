@@ -21,11 +21,11 @@ const look = { bg: '020208', haze: '120a2a', key: 'd8d0ff', rim: '9a7bff', accen
 const RIGS = {
   wide: [
     [1.6, -0.3, 0.46, 18.5, 0, -1.2, -2, 40], [2.9, -0.2, 0.29, 15, 0, -1.35, -0.6, 40], [4.5, -0.05, 0.33, 18, 0, -1.2, -1.8, 40],
-    [7.4, 0.03, 0.31, 17.8, 0, -1.15, -2.1, 40], [9.2, 0.07, 0.21, 17, 0, -0.9, -2.3, 40], [11.4, 0.2, 0.23, 18, 0, -0.9, -2.1, 40],
+    [7.4, 0.02, 0.29, 17.8, 0, -1.15, -2.1, 40], [9.8, 0.03, 0.282, 17.6, 0, -1.12, -2.15, 40], [11.4, 0.13, 0.25, 18, 0, -1, -2.1, 40],
   ],
   tall: [
     [1.6, -0.16, 0.54, 29, 0, -0.9, 0, 54], [2.9, -0.1, 0.46, 23.5, 0, -1.2, 1.6, 54], [4.5, -0.02, 0.52, 26, 0, -1.3, 1.0, 54],
-    [7.4, 0.02, 0.5, 26, 0, -1.3, 0.9, 54], [9.2, 0.04, 0.42, 25, 0, -1.1, 0.8, 54], [11.4, 0.1, 0.46, 26.5, 0, -1.1, 0.9, 54],
+    [7.4, 0.02, 0.48, 26, 0, -1.3, 0.9, 54], [9.8, 0.025, 0.47, 25.7, 0, -1.28, 0.9, 54], [11.4, 0.08, 0.46, 26.5, 0, -1.2, 0.9, 54],
   ],
 };
 const curves = (keys) => [1, 2, 3, 4, 5, 6, 7].map((c) => monotone(keys.map((k) => [k[0], k[c]])));
@@ -55,7 +55,9 @@ export default function createScene(ctx) {
     const set = CURVES[tall ? 'tall' : 'wide'];
     const v = set.map((c) => c(calm ? 7.4 : Math.min(u, DEPART + 0.4)));
     // a squarer screen stands back so that the five still fit
-    const back = tall ? 1 + clamp(0.5 - camera.aspect) * 1.1 : 1 + clamp(1.7 - camera.aspect) * 0.5;
+    // (a sideways phone is short: it stands back too, for the words take a bigger share)
+    const short = typeof innerHeight === 'number' ? clamp((560 - innerHeight) / 170) : 0;
+    const back = tall ? 1 + clamp(0.5 - camera.aspect) * 1.1 : 1 + clamp(1.7 - camera.aspect) * 0.5 + short * 0.34;
     let [az, el, dist] = v;
     dist *= back;
     const aim = [v[3] + anchor[0], v[4] + anchor[1], v[5] + anchor[2]];
@@ -91,7 +93,7 @@ export default function createScene(ctx) {
     if (!on) return;
     const time = frame.calm ? frame.t * 0.3 : frame.t;
     // quiet under the ensemble, bright again as they become the way on
-    const dim = 1 - 0.55 * smooth(2, 3.2, u) * (1 - smooth(DEPART, DEPART + 1, u));
+    const dim = 1 - 0.68 * smooth(2, 3.2, u) * (1 - smooth(DEPART + 0.9, DEPART + 1.7, u));
     const form = lanes.braid.update({ u, time, head, dim, calm: frame.calm });
     const m = lanes.matter;
     m.set(0, { ...form });
@@ -176,6 +178,11 @@ export default function createScene(ctx) {
         const c = pose(i, u, s, plan, calm);
         const waiting = who[i].queue !== null;
         c.strain = waiting ? smooth(s.at + 0.7, s.at + 1.3, u) * (1 - smooth(s.again, s.again + 0.5, u)) : 0;
+        // bytes that race across the picture only flicker: they are quiet in flight and
+        // read again once the copy slows
+        const was = pose(i, u - 0.05, s, plan, calm);
+        const speed = was.size > 0 ? Math.hypot(c.p[0] - was.p[0], c.p[1] - was.p[1], c.p[2] - was.p[2]) / 0.05 : 9;
+        c.still = 1 - smooth(0.6, 3.5, speed);
         c.bytes = face(i, u, s);
         list.push(c);
       }

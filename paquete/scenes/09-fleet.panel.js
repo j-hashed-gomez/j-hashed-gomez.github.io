@@ -20,7 +20,7 @@ export function createPanel({ THREE, anchor, plan, pick }) {
   });
   const line = document.createElement('p');
   line.setAttribute('role', 'status');
-  line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--foot, 74px) + 8px);margin:0;white-space:nowrap;' +
+  line.style.cssText = 'position:fixed;bottom:calc(var(--foot, 74px) + 8px);margin:0;white-space:nowrap;' +
     'font:12px var(--mono);padding:4px 10px;border-radius:4px;background:rgba(3,3,12,.78);pointer-events:none;';
   box.append(line);
   document.getElementById('stage').after(box);
@@ -65,7 +65,11 @@ export function createPanel({ THREE, anchor, plan, pick }) {
     if (words) {
       line.textContent = words.text;
       line.style.color = words.bad ? '#ffb257' : '#a8f4ff';
-      line.style.fontSize = innerWidth < 600 ? '10px' : '12px';
+      // in the corner the card will take once all is well, clear of the cube; centred on a tall screen
+      const tall = innerHeight > innerWidth;
+      line.style.left = tall ? '50%' : '16px';
+      line.style.transform = tall ? 'translateX(-50%)' : 'none';
+      line.style.fontSize = innerWidth < 900 ? '10px' : '12px';
     }
   }
 

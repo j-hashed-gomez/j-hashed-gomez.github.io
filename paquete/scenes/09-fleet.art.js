@@ -89,31 +89,31 @@ void main() {
   col += tint * rim * (0.13 + 0.22 * st.x) * (1.0 - inside) * (0.4 + 0.6 * step(0.35, abs(n.z)));
 
   // the mouth of each hollow: a thin frame that waits, and blazes once it is taken
-  float frame = smoothstep(0.040, 0.016, abs(d - half_ - 0.08)) * step(0.7, n.z);
+  float frame = smoothstep(0.062, 0.012, abs(d - half_ - 0.085)) * step(0.7, n.z);
   float breath = 0.75 + 0.25 * sin(uTime * 2.4 - vInfo.x * 0.9 - d2 * 0.4) * (1.0 - uCalm);
   vec3 amber = vec3(1.0, 0.36, 0.035);
   vec3 waiting = mix(tint * 0.34 * breath, vec3(0.13, 0.12, 0.34) * breath, st.w);
-  col += frame * mix(waiting, mix(${CYAN}, vec3(1.0), 0.25) * (0.75 + 0.9 * st.y), full);
+  col += frame * mix(waiting, mix(${CYAN}, vec3(1.0), 0.25) * (0.62 + 0.2 * st.y), full);
   col = mix(col, col + frame * amber * 0.9 + amber * 0.012 * (1.0 - smoothstep(0.0, 0.8, d - half_)), st.z);
 
   if (inside > 0.5) {
     // the walls of the hollow, lit by what is in it
     float deep = clamp(0.5 - vLocal.z / uDepth, 0.0, 1.0);
     col = vec3(0.0030, 0.0038, 0.0085) * (1.0 + 1.5 * key) + tint * 0.012 * (1.0 - deep);
-    col += ${CYAN} * full * (0.16 + 0.50 * deep + 0.45 * st.y);
+    col += ${CYAN} * full * (0.14 + 0.46 * deep + 0.14 * st.y);
     col = mix(col, col * 0.4 + amber * (0.07 + 0.22 * deep), st.z);
   }
   if (vInfo.y > 0.5) {
     float r = length(vec2(vLocal.x, vLocal.y - (d == d0 ? uLevels.x : d == d1 ? uLevels.y : uLevels.z)));
     col = vec3(0.0012, 0.0016, 0.0040) + tint * 0.010 * smoothstep(0.5, 0.0, r);
-    col += ${CYAN} * full * (0.20 + 0.55 * st.y) * (1.0 - smoothstep(0.05, 0.75, r));
+    col += ${CYAN} * full * (0.20 + 0.16 * st.y) * (1.0 - smoothstep(0.05, 0.75, r));
     col = mix(col, amber * 0.16 * (1.0 - smoothstep(0.0, 0.7, r)), st.z);
   }
 
   // served: light runs up the two seams of every one of them on the same instant
-  float seam = smoothstep(0.026, 0.010, abs(abs(vLocal.x) - half_ - 0.24)) * step(0.7, n.z);
+  float seam = smoothstep(0.045, 0.008, abs(abs(vLocal.x) - half_ - 0.24)) * step(0.7, n.z);
   float climb = smoothstep(0.0, 0.25, st.x * 5.2 - (vLocal.y - FLOOR));
-  col += seam * mix(tint * 0.028, tint * (0.5 + 1.3 * st.y), climb * st.x);
+  col += seam * mix(tint * 0.028, tint * (0.4 + 0.35 * st.y), climb * st.x);
   col += tint * st.y * (0.022 + rim * 0.25) * step(0.7, n.z + rim);
 
   float fog = 1.0 - exp(-pow(length(uCam - vPos) * 0.017, 2.0));
@@ -183,7 +183,8 @@ void main() {
   vec3 col = env * (fres + bevel * 0.3) + tint * (fres * 0.30 + bevel * 0.38 + 0.012) + vec3(1.0) * (glint * bevel * 1.2 + bevel * fres * 0.10);
   col += tint * vState.y * bevel * 0.20;
   col = mix(col, vec3(1.0, 0.36, 0.03) * (bevel * 0.42 + fres * 0.18 + 0.012) + glint * bevel * 0.3, vState.w);
-  gl_FragColor = vec4(col * uGain, 1.0);
+  // its edges too are softer while it flies
+  gl_FragColor = vec4(col * uGain * (0.6 + 0.4 * vState.z), 1.0);
 }`;
 
 // ---------- the bytes inside them ----------
@@ -480,11 +481,11 @@ export function createArt(THREE, plan) {
     const sorted = list.map((c) => c).sort((a, b) => far(b) - far(a));
     sorted.forEach((c, i) => {
       at.array.set([c.p[0], c.p[1], c.p[2], c.yaw], i * 4);
-      state.array.set([c.size, c.seat, c.own, c.strain], i * 4);
+      state.array.set([c.size, c.seat, c.still ?? 1, c.strain], i * 4);
       for (let k = 0; k < PER; k++) {
         const n = i * PER + k;
         gAt.array.set([c.p[0], c.p[1], c.p[2], c.yaw], n * 4);
-        gState.array.set([c.size, c.seat, c.own, c.strain], n * 4);
+        gState.array.set([c.size, c.seat, c.own * (0.12 + 0.88 * (c.still ?? 1)), c.strain], n * 4);
         byte.array.set([c.bytes[k], k], n * 2);
       }
     });
