@@ -36,6 +36,8 @@ export function wall(anchor, index = 3) {
 // the gates of stage 5 left open. Returns where each unit of `list` goes (same order), in
 // stage 5's own coordinates, with the order in which it gets there (low courses first).
 const COLUMNS = 16;
+const ROW = 4; // units to a course of the wall: they land course by course
+export const AHEAD = { wide: 31, tall: 33 }; // how far in front of the lens the wall is built
 export const COLUMN = WIDE + 0.03;
 export function bricks(list, tall = false) {
   const gate = Math.ceil((LINTEL - WALL_FLOOR) / RACKS.unit);
@@ -56,7 +58,8 @@ export function bricks(list, tall = false) {
     top = Math.max(top, u + d.units);
     out[i] = { p: [c.x, WALL_FLOOR + (u + d.units / 2) * RACKS.unit, WALL_Z], course: u };
   }
-  for (const b of out) b.order = b.course / top;
+  const rows = Math.floor(top / ROW);
+  out.forEach((b, i) => { b.order = Math.min(rows, Math.floor((b.course + list[i].units / 2) / ROW)) / rows; });
   return out;
 }
 
@@ -88,10 +91,12 @@ attribute vec4 aBrick; // where the whole unit stands in the wall, and when it g
 attribute vec3 aToP, aToS;
 attribute vec4 aToC;
 uniform float uMix, uRes;
+uniform vec3 uWall; // where the wall stands while it is built, from where it ends up
+uniform float uFace; // and how far it is turned to face the lens
 varying vec3 vP, vN, vLocal, vSize, vFace;
 varying vec4 vBox, vColor;
 varying vec2 vAcross;
-varying float vFly, vTake, vSide, vPx;
+varying float vFly, vTake, vSide, vPx, vLanded;
 
 vec3 along(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
   float s = 1.0 - t;
@@ -104,16 +109,22 @@ void main() {
   float dz = mid * ${WIDE.toFixed(4)} * side;
   // the unit slides out on its rails, the ones by the switch first
   float slide = smoothstep(0.05 + aCut.w * 0.07, 0.2 + aCut.w * 0.07, uMix);
-  // then flies down the aisle and takes its course in the wall, the low courses first
-  float f = clamp((uMix - 0.15 - aBrick.w * 0.2) / 0.34, 0.0, 1.0);
+  // then flies down the aisle and takes its course in the wall: a whole course lands at
+  // once, the lowest first
+  float f = clamp((uMix - 0.09 - aBrick.w * 0.23) / 0.16, 0.0, 1.0);
   float fly = f * f * (3.0 - 2.0 * f);
   vec3 start = vec3(aFrom.x - side * 1.75 * slide, aFrom.y, aFrom.z - dz);
-  vec3 goal = aBrick.xyz;
+  vec3 axis = vec3(cos(uFace), 0.0, -sin(uFace)); // along the wall
+  vec3 hinge = vec3(ORIGIN.x, aBrick.y, aBrick.z);
+  vec3 goal = hinge + uWall + axis * (aBrick.x - ORIGIN.x);
   vec3 c1 = vec3(side * 3.1, start.y, start.z - 20.0);
   vec3 c2 = vec3(goal.x * 0.75, goal.y, goal.z + 22.0);
   // about its own upright axis, so that its front ends up facing back up the aisle
-  float yaw = side * 1.5708 * smoothstep(0.12, 0.88, fly);
-  vec3 p = along(start, c1, c2, goal, fly) + vec3(sin(yaw), 0.0, cos(yaw)) * dz;
+  float yaw = (side * 1.5708 + uFace) * smoothstep(0.12, 0.88, fly);
+  vec3 p = along(start, c1, c2, goal, fly);
+  // it reaches its height first and comes in level, so that the courses read as courses
+  p.y = mix(start.y, goal.y, smoothstep(0.0, 0.5, f));
+  p += vec3(sin(yaw), 0.0, cos(yaw)) * dz;
   vec3 size = vec3(mix(1.2, 0.5, smoothstep(0.0, 0.5, fly)), aBox.x, aCut.x + 0.002);
 
   // the way stays clear round the packet
@@ -140,7 +151,7 @@ void main() {
   p = mix(p, to, settle);
   size = vec3(mix(size.x, becomes.x, narrow), mix(size.y, becomes.y, settle), mix(size.z, becomes.z, narrow));
   float turned = side * 1.5708;
-  if (take >= 1.0) yaw = turned;
+  yaw = mix(yaw, turned, settle);
 
   // the calm version has no flights: units draw into themselves, the wall grows where it
   // stands, and each box of the next one grows where it will be
@@ -150,8 +161,8 @@ void main() {
     float shut = smoothstep(0.74, 0.85, uMix);
     float grown = smoothstep(0.85, 0.98, uMix);
     bool early = uMix < 0.37, late = uMix > 0.85;
-    yaw = early ? 0.0 : turned;
-    p = early ? aFrom.xyz : late ? to : goal + vec3(mid * ${WIDE.toFixed(4)}, 0.0, 0.0);
+    yaw = early ? 0.0 : late ? turned : turned + uFace;
+    p = early ? aFrom.xyz : late ? to : goal + axis * mid * ${WIDE.toFixed(4)};
     size = early ? vec3(1.2, aBox.x, aCut.x + 0.002) * (1.0 - gone)
       : late ? becomes * grown : vec3(0.5, aBox.x * built, aCut.x + 0.002) * (1.0 - shut) * step(0.001, built);
     fly = early ? 0.0 : 1.0;
@@ -179,6 +190,8 @@ void main() {
   vFace = normal;
   vLocal = position;
   vSize = size;
+  // the course that has just landed shows its edge for a moment
+  vLanded = step(0.25 + aBrick.w * 0.23, uMix) * (1.0 - smoothstep(0.0, 0.07, uMix - 0.25 - aBrick.w * 0.23));
   vBox = aBox;
   vColor = col;
   vAcross = aCut.yz;
@@ -195,7 +208,7 @@ uniform float uDensity;
 varying vec3 vP, vN, vLocal, vSize, vFace;
 varying vec4 vBox, vColor;
 varying vec2 vAcross;
-varying float vFly, vTake, vSide, vPx;
+varying float vFly, vTake, vSide, vPx, vLanded;
 
 void main() {
   vec3 n = normalize(vN);
@@ -220,15 +233,23 @@ void main() {
   float diff = max(dot(n, high), 0.0);
   // pooled: brightest round the packet, falling off towards the ends of the wall
   vec3 toCube = uCube - vP;
-  float pool = 0.34 + 0.9 * exp(-dot(toCube.xy, toCube.xy) * 0.006);
-  vec3 built = mix(metal * 0.3, metal * (1.0 - 0.85 * t.b), isFront) * (0.3 + 1.5 * diff) * pool * vec3(0.78, 0.9, 1.05);
+  // a key from above the middle, falling away to the ends and down to the floor, so that
+  // it has a shape and is not a lit poster
+  float rise = clamp((vP.y - (ORIGIN.y - 4.6)) / 12.0, 0.0, 1.0);
+  float wx = vP.x - uCam.x;
+  float pool = (0.3 + 1.25 * exp(-wx * wx * 0.006)) * (0.35 + 0.9 * rise * rise);
+  vec3 built = mix(metal * 0.35, metal * (1.0 - 0.9 * t.b), isFront) * (0.4 + 2.5 * diff) * pool * vec3(0.76, 0.9, 1.1);
+  // and the packet throws its own colour on the courses behind it
+  built += metal * vec3(0.05, 0.7, 1.0) * 1.6 * exp(-dot(toCube.xy, toCube.xy) * 0.07) * isFront * (1.0 - t.b);
+  // lamps at its foot wash up the fronts, and the brushed steel catches them
+  built += vec3(0.05, 0.1, 0.16) * t.g * (1.0 - t.b) * isFront * exp(-max(vP.y - (ORIGIN.y - 4.6), 0.0) * 0.45) * 2.2;
   // a lit upper lip on every unit, a shadow under it
   float lip = smoothstep(0.5 - 0.035 / vSize.y, 0.5, vLocal.y) * isFront;
-  built += vec3(0.09, 0.14, 0.19) * lip * pool * t.g;
+  built += vec3(0.16, 0.25, 0.34) * lip * pool * (t.g + vLanded * 1.4);
   // and its power light
   vec2 q = vec2((across - 0.93) * ${f(WIDE)}, vLocal.y * vSize.y);
   built += vec3(0.02, 0.5, 0.2) * (1.0 - smoothstep(0.018, 0.035, length(q))) * isFront * step(0.35, fract(vBox.w * 17.0));
-  built = mix(built, uFog, 1.0 - exp(-pow(dist / 150.0, 2.0)));
+  built = mix(built, uFog, 1.0 - exp(-pow(dist / 190.0, 2.0)));
 
   // as the box of the wall it will be (the engine's shading, core/matter.js)
   vec3 d = (0.5 - abs(vLocal)) * vSize;
@@ -270,19 +291,28 @@ export function createDeparture(THREE, { shared, list, fronts, anchor }) {
   });
   const look = LOOKS[NEXT];
   const uniforms = {
-    ...shared, uFronts: { value: fronts }, uMix: { value: 0 }, uRes: { value: 800 },
+    ...shared, uFronts: { value: fronts }, uMix: { value: 0 }, uRes: { value: 800 }, uWall: { value: new THREE.Vector3() }, uFace: { value: 0 },
     uKey: { value: new THREE.Color(`#${look.key}`) }, uRim: { value: new THREE.Color(`#${look.rim}`) },
     uFog: { value: new THREE.Color(`#${look.haze}`).multiplyScalar(0.55) }, uDensity: { value: look.density },
   };
   const vertex = `#define ORIGIN vec3(${rel.map((v) => v.toFixed(4)).join(', ')})\n${VERT}`;
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  const mesh = new THREE.Mesh(instanced(THREE, unit, count, a), shader(THREE, vertex, FRAG.replace('FRONT', FRONT), uniforms));
+  const fragment = `#define ORIGIN vec3(${rel.map((v) => v.toFixed(4)).join(', ')})\n${FRAG.replace('FRONT', FRONT)}`;
+  const mesh = new THREE.Mesh(instanced(THREE, unit, count, a), shader(THREE, vertex, fragment, uniforms));
   mesh.frustumCulled = false;
   mesh.visible = false;
   return {
     objects: [mesh],
     count,
-    update({ mix, height, on }) {
+    // lens: where the camera is and where the middle of the screen looks, from this stage
+    update({ mix, height, on, lens }) {
+      if (lens) {
+        const end = rel[2] + WALL_Z;
+        const z = Math.max(end, lens.at[2] - (tall ? AHEAD.tall : AHEAD.wide));
+        const x = lens.at[0] + (lens.way[0] / Math.min(lens.way[2], -0.2)) * (z - lens.at[2]);
+        uniforms.uWall.value.set(x - rel[0], 0, z - end);
+        uniforms.uFace.value = Math.atan2(-lens.way[0], -lens.way[2]);
+      }
       mesh.visible = on;
       uniforms.uMix.value = mix;
       uniforms.uRes.value = height;

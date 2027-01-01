@@ -480,11 +480,14 @@ export function createSwitch(THREE, { shared, tall }) {
           // four new bytes come down into the gap, one after another, and seat
           const start = CLAMP - 0.5 + (i - 12) * 0.07;
           const d = clamp((tagged - start) / 0.29);
-          k = tagged > start ? smooth(0, 0.3, d) : 0;
-          y += (1 - d * d) * (tall ? 0.75 : 0.9);
-          z += (1 - d * d) * 0.35;
-          turn = (1 - d) * (1 - d) * -1.5;
-          light = 1 + Math.max(0, 1 - Math.abs(tagged - CLAMP) / 0.5) * 0.6;
+          if (calm) k = smooth(CLAMP - 0.5, CLAMP, tagged); // reduced motion: they come on where they sit
+          else {
+            k = tagged > start ? smooth(0, 0.3, d) : 0;
+            y += (1 - d * d) * (tall ? 0.75 : 0.9);
+            z += (1 - d * d) * 0.35;
+            turn = (1 - d) * (1 - d) * -1.5;
+            light = 1 + Math.max(0, 1 - Math.abs(tagged - CLAMP) / 0.5) * 0.6;
+          }
         } else y += jolt * (i < 12 ? 1 : -1);
         y += (1 - k) * -0.25;
         z -= (1 - k) * 0.2;
@@ -506,7 +509,7 @@ export function createSwitch(THREE, { shared, tall }) {
       for (const name of ['aPos', 'aLook', 'aSize']) tileGeo.attributes[name].needsUpdate = true;
 
       // ----- the clamp -----
-      const shut = plan ? smooth(CLAMP - 0.04, CLAMP + 0.1, tagged) : 0;
+      const shut = !plan ? 0 : calm ? smooth(CLAMP, CLAMP + 0.3, tagged) : smooth(CLAMP - 0.04, CLAMP + 0.1, tagged);
       const gone = Math.max(sent, lost);
       const [t0x, ty] = slots[12], t1x = slots[15][0];
       const mid = (t0x + t1x) / 2, span = t1x - t0x + tw + 0.014;
@@ -514,13 +517,13 @@ export function createSwitch(THREE, { shared, tall }) {
         jaw.visible = shut > 0 && gone < 0.05 && back > 0.95;
         const sign = i % 2 ? 1 : -1;
         if (i < 2) {
-          jaw.position.set(mid, ty + sign * (th / 2 + 0.018 + (1 - shut) * 0.16), 0.31);
+          jaw.position.set(mid, ty + sign * (th / 2 + 0.018 + (calm ? 0 : 1 - shut) * 0.16), 0.31);
           jaw.scale.set(span, 0.022, 0.1);
         } else {
-          jaw.position.set(mid + sign * (span / 2 + (1 - shut) * 0.12), ty, 0.31);
+          jaw.position.set(mid + sign * (span / 2 + (calm ? 0 : 1 - shut) * 0.12), ty, 0.31);
           jaw.scale.set(0.01, th + 0.058, 0.1);
         }
-        jaw.material.uniforms.uHot.value = Math.max(0, 1 - (tagged - CLAMP) / 0.6) * 0.9 + 0.12;
+        jaw.material.uniforms.uHot.value = calm ? 0.12 * shut : Math.max(0, 1 - (tagged - CLAMP) / 0.6) * 0.9 + 0.12;
       });
 
       // ----- the words -----
@@ -542,7 +545,7 @@ export function createSwitch(THREE, { shared, tall }) {
       const until = W3 ? 1 - smooth(W3.resend - 0.35, W3.resend - 0.05, tau) : 0;
       const line = tall ? [1.8, 1.45, 1.08] : [1.04, 0.86, 0.62];
       // the last line stays on as the frame goes in by the other port; then the strip is back
-      const stay = W3 ? 1 - smooth(W3.resend + 0.1, W3.resend + 0.35, tau) : 0;
+      const stay = W3 ? 1 - smooth(W3.resend + 0.05, W3.resend + 0.3, tau) : 0;
       notes.forEach((note, i) => {
         note.mesh.position.set(0, line[i], 0.34);
         const late = i === 2 && W3 ? smooth(W3.drop + 0.3, W3.drop + 0.55, tau) : 1;

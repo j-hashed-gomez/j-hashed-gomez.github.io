@@ -29,7 +29,8 @@ vec3 vlanColor(float v) { return v < 15.0 ? ${vec(VLAN_HEX[10])} : v < 25.0 ? ${
 // how much of the chosen path's state has reached a place: 0 before the wave, 1 behind it
 float waved(vec3 p) { return uWave < 0.0 ? 0.0 : smoothstep(0.0, 2.5, uWave - distance(p, SW)); }
 // what a light of VLAN v does once the wave is past: its own colour stays, the rest go dark
-float kept(float v, vec3 p) { return mix(1.0, abs(v - uChosen) < 1.0 ? 2.1 : 0.04, waved(p)); }
+// (reduced motion: gentler, so that turning past them does not flicker)
+float kept(float v, vec3 p) { return mix(1.0, abs(v - uChosen) < 1.0 ? 2.1 - 1.25 * uCalm : 0.04, waved(p)); }
 
 float front_(vec3 p) {
   float w = distance(p, SW) - uWave;
@@ -249,7 +250,7 @@ void main() {
   float train = step(since, aFlow.z);
   // frames within the train: the light answers to each one
   float frame = uCalm > 0.5 ? 1.0 : step(0.38, fract(since * 7.0));
-  float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0) + front_(p) * 1.6;
+  float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0) * (1.0 - 0.3 * uCalm) + front_(p) * 1.6;
   vec3 c = vlanColor(aFlow.w);
   vColor = c * level * kept(aFlow.w, p) * uPower * (1.0 - uLeave);
   float d = distance(uCam, p);
@@ -326,7 +327,7 @@ void main() {
   float head = exp(-behind * 0.7);
   vec3 lively = uMine * (0.5 + 0.9 * core + frames * 0.8 + head * 2.5);
   // ahead of the frame it is only a jacket lying there
-  vec3 col = (behind < 0.0 ? vec3(0.004, 0.012, 0.02) * (0.5 + core) : lively) * (1.0 - uLeave);
+  vec3 col = (behind < 0.0 ? vec3(0.004, 0.012, 0.02) * (0.5 + core) : lively * (1.0 - 0.55 * uCalm)) * (1.0 - uLeave);
   gl_FragColor = vec4(air(col, vP) * 0.9, 1.0);
 }`;
 
@@ -353,7 +354,7 @@ void main() {
 }`;
 
 const FLOOR_FRAG = /* glsl */`
-uniform float uMine, uShut;
+uniform float uMine, uShut, uFar;
 uniform vec3 uMineCol;
 varying vec3 vP;
 void main() {
@@ -400,7 +401,9 @@ void main() {
   // your path lights the floor under it
   col += uMineCol * uMine * 0.035 * exp(-pow((p.x - 1.9) / 1.6, 2.0)) * smoothstep(2.0, -6.0, p.z);
   col += vec3(0.05, 0.1, 0.16) * seam * 0.06;
-  gl_FragColor = vec4(air(col, p) * (1.0 - uLeave), 1.0);
+  // on the way out it has no edge: it thins into the air with distance
+  float away = 1.0 - uFar * smoothstep(9.0, 30.0, length(p.xz - uCam.xz));
+  gl_FragColor = vec4(air(col, p), away * (1.0 - uLeave));
 }`;
 
 const METAL_FRAG = /* glsl */`
@@ -605,11 +608,11 @@ export function createAisle(THREE, { shared }) {
 
   // The room itself outlasts its contents: floor, lights and steel stay until the wall the
   // units build beyond it is standing.
-  const room = { value: 0 }, doorway = { value: 0 }, steelwork = { value: 0 }, lamps = { value: 0 };
+  const room = { value: 0 }, far = { value: 0 }, doorway = { value: 0 }, steelwork = { value: 0 }, lamps = { value: 0 };
 
   // floor
   const floorMine = { value: 0 }, floorColor = { value: new THREE.Color() };
-  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(17, 64), shader(THREE, PLAIN_VERT, FLOOR_FRAG, { ...shared, uLeave: room, uShut: doorway, uMine: floorMine, uMineCol: floorColor, uDrop: { value: 0 } })), 1);
+  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(17, 64), shader(THREE, PLAIN_VERT, FLOOR_FRAG, { ...shared, uLeave: room, uShut: doorway, uFar: far, uMine: floorMine, uMineCol: floorColor, uDrop: { value: 0 } }, { transparent: true })), 1);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, FLOOR, -12);
 
@@ -680,8 +683,9 @@ export function createAisle(THREE, { shared }) {
       strips.scale.z = 1 + 0.6 * on;
       strips.position.z = 11.5 * (1 - strips.scale.z);
       // the posts and trays go before they can stand between the camera and the wall
-      steelwork.value = smooth(0.34, 0.6, s.mix);
-      lamps.value = smooth(0.48, 0.66, s.mix);
+      steelwork.value = smooth(0.18, 0.36, s.mix);
+      far.value = smooth(0.2, 0.42, s.mix);
+      lamps.value = smooth(0.22, 0.4, s.mix);
       doorway.value = smooth(0.08, 0.4, s.mix);
       // where the front crosses the aisle, ahead of the switch's rack
       const radius = shared.uWave.value;

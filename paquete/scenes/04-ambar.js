@@ -18,7 +18,8 @@ import { createDeparture } from './04-ambar.depart.js';
 import { createSound } from './04-ambar.sound.js';
 
 const look = { bg: '010306', haze: '041420', key: 'bfe4ff', rim: '29c7ff', accent: '29c7ff', density: 0.03 };
-const HANDED = 1.3; // from here the aisle is all ours
+const HANDED = 1.3;
+const SIDEWAYS_AIM = -0.06; // height the camera looks at on a sideways phone // from here the aisle is all ours
 
 // The camera, relative to where the packet rests: [seconds, eye, aim, fov].
 const RIGS = {
@@ -60,6 +61,7 @@ export default function createScene(ctx) {
   const rig = new THREE.PerspectiveCamera();
   const plain = new THREE.PerspectiveCamera();
   const glance = new THREE.Quaternion();
+  const way = new THREE.Vector3();
 
   // The camera: the engine's own path on the way in and out, this scene's in between.
   function direct(frame, plan, tau) {
@@ -73,8 +75,8 @@ export default function createScene(ctx) {
     if (calm) {
       // from half way down, not from the door, and slowly
       const far = WALK[kind].map((c) => c(3.0));
-      const k = smooth(1.4, 6.0, u);
-      for (let i = 0; i < 7; i++) v[i] = lerp(far[i], v[i], lerp(0.6, 1, k));
+      const k = smooth(1.2, 7.4, u);
+      for (let i = 0; i < 7; i++) v[i] = lerp(far[i], v[i], lerp(upright ? 1 : 0.86, 1, k));
     }
     if (plan) {
       const T = plan.times;
@@ -90,19 +92,19 @@ export default function createScene(ctx) {
       }
       // back into the aisle to see it answer, then on, slowly, down the path
       // (and is there before the change starts running down it)
-      const back = calm ? smooth(T.wave - 0.3, T.wave + 1.6, tau) : smooth(T.wave - 0.85, T.wave + 0.1, tau);
+      const back = calm ? smooth(T.wave - 1.4, T.wave + 0.6, tau) : smooth(T.wave - 0.85, T.wave + 0.1, tau);
       const on = calm ? 0 : smooth(T.wave + 0.8, T.wave + 5.2, tau);
       const after = flat(RIGS[kind].after), later = flat(RIGS[kind].later);
       for (let i = 0; i < 7; i++) v[i] = lerp(v[i], lerp(after[i], later[i], on), back);
     }
 
-    // a sideways phone has little height: at the switch, step back and let the scene sit
-    // lower, so that the words above the ports clear the header
+    // a sideways phone has little height: at the switch, step back and centre what is read,
+    // from the drop lines above to the port names below, between header and timeline
     if (!upright && typeof innerHeight === 'number' && innerHeight < 520) {
       const turned = plan ? smooth(plan.times.wave - 0.85, plan.times.wave + 0.1, tau) : 0;
       const atSwitch = (calm ? smooth(1.8, 6.4, u) : smooth(3.0, 5.0, u)) * (1 - turned);
-      v[4] += 0.2 * atSwitch;
-      v[6] *= 1 + 0.17 * atSwitch;
+      v[4] = lerp(v[4], SIDEWAYS_AIM, atSwitch);
+      v[6] *= 1 + 0.27 * atSwitch;
     }
 
     // the same shot the engine took, to keep the visitor's own glance and its framing
@@ -157,7 +159,7 @@ export default function createScene(ctx) {
       b.dataset.vlan = String(vlan);
       b.textContent = `VLAN ${vlan}`;
       b.style.cssText = 'position:fixed;left:0;top:0;padding:0;margin:0;background:transparent;border:0;border-radius:6px;cursor:pointer;color:transparent;touch-action:none;';
-      b.addEventListener('click', (e) => { e.stopPropagation(); if (!swiped) ctx.act?.(vlan); });
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (!swiped || e.detail === 0) ctx.act?.(vlan); swiped = false; });
       swipes(b);
       b.addEventListener('focus', () => { focus = vlan; });
       b.addEventListener('blur', () => { focus = 0; });
@@ -242,7 +244,16 @@ export default function createScene(ctx) {
 
       const time = calm ? t * 0.3 : t;
       const home = pointAt(stageCoord(t)).map((v, n) => v - anchor[n]);
-      const pose = packetPose(u, plan, home, camera.aspect < 1, calm);
+      const upright = camera.aspect < 1;
+      // upright and with reduced motion, the packet waits where the lens can see it
+      let seen = null;
+      if (calm && upright) {
+        const shot = shotAt(t, { calm, portrait: true, aspect: camera.aspect });
+        const tan = Math.tan((camera.fov * Math.PI) / 360);
+        way.set((0.06 - shot.x) * tan * camera.aspect, (0.46 - shot.y) * tan, -1).applyQuaternion(camera.quaternion).normalize();
+        seen = [0, 1, 2].map((n) => camera.position.getComponent(n) - anchor[n] + way.getComponent(n) * 11);
+      }
+      const pose = packetPose(u, plan, home, upright, calm, seen);
       // and it lets go of the packet as the path sets off again
       const free = 1 - smooth(12.8, 13.8, u);
       const offset = pose.p.map((v, n) => (v - home[n]) * free);
@@ -272,7 +283,11 @@ export default function createScene(ctx) {
       // and, once out, draws into itself
       gear.objects[0].scale.setScalar(Math.max(0.001, 1 - smooth(0.18, 0.42, mix)));
       gear.objects[0].visible = mix < 0.42;
-      leaving.update({ mix, height, on: departing });
+      // the wall is built on the axis of the screen, which the engine offsets to place the cube
+      const shot = shotAt(t, { calm, portrait: camera.aspect < 1, aspect: camera.aspect });
+      const tan = Math.tan((camera.fov * Math.PI) / 360);
+      way.set(-shot.x * tan * camera.aspect, -shot.y * tan, -1).applyQuaternion(camera.quaternion);
+      leaving.update({ mix, height, on: departing, lens: { at: shared.uCam.value.toArray(), way: way.toArray() } });
       group.visible = u > -0.1;
       buttons?.show(u >= CUE_FROM && !plan && mix === 0 && u < dur - 3.6);
 

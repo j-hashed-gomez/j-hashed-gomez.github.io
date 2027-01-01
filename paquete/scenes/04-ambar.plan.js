@@ -126,11 +126,11 @@ export const TRUNK_SIZE = 0.11;
 const RIDING = 0.75;
 
 // Where the packet is (relative to the stage, or null to leave it on the fixed path) and how big.
-export function packetPose(u, plan, home, tall, calm = false) {
+export function packetPose(u, plan, home, tall, calm = false, seen = null) {
   const near = waiting(tall);
   // reduced motion: it is out of the way before the camera comes in, and never near the lens
   const go = calm ? io(span(u, 3.0, 5.6)) : io(span(u, 3.0, 4.9));
-  const from = calm ? mix3(home, FAR, io(span(u, 0.3, 1.9))) : home;
+  const from = calm ? mix3(home, seen ?? FAR, io(span(u, 0.3, 1.9))) : home;
   let p = mix3(from, near, go);
   // it draws in first and travels small: its bright faces do not sweep across the frame
   let scale = lerp(1, SMALL, io(calm ? span(u, 0.3, 1.5) : span(u, 2.2, 3.5)));
@@ -175,7 +175,7 @@ export function packetPose(u, plan, home, tall, calm = false) {
   if (tau < T.exit) {
     // the same request again, from where it was sent, by the port of VLAN 20
     const since = tau - T.resend;
-    if (since < 0.3) return { p: mix3(onSwitch(-1.3, 0.1, 0.5), near, io(span(since, 0, 0.3))), scale: SMALL * 0.6 * smooth(0, 0.18, since) };
+    if (since < 0.3) return { p: mix3(tall ? onSwitch(-0.9, 2.9, 0.5) : onSwitch(-1.3, 0.1, 0.5), near, io(span(since, 0, 0.3))), scale: SMALL * 0.6 * smooth(0, 0.18, since) };
     if (since < 0.75) {
       const k = into(near, 20, span(since, 0.3, 0.75));
       return { p: k.p, scale: k.scale * lerp(0.6, 1, span(since, 0.3, 0.5)) };
