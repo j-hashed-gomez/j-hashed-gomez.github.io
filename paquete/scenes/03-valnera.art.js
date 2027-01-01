@@ -153,7 +153,7 @@ void main() {
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
   vec3 r = reflect(-v, n);
   r.y = abs(r.y);
-  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  float fres = 0.04 + 0.96 * pow(max(1.0 - max(dot(n, v), 0.0), 0.0), 5.0);
   vec3 col = vec3(0.0016, 0.0016, 0.0034) + skyColor(r, 0.0) * fres * 0.32;
   // the bridge stands between the water just in front of it and the sky
   if (p.z > GATE && r.z < 0.0) {
@@ -171,7 +171,7 @@ void main() {
   vec3 d = uCube - p;
   col += CYAN * 0.09 / (1.0 + dot(d, d) * 0.22);
   // a road of gold on the water, out of the open arch
-  float road = exp(-pow(p.x / (2.0 + max(p.z - GATE, 0.0) * 0.22), 2.0)) * step(GATE - 2.0, p.z);
+  float road = exp(-pow(abs(p.x / (2.0 + max(p.z - GATE, 0.0) * 0.22)), 2.0)) * step(GATE - 2.0, p.z);
   col += GOLD * welcome(p) * (0.006 + road * (0.03 + 1.4 * max(slope.y, 0.0)));
   col = haze(col, vWorld, 0.012);
   // more mail than can be counted, far up and down the river: flecks that blur into one band
@@ -193,7 +193,7 @@ void main() {
     vec4 drop = uSplash[i];
     if (drop.w <= 0.0) continue;
     float r = length((p.xz - drop.xy) * vec2(1.0, 1.15));
-    float ring = exp(-pow((r - 0.25 - drop.z * 1.7) * 7.0, 2.0)) + 0.6 * exp(-pow((r - drop.z * 0.9) * 8.0, 2.0));
+    float ring = exp(-pow(abs((r - 0.25 - drop.z * 1.7) * 7.0), 2.0)) + 0.6 * exp(-pow(abs((r - drop.z * 0.9) * 8.0), 2.0));
     col += vec3(0.42, 0.25, 0.13) * ring * drop.w;
   }
   col *= veil(vWorld);
@@ -225,7 +225,7 @@ void main() {
   float sun = max(dot(n, SUN_DIR), 0.0);
   vec3 col = base * (vec3(0.10, 0.10, 0.20) * (0.6 + 0.4 * n.y) + SUN * sun * 1.2);
   col += base * lampLight(p) * 6.0;
-  col += SUN * pow(1.0 - abs(dot(n, v)), 4.0) * 0.05;
+  col += SUN * pow(abs(1.0 - abs(dot(n, v))), 4.0) * 0.05;
   vec3 d = uCube - p;
   col += base * CYAN * max(dot(n, normalize(d)), 0.0) * 7.0 / (1.0 + dot(d, d) * 0.3);
   col += base * GOLD * welcome(p) * 2.2;
@@ -508,7 +508,7 @@ void main() {
   float diff = max(dot(n, SUN_DIR), 0.0);
   vec3 light = SUN * (0.045 + diff * 0.8);
   light += mix(vec3(0.045, 0.026, 0.026), vec3(0.075, 0.082, 0.135), n.y * 0.5 + 0.5);
-  float glance = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+  float glance = pow(max(1.0 - clamp(dot(n, v), 0.0, 1.0), 0.0), 3.0);
   light += SUN * glance * pow(max(dot(-v, SUN_DIR), 0.0), 6.0) * 1.0;
   // its own lantern: whatever passes near the packet is lit by it
   vec3 d = uCube - p;
@@ -530,6 +530,8 @@ void main() {
   col *= 1.0 - (1.0 - uTall) * 0.35 * smoothstep(0.0, 0.2, uOut) * (1.0 - smoothstep(5.0, 18.0, dist));
   // in flight the paper takes some of the colour of the air behind it: less to flicker
   col = mix(col, skyColor(normalize(vec3(-v.x, 0.012, -v.z)), 0.0) * 0.5, mix(0.35, 0.5, uTall) * smoothstep(0.0, 0.08, uOut) * (1.0 - smoothstep(0.45, 0.8, uOut)) * (1.0 - vUnit));
+  // and the loud red of the junk comes just short of saturated: large in a zoomed view, it flashed
+  col.gb = mix(col.gb, max(col.gb, vec2(col.r * 0.17)), junk * smoothstep(0.0, 0.08, uOut) * (1.0 - vUnit));
 
   if (vUnit > 0.0) {
     // as the next world draws its boxes, so that the hand-over shows no seam
@@ -538,7 +540,7 @@ void main() {
     float w = max(0.012, fwidth(mid) * 1.3);
     float line = 1.0 - smoothstep(0.0, w, mid);
     float df = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
-    float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+    float fres = pow(max(1.0 - abs(dot(n, v)), 0.0), 3.0);
     float spec = pow(max(dot(reflect(-v, n), normalize(vec3(0.3, 0.5, -0.8))), 0.0), 24.0);
     vec3 box = vTint * (0.10 + uNextKey * df * 0.55) + uNextRim * (fres * 0.05 + spec * 0.18);
     box += (vTint * 1.6 + uNextRim * 0.035) * line * (0.35 + 0.65 * df);

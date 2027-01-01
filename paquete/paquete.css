@@ -42,6 +42,10 @@ body.booting > :not(#boot):not(noscript):not(script):not(#stage):not(#refusal) {
 #btn-sound[aria-pressed="true"] s:nth-child(1) { height: 7px; }
 #btn-sound[aria-pressed="true"] s:nth-child(2) { height: 10px; }
 #btn-sound[aria-pressed="true"] s:nth-child(3) { height: 5px; }
+/* waiting, its label says how to hear it: a finger's size, without making the header any taller */
+.bar nav #btn-sound[data-state="waiting"] { min-height: 44px; margin: -4px 0; color: var(--ink); border: 1px dashed var(--dim); }
+#btn-sound[data-state="waiting"] s { height: 6px; opacity: .45; }
+@media (max-width: 420px) { #btn-sound[data-state="waiting"] i { display: none; } }
 
 #intro { position: fixed; left: 50%; bottom: calc(var(--foot, 74px) + 6px); transform: translateX(-50%); width: min(92vw, 760px); text-align: center; pointer-events: none;
   padding: 12px 18px; border-radius: 10px; background: rgba(3, 6, 14, .72); text-shadow: 0 1px 12px #000, 0 0 4px #000; }
@@ -182,3 +186,15 @@ body.frozen * { transition: none !important; animation: none !important; }
   #finale-jobs { margin-top: 6px; padding-top: 5px; font-size: 10.5px; gap: 0 12px; }
   #finale-jobs .what-title { display: none; }
 }
+
+/* what the zoom is doing, and the way back to the author's framing */
+#zoom { position: fixed; right: var(--edge); top: var(--head, 70px); z-index: 3; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 2 * var(--edge));
+  padding: 4px 6px 4px 12px; border: 1px solid var(--faint); border-radius: 999px; background: rgba(4, 6, 14, .72); font-size: 12px; }
+#zoom[hidden], #zoom button[hidden] { display: none; }
+#zoom button { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+#zoom.edge { top: 44%; right: 4px; flex-direction: column; gap: 0; padding: 6px 0 0; border-radius: 12px; font-size: 11px; }
+#zoom.edge button { min-width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+body.hex-open #zoom { display: none; }
+/* with the response up, its closing line is where the pill would be: it goes to the foot */
+@media (min-width: 900px) and (min-height: 521px) { body:has(#response) #zoom { top: auto; bottom: calc(var(--foot, 74px) + 8px); } }
+body { touch-action: pan-x pan-y; }

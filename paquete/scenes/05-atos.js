@@ -13,22 +13,23 @@ import { resetFor, sealed, hex } from '../core/packet.js';
 import { WORLDS } from './worlds.js';
 import {
   CUE_FROM, AUTO, OPEN, READ_FROM, LAYER_TIME, FOLD, SOLIDIFY, OVER, PORTS,
-  WALL_Z, BALANCER_Z, LINTEL, FLOOR, gateX, gateHalf, outcome, inHand, sealTimes, cubePose, splitAt, sinkFrom, keepIn,
+  WALL_Z, BALANCER_Z, LINTEL, FLOOR, gateX, gateHalf, OTHER, outcome, inHand, sealTimes, cubePose, splitAt, sinkFrom, keepIn,
 } from './05-atos.plan.js';
 import { createPerimeter } from './05-atos.art.js';
 import { createProps } from './05-atos.props.js';
 import { bytesOf } from './05-atos.plates.js';
 import { createSound } from './05-atos.sound.js';
+import { createSeams } from './05-atos.seams.js';
 
 const look = { bg: '030001', haze: '120205', key: 'ffc0c0', rim: 'ff2d4a', accent: 'ff4058', density: 0.02 };
 
 const TEXT = {
   es: {
-    telnet: 'telnet', https: 'https', balancer: 'balanceador · termina TLS', sealed: 'TLS 1.3 · cifrado', plain: 'TLS terminado · HTTP en claro',
+    other: 'otro origen', telnet: 'telnet', https: 'https', balancer: 'balanceador · termina TLS', sealed: 'TLS 1.3 · cifrado', plain: 'TLS terminado · HTTP en claro',
     refused: 'conexión rechazada', again: 'retransmisión', port: 'puerto',
   },
   en: {
-    telnet: 'telnet', https: 'https', balancer: 'load balancer · ends TLS', sealed: 'TLS 1.3 · encrypted', plain: 'TLS ended · HTTP in the clear',
+    other: 'another host', telnet: 'telnet', https: 'https', balancer: 'load balancer · ends TLS', sealed: 'TLS 1.3 · encrypted', plain: 'TLS ended · HTTP in the clear',
     refused: 'connection refused', again: 'retransmission', port: 'port',
   },
 };
@@ -42,6 +43,7 @@ export default function createScene(ctx) {
   let set = null;
   let props = null;
   let sound = null;
+  let seams = null;
   let form = null;
   let buttons = null;
   let state = { u: 0, plan: null, tau: -1, choices: {} };
@@ -64,7 +66,7 @@ export default function createScene(ctx) {
   const flat = (eye, aim, fov) => [...eye, ...aim, fov];
   // past the gate, its posts behind the lens: the balancer and what stands behind it
   // (on a wide screen it looks a little to the left, so that the machine stands clear of the card)
-  const THROUGH = tall ? flat([G, 0.4, -5.9], [G, -2.0, BALANCER_Z], 70) : flat([G - 0.5, 0.6, -5.9], [G - 1.2, low ? -2.1 : -1.7, BALANCER_Z], 57);
+  const THROUGH = tall ? flat([G, 0.4, -5.9], [G, -1.5, BALANCER_Z], 80) : flat([G - 0.5, 0.6, -5.9], [G - 1.2, low ? -1.0 : -1.5, BALANCER_Z], low ? 62 : 58);
   // then it lifts a little, as the stones grow behind
   const RISE = tall ? flat([G, 0.1, -5.6], [G * 0.6, 0.6, -20], 70) : flat([G - 1.6, 0.1, -5.6], [G - 1.4, -0.3, -20], 55);
   const FACING = tall ? flat([-G * 0.3, 0.9, 13], [-G * 0.7, -0.8, WALL_Z], 50) : flat([-G * 0.2, 0.3, 7.4], [-G * 0.7, -0.7, WALL_Z], 42);
@@ -226,14 +228,14 @@ export default function createScene(ctx) {
 
   // The words of the set and of the packet. Which ones, and how strongly; where those of
   // the packet go is settled at the moment of drawing (compose, below).
-  function write(frame, plan, tau, pose, packet) {
+  function write(frame, plan, tau, pose, packet, said) {
     const { u, lang, calm } = frame;
     const t = TEXT[lang];
     const { words } = props;
 
     // the gates' names: dim while the layers are read and while a reset is on screen
     const answering = plan?.refused ? smooth(plan.times.wall - 0.1, plan.times.wall + 0.2, tau) * (1 - smooth(plan.times.go2, plan.times.go2 + 0.4, tau)) : 0;
-    const lit = smooth(1.8, 2.4, u) * (1 - smooth(SOLIDIFY, SOLIDIFY + 0.6, u))
+    const lit = smooth(0.8, 1.5, u) * (1 - smooth(SOLIDIFY, SOLIDIFY + 0.6, u))
       * (1 - 0.9 * smooth(OPEN, OPEN + 0.4, u) * (1 - smooth(FOLD + 0.2, FOLD + 0.6, u))) * (1 - (tall ? 0.85 : 0.4) * answering);
     const signs = PORTS.map((port, i) => {
       const over = buttons?.pick === port;
@@ -246,6 +248,11 @@ export default function createScene(ctx) {
     // only once the packet is on its way: behind the glass before that, it read as a ghost
     props.named.show(`balancer:${lang}`, () => words([[t.balancer, '#cfe0ff', 1]]), [G + (low ? 0.3 : 0), -2.68 - (calm ? 0 : sunk(u, plan)), BALANCER_Z + 1.33], 0.28,
       plan ? smooth(T.cross - 0.2, T.clamp, tau) * (1 - smooth(0, 1.2, sunk(u, plan))) : 0, tall ? 2.9 : 3.5);
+
+    props.other.show(`other:${lang}`, () => words([
+      [`${t.other} ${OTHER.from} → :23`, '#ffffff', 0.9],
+      [`TCP RST · ${t.refused}`, '#ff5a6e', 1],
+    ], { frame: '#ff2d4a', fill: 'rgba(14,2,5,.92)' }), said);
 
     const out = { pose, signs, plan, tau, calm };
     if (!plan) {
@@ -270,8 +277,7 @@ export default function createScene(ctx) {
         ['198.51.100.20:23 → 192.0.2.86:49152', '#ffffff', 0.85],
         [tcp.slice(0, 10).map(hex).join(' '), '#ffc25a', 0.9],
         [tcp.slice(10).map(hex).join(' '), '#ffc25a', 0.9],
-      ], { frame: '#ff2d4a', fill: 'rgba(14,2,5,.95)' }), // (a tall screen waits until the packet is out of the way of the place)
-      smooth(T.wall + (tall ? 0.25 : 0), T.wall + (tall ? 0.45 : 0.12), tau) * (1 - smooth(T.resend + 0.15, T.go2 + 0.15, tau)));
+      ], { frame: '#ff2d4a', fill: 'rgba(14,2,5,.95)' }), smooth(T.wall, T.wall + 0.12, tau) * (1 - smooth(T.resend, T.resend + 0.3 * T.k, tau)));
     } else props.answer.show('', null, 0);
 
     // the record it travels in, and what the balancer lets be read
@@ -322,12 +328,47 @@ export default function createScene(ctx) {
       const y = screen(at[0], at[1] + mesh.scale.y / 2, at[2])[1];
       mesh.material.uniforms.uFade.value = signs[i] * smooth(top - 34, top - 4, y);
     });
+    if (!plan && !props.other.mesh.visible) return;
+
+    const line = clamp(Math.min(W / (tall ? 24 : 58), H / (tall ? 48 : 28)), 12.5, 24);
+    // Everything that is read about a packet stands in one place, under the header: the
+    // stranger refused on 23, the reset, the record and what comes out of it, one at a
+    // time. The gates' signs keep to the sides of it and the cube stays under it.
+    const room = (slip, grow, widest) => {
+      let size = slip.measure(line * grow, Math.min(W - 16, widest));
+      let left = 8, right = W - 8;
+      PORTS.forEach((port, i) => {
+        const mesh = props.signs[i].mesh;
+        if (!mesh.visible || mesh.material.uniforms.uFade.value < 0.1) return;
+        const at = signAt(port);
+        const [sx, high] = screen(at[0], at[1] + mesh.scale.y / 2, at[2]);
+        if (high > top + size.h + 4) return; // it passes over this sign
+        const edge = Math.abs(screen(at[0] + mesh.scale.x / 2, at[1], at[2])[0] - sx);
+        if (port === 23) left = Math.max(left, sx + edge + 6);
+        else right = Math.min(right, sx - edge - 6);
+      });
+      if (right - left < size.w) size = slip.measure(line * grow, Math.max(160, right - left));
+      // (a side that closes in moves it over; it never leaves the screen)
+      const x = clamp(clamp(W / 2, left + size.w / 2, right - size.w / 2), size.w / 2 + 8, W - size.w / 2 - 8);
+      slip.place(x, top + size.h / 2 + 2, size.w, size.h);
+    };
+    const aside = (slip, grow, widest) => {
+      // as wide as the cube leaves it, but never so narrow that the bytes cannot be read
+      const [x, y] = screen(...pose.p);
+      up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(1.34 * pose.scale);
+      const right = x + Math.abs(y - screen(pose.p[0] + up.x, pose.p[1] + up.y, pose.p[2] + up.z)[1]) * GLASS;
+      const size = slip.measure(line * grow, Math.min(widest, Math.max(248, W - 14 - right)));
+      const mesh = props.signs[1].mesh, at = signAt(443);
+      const under = mesh.visible ? screen(at[0], at[1] - mesh.scale.y / 2, at[2])[1] + 4 : top;
+      slip.place(W - size.w / 2 - 8, Math.max(top, under) + size.h / 2 + 2, size.w, size.h);
+    };
+    const widest = tall ? W - 16 : Math.max(280, W * 0.36);
+    if (props.other.mesh.visible) room(props.other, 1, widest);
     if (!plan) return;
 
     const [cx, cy] = screen(...pose.p);
     up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(1.34 * pose.scale);
     const R = Math.abs(cy - screen(pose.p[0] + up.x, pose.p[1] + up.y, pose.p[2] + up.z)[1]);
-    const line = clamp(Math.min(W / (tall ? 24 : 58), H / (tall ? 48 : 28)), 12.5, 24);
     const put = (slip, x, y, size) => slip.place(clamp(x, size.w / 2 + 8, W - size.w / 2 - 8), clamp(y, top + size.h / 2, foot - size.h / 2), size.w, size.h);
 
     if (props.tag.mesh.visible) {
@@ -337,45 +378,9 @@ export default function createScene(ctx) {
       if (low) put(props.tag, cx - R * GLASS - s.w / 2, cy - R * 1.1, s);
       else put(props.tag, cx, cy + R * GLASS + s.h / 2, s);
     }
-    // over the cube; where the header leaves no room for that, beside it
-    const over = (slip, s, gap, beside = false) => {
-      const y = cy - R * gap - s.h / 2, right = cx + R * 1.2 + s.w / 2;
-      // a sideways phone has it beside the cube all along: on the right, drawn smaller if it
-      // must be, or on a narrow one on the left, over the card
-      const fit = clamp((W - 8 - cx - R * 1.2) / s.w, 0.7, 1);
-      if (beside && W >= 700) put(slip, cx + R * 1.2 + (s.w * fit) / 2, cy - R * 0.2, { w: s.w * fit, h: s.h * fit });
-      else if (beside) put(slip, cx - R * 1.2 - s.w / 2, top + s.h / 2 + 8, s);
-      else if (!tall && y - s.h / 2 < top - 6 && right + s.w / 2 <= W - 8) put(slip, right, cy - R * 0.2, s);
-      else put(slip, cx, y, s);
-    };
-    if (props.seal.mesh.visible) over(props.seal, props.seal.measure(line, W - 16), 1.35);
-    if (props.readout.mesh.visible) over(props.readout, props.readout.measure(line * 1.15, W - 16), 1.3, low);
-    if (props.answer.mesh.visible && hud.rest) {
-      // it comes up once, where it will stay: it does not fly past the glass, which would
-      // show its letters bent among the bytes, and it does not follow the packet about
-      const grow = lerp(0.85, 1.12, calm ? 1 : smooth(plan.times.wall, plan.times.back, tau));
-      if (!tall) {
-        // on a wide screen the packet lands on the left: the answer stands on the right
-        const size = props.answer.measure(line * grow, W * 0.34);
-        put(props.answer, W * 0.78, H * 0.47, size);
-      } else {
-        // on a tall one, over the gates' signs where the header leaves room, and if not between
-        // them and the cube: either way both ports can be read
-        const [, ry] = screen(...hud.rest.p);
-        up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(1.34 * hud.rest.scale);
-        const r = Math.abs(ry - screen(hud.rest.p[0] + up.x, hud.rest.p[1] + up.y, hud.rest.p[2] + up.z)[1]);
-        const at = signAt(23);
-        const under = screen(at[0], at[1] - props.signs[0].mesh.scale.y / 2, at[2])[1] + 4;
-        // (and gets out of the way of a cube still on its way there)
-        const roof = Math.min(ry - r * GLASS, cy - R * 1.25);
-        const size = props.answer.measure(line * grow, W - 16);
-        const over = screen(at[0], at[1] + props.signs[0].mesh.scale.y / 2, at[2])[1] - 4;
-        const fit = clamp((roof - under) / size.h, 0.68, 1);
-        const small = clamp((over - top + 12) / size.h, 0, 1); // (it may come close under the header)
-        if (small >= 0.8) props.answer.place(W / 2, over - (size.h * small) / 2, size.w * small, size.h * small);
-        else put(props.answer, W / 2, roof - (size.h * fit) / 2, { w: size.w * fit, h: size.h * fit });
-      }
-    }
+    if (props.seal.mesh.visible) room(props.seal, 1, widest);
+    if (props.readout.mesh.visible) room(props.readout, 1.15, widest);
+    if (props.answer.mesh.visible) (low ? aside : room)(props.answer, lerp(0.85, 1.12, calm ? 1 : smooth(plan.times.wall, plan.times.back, tau)), widest);
   }
 
   // The four plates: out of the parted cube one after another, then read one at a time, the
@@ -437,6 +442,8 @@ export default function createScene(ctx) {
 
     async load() {
       set = createPerimeter(THREE, { tall });
+      seams = createSeams(THREE);
+      group.add(seams.mesh);
       props = createProps(THREE, { tall });
       group.add(...set.objects, ...props.objects);
       buttons = createButtons();
@@ -468,8 +475,8 @@ export default function createScene(ctx) {
       U.uU.value = u;
       U.uTime.value = time;
       U.uCamL.value.set(camera.position.x - anchor[0], camera.position.y - anchor[1], camera.position.z - anchor[2]);
-      U.uPower.value = smooth(1.0, 2.6, u) * (1 - smooth(SOLIDIFY + 0.9, SOLIDIFY + 2.4, u));
-      U.uGone.value = Math.max(1 - smooth(0.6, 1.7, u), smooth(SOLIDIFY + 1.6, SOLIDIFY + 3.0, u));
+      U.uPower.value = smooth(0.15, 1.4, u) * (1 - smooth(SOLIDIFY + 0.9, SOLIDIFY + 2.4, u));
+      U.uGone.value = Math.max(1 - smooth(0.1, 1.0, u), smooth(SOLIDIFY + 1.6, SOLIDIFY + 3.0, u));
       U.uShort.value = smooth(SOLIDIFY + 0.2, SOLIDIFY + 1.6, u);
       U.uStone.value = smooth(SOLIDIFY, SOLIDIFY + 0.12, u);
       // the gates: both shut, until one is allowed through
@@ -495,10 +502,19 @@ export default function createScene(ctx) {
       U.uDim.value = dim;
 
       const layers = setLayers(frame, pose);
-      set.update({ scanY: layers.scanY, scan: layers.scan, quality: frame.quality ?? 2 });
+      set.update({ u, scanY: layers.scanY, scan: layers.scan, quality: frame.quality ?? 2 });
       // the cube answers the light as it goes through it
       const touched = layers.scan * Math.exp(-(((layers.scanY - pose.p[1]) / 0.75) ** 2));
-      if (!calm) pose.scale *= 1 + 0.07 * touched;
+      if (!calm) {
+        // it swells, and is pressed flat where the light goes through it
+        pose.scale *= 1 + 0.16 * touched;
+        pose.squash = [pose.squash[0] * (1 + 0.1 * touched), pose.squash[1] * (1 - 0.1 * touched)];
+        pose.p = [pose.p[0] + 0.09 * touched * Math.sin(u * 31), pose.p[1], pose.p[2]];
+      }
+
+      // what 23 answers to someone else: not shown over the visitor's own refusal
+      const said = smooth(OTHER.hit, OTHER.hit + 0.25, u) * (1 - smooth(OTHER.hit + 1.8, OTHER.hit + 2.3, u))
+        * (plan ? 1 - smooth(-0.4, 0, tau) : 1);
 
       // the seal and the balancer
       let dark = 0;
@@ -517,13 +533,15 @@ export default function createScene(ctx) {
         served = smooth(T.clear - 0.3, T.clear + 0.3, tau);
         if (plan.refused && !calm) hit = { at: [-G, -0.75, WALL_Z + 1.4], s: tau - T.wall };
       }
+      // the stranger's blow on the gate is as big as the visitor's own, and plays until theirs
+      if (!calm && u >= OTHER.hit && !(hit && hit.s >= 0)) hit = { at: [-G, FLOOR + 1.4, WALL_Z + 1.5], s: u - OTHER.hit };
       // with less movement the balancer does not sink: it goes out where it stands
       const down = sunk(u, plan);
       const fade = smooth(0.8, 1.8, u) * (1 - smooth(OVER + 0.6, OVER + 1.8, u)) * (calm ? 1 - Math.min(1, down / 7) : 1);
-      props.setHardware({ cube: pose.p, scale: pose.scale, sealed: closed, broken, clamp: grip, served, fade, hit, sunk: calm ? 0 : down, camera, scanY: layers.scanY, scan: layers.scan });
-      hud = write(frame, plan, tau, pose, packet);
-      // where the packet comes to rest after the refusal: the answer stands beside that place
-      if (plan?.refused) hud.rest = cubePose(plan.at + plan.times.go2 - 0.01, plan, tall, calm, home);
+      props.setHardware({ cube: pose.p, scale: pose.scale, sealed: closed, broken, clamp: grip, served, fade, hit, u, calm, sunk: calm ? 0 : down, camera, scanY: layers.scanY, scan: layers.scan });
+      props.traffic.draw(u, { calm, said });
+      seams.draw(u, dur, time, calm);
+      hud = write(frame, plan, tau, pose, packet, said);
 
       group.visible = u > -0.2;
       buttons?.show(u >= CUE_FROM && !plan && u < SOLIDIFY);
@@ -550,10 +568,11 @@ export default function createScene(ctx) {
 
     dispose() {
       set?.dispose();
+      seams?.dispose();
       props?.dispose();
       buttons?.dispose();
       sound?.dispose();
-      set = props = buttons = sound = form = hud = null;
+      set = props = buttons = sound = seams = form = hud = null;
     },
   };
 }

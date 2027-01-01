@@ -14,6 +14,8 @@ const { RATE } = measure;
 // script: { length, decisions: { key: { value, at, tries } }, time: [[seconds, t, rate]], mute: [from, to], only }
 async function render(script) {
   const offline = new OfflineAudioContext(1, Math.ceil(script.length * RATE), RATE);
+  // (it calls itself suspended while it is held between two frames; for the piece it runs)
+  Object.defineProperty(offline, 'state', { get: () => 'running' });
   window.AudioContext = function () { return offline; };
   const audio = createAudio();
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.3, 6000);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { run, HOPS } from '../console/commands.js';
-import { opens } from '../console/panel.js';
+import { opens, opensDead } from '../console/panel.js';
 import { packetAt, hex } from '../core/packet.js';
 import { STAGES } from '../core/timeline.js';
 import { httpResponse } from '../scenes/10-arrival.response.js';
@@ -77,4 +77,31 @@ test('the key left of 1 opens it on English and Spanish keyboards, and no key of
   assert.ok(opens({ key: 'º', code: 'IntlBackslash' }));
   for (const key of [' ', 'Enter', 'Escape', 'ArrowDown', 'h', 'm', '1', '0']) assert.ok(!opens({ key, code: key }), key);
   assert.ok(!opens({ key: '`', code: 'Backquote', ctrlKey: true }));
+});
+
+test('zoom asks for what window.paquete.zoom does', () => {
+  assert.deepEqual(run('zoom 2', at(3)).action, { type: 'zoom', factor: 2 });
+  assert.deepEqual(run('zoom 1.5 300 200', at(3)).action, { type: 'zoom', factor: 1.5, x: 300, y: 200 });
+  assert.deepEqual(run('zoom reset', at(3)).action, { type: 'zoom', factor: null });
+  for (const bad of ['zoom', 'zoom 0', 'zoom -2', 'zoom x', 'zoom 2 300', 'zoom 2 a b']) assert.equal(run(bad, at(3)).action, undefined, bad);
+  assert.ok(run('help', at(0)).lines.some((l) => l.startsWith('zoom ')));
+});
+
+test('on a narrow screen no row of traceroute needs scrolling sideways', () => {
+  for (const lang of ['es', 'en']) {
+    for (let stage = 0; stage < 10; stage++) {
+      const rows = run('traceroute', { ...at(stage), lang, narrow: true }).lines.slice(1);
+      // 37 characters of the console's type fit on a screen 320 px wide
+      for (const row of rows) assert.ok(row.length <= 37, row);
+      assert.ok(rows[stage].endsWith('◀'));
+    }
+  }
+});
+
+test('the Spanish grave accent opens it, but not from a line being typed in', () => {
+  const dead = { key: 'Dead', code: 'BracketLeft', target: { tagName: 'BODY' } };
+  assert.ok(opensDead(dead));
+  assert.ok(!opensDead({ ...dead, shiftKey: true }));
+  assert.ok(!opensDead({ ...dead, target: { tagName: 'INPUT' } }));
+  assert.ok(!opensDead({ ...dead, code: 'Quote' }));
 });

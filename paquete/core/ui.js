@@ -7,10 +7,11 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
-// Stages whose card leaves early; in the others it stays until the world changes.
-// One that lasts longer than its stage stays on while the next world lands.
-const CARD_UNTIL = { 2: 16.8, 3: 15.6, 4: 18.4, 7: 10 };
+export const CARD_FROM = [12, 11.2, 11.4, 11.6, 12.1, 15.4, 8, 2.8, 7, 2.6];
+// Stages whose card leaves when the scene says; in the others it stays until the world changes.
+// One that lasts longer than its stage stays on while the next world lands. Each is read in
+// full for four seconds at least.
+const CARD_UNTIL = { 0: 17.6, 1: 17.1, 2: 16.8, 3: 17.2, 4: 17, 5: 21, 7: 10 };
 // Seconds a card takes to come and to go, where it is not the usual.
 const CARD_FADE = { 4: 0.4, 6: 0.4 };
 
@@ -74,7 +75,29 @@ export function createUI({ data, on, touch }) {
 
   const say = () => STRINGS[lang];
 
-  function setLanguage(next, soundOn) {
+  // The wheel used to move through time: whenever it turns, or while the picture is closer,
+  // say what it does now and how to move, with the way back to the author's framing.
+  let shownZoom = '';
+  $('zoom-reset').addEventListener('click', () => on.unzoom());
+  function zoomShow(z, recent, waits) {
+    const close = z > 1.01;
+    // a phone held upright: a narrow tab on the edge, clear of what is pinned over the scene
+    const narrow = innerWidth < 600 && innerHeight > innerWidth;
+    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}:${narrow}:${waits}`;
+    if (key === shownZoom) return;
+    shownZoom = key;
+    const s = say();
+    $('zoom').hidden = !close && !recent;
+    $('zoom').classList.toggle('edge', close && narrow);
+    const times = z.toFixed(1).replace('.', lang === 'es' ? ',' : '.');
+    // the words while the wheel is being used; after that, only how close and the way back
+    $('zoom-text').textContent = close ? `${times}×${recent && !narrow ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : waits ? s.zoomWaits : touch ? s.zoomWhatTouch : s.zoomWhat;
+    $('zoom-reset').hidden = !close;
+    $('zoom-reset').textContent = narrow ? '↺' : s.zoomReset;
+    $('zoom-reset').setAttribute('aria-label', s.zoomReset);
+  }
+
+  function setLanguage(next, sound) {
     lang = next;
     const s = say();
     document.documentElement.lang = lang;
@@ -89,15 +112,20 @@ export function createUI({ data, on, touch }) {
     $('hex-title').textContent = s.hexTitle;
     $('route').setAttribute('aria-label', s.route);
     ticks.forEach((b, i) => b.setAttribute('aria-label', `${s.stage} ${i + 1}: ${STAGES[i].year} ${STAGES[i].place}`));
-    setSound(soundOn);
+    setSound(sound);
     cardKey = hexKey = finaleKey = labelKey = '';
   }
 
-  function setSound(soundOn) {
+  // state: 'on', 'off' or 'waiting'. While the browser holds the sound back the button itself
+  // says what to do, so the words cover nothing and are the control they speak of.
+  function setSound(state) {
     const s = say();
-    $('btn-sound').setAttribute('aria-pressed', String(soundOn));
-    $('btn-sound').setAttribute('aria-label', soundOn ? s.soundOn : s.soundOff);
-    $('sound-label').textContent = s.sound;
+    const waiting = state === 'waiting';
+    $('btn-sound').setAttribute('aria-pressed', waiting ? 'mixed' : String(state === 'on'));
+    const ask = touch ? s.soundTap : s.soundClick;
+    $('btn-sound').setAttribute('aria-label', { on: s.soundOn, off: s.soundOff, waiting: `${ask}. ${s.soundWaits}` }[state]);
+    $('btn-sound').dataset.state = state;
+    $('sound-label').textContent = waiting ? ask : s.sound;
   }
 
   function card(i) {
@@ -217,7 +245,7 @@ export function createUI({ data, on, touch }) {
     const has = !failed && card(when.i);
     return {
       // the headline and its line go first; the controls and the notice stay on as a strip
-      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(5.8, 6.4, t) },
+      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(4.8, 5.4, t) },
       card: { v: has ? when.v : 0, k: has ? when.k : 0 },
     };
   }
@@ -277,6 +305,9 @@ export function createUI({ data, on, touch }) {
 
   return {
     reserved,
+    zoomShow,
+    // the card's words are set down again: after a turn the browser kept them drawn as before
+    resized: () => $('card').replaceChildren(...$('card').childNodes),
     hintAt,
     setLanguage,
     setSound,

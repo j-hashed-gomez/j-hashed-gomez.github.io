@@ -5,8 +5,12 @@ import { clamp, lerp, smooth } from '../core/math.js';
 
 export const PORTS = [23, 443];
 
+// Someone else's connection, not the visitor's: it reaches for port 23 while the gates ask,
+// and is refused, so that even a visitor who does not act sees what 23 answers.
+export const OTHER = { from: '198.51.100.77', hit: 9.5, run: 2.4 };
+
 // Seconds into the stage.
-export const IGNITE = 1.1; // the beams come on
+export const IGNITE = 0.45; // the beams come on, as Ambar's wall gives way
 export const OPEN = 2.3; // the cube's shell parts and the layers come out of it
 export const READ_FROM = 3.2; // the light reads them, one at a time
 export const LAYER_TIME = 1.125;

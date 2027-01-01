@@ -1,6 +1,6 @@
 // The perimeter itself: black hardware on a wet floor, beams with body in the smoke,
 // the two gates, the balancer behind them. No screen derivatives: ?t= must not change them.
-import { rng } from '../core/math.js';
+import { rng, smooth } from '../core/math.js';
 import {
   FLOOR, WALL_Z, BALANCER_Z, LINTEL, gateX, gateHalf, outerBeams, INNER, innerRod,
 } from './05-atos.plan.js';
@@ -70,7 +70,7 @@ void main() {
   vec3 n = normalize(vec3((fine - 0.5) * 0.09, 1.0, (noise(vP.xz / vec2(3.1, 9.0)) - 0.5) * 0.16));
   vec3 R = reflect(-V, n);
   R.y = abs(R.y);
-  float fres = 0.06 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+  float fres = 0.06 + 0.94 * pow(abs(1.0 - clamp(V.y, 0.0, 1.0)), 4.0);
   float pool = smoothstep(0.3, 0.68, wet * 0.7 + fine * 0.3);
   vec3 col = vec3(0.0016, 0.0012, 0.0018) * (0.5 + fine);
   if (R.z < -0.02) {
@@ -225,8 +225,8 @@ void main() {
     // smoke rolling through it, and rays fanning from the two heads
     float s = texture2D(uNoise, vec2(p.x * 0.085 - uTime * 0.07, p.z * 0.16 + p.y * 0.2)).r;
     float rays = texture2D(uNoise, vec2((p.z + 0.4) / (abs(p.x) * 0.18 + 1.0) * 0.9, 0.31 + uTime * 0.012)).r;
-    sum += edge * exp(-pow(p.y / 0.55, 2.0)) * (0.1 + 2.1 * smoothstep(0.35, 0.75, s) * smoothstep(0.3, 0.8, rays));
-    core += edge * exp(-pow(p.y / 0.07, 2.0));
+    sum += edge * exp(-pow(abs(p.y / 0.55), 2.0)) * (0.1 + 2.1 * smoothstep(0.35, 0.75, s) * smoothstep(0.3, 0.8, rays));
+    core += edge * exp(-pow(abs(p.y / 0.07), 2.0));
   }
   vec3 col = ${RED} * sum * step_ * 0.15 + mix(${RED}, vec3(1.0, 0.55, 0.6), 0.5) * min(core * step_ * 0.16, 0.3);
   gl_FragColor = vec4(col * uScan, 1.0);
@@ -257,7 +257,7 @@ void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(uCamL - vP);
   float key = max(dot(n, normalize(vec3(-0.55, 0.7, 0.45))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, V)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, V)), 0.0), 3.0);
   // brushed black metal: the grain shows only where light catches it
   float grain = noise(vec2(vP.x * 0.9 + vP.z * 0.7, vP.y * 0.04));
   float fine = noise(vec2(vP.x * 0.07, vP.y * 1.7 + vP.z * 0.5));
@@ -375,16 +375,19 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   const r = rng(5105);
   const beam = (a, b, when, radius, group) => { A.push(...a); B.push(...b); info.push(when, radius, group, r()); };
   // they come on from the middle outwards
-  for (const x of outer) beam([x, FLOOR + 0.66, WALL_Z], [x, TOP, WALL_Z], 1.25 + Math.abs(x) * 0.075, 0.035, 0);
+  for (const x of outer) beam([x, FLOOR + 0.66, WALL_Z], [x, TOP, WALL_Z], 0.45 + Math.abs(x) * 0.06, 0.035, 0);
   for (const [sign, group] of [[-1, 1], [1, 2]]) {
     const x = sign * G;
     for (let k = 0; k < 8; k++) {
       const y = FLOOR + 0.75 + k * ((LINTEL - FLOOR - 1.1) / 7);
       const from = k % 2 ? x + half : x - half;
-      beam([from, y, WALL_Z + 0.05], [2 * x - from, y, WALL_Z + 0.05], 1.9 + k * 0.05, 0.028, group);
+      // 443 is open to others: its two lowest bars are only stubs, and their packets go
+      // through between them
+      const to = group === 2 && k < 2 ? from + (k % 2 ? -0.4 : 0.4) * half : 2 * x - from;
+      beam([from, y, WALL_Z + 0.05], [to, y, WALL_Z + 0.05], 1.0 + k * 0.05, 0.028, group);
     }
     // above each gate the wall goes on
-    for (let k = -1; k <= 1; k++) beam([x + k * half * 0.66, LINTEL + 1.44, WALL_Z], [x + k * half * 0.66, TOP, WALL_Z], 1.6, 0.03, 0);
+    for (let k = -1; k <= 1; k++) beam([x + k * half * 0.66, LINTEL + 1.44, WALL_Z], [x + k * half * 0.66, TOP, WALL_Z], 0.8, 0.03, 0);
   }
   // the gate that refuses also crosses its bars
   beam([-G - half, FLOOR + 0.3, WALL_Z + 0.2], [-G + half, LINTEL - 0.2, WALL_Z + 0.2], 0, 0.055, 4);
@@ -392,13 +395,33 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   for (let rank = 0; rank < INNER.ranks; rank++) {
     for (let col = 0; col < INNER.cols; col++) {
       const [x, z] = innerRod(col, rank);
-      beam([x, FLOOR + 0.4, z], [x, FLOOR + INNER.height, z], 1.8 + rank * 0.12 + Math.abs(col - 4.5) * 0.05, 0.04, 3);
+      beam([x, FLOOR + 0.4, z], [x, FLOOR + INNER.height, z], 1.0 + rank * 0.12 + Math.abs(col - 4.5) * 0.05, 0.04, 3);
     }
+  }
+  // the other stubs of that opening (drawn last, so that no other beam changes its grain)
+  for (let k = 0; k < 2; k++) {
+    const y = FLOOR + 0.75 + k * ((LINTEL - FLOOR - 1.1) / 7), from = k % 2 ? G - half : G + half;
+    beam([from, y, WALL_Z + 0.05], [from + (k % 2 ? 0.4 : -0.4) * half, y, WALL_Z + 0.05], 1.0 + k * 0.05, 0.028, 2);
   }
   const strip = new THREE.BufferGeometry();
   strip.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
   strip.setIndex([0, 1, 2, 0, 2, 3]);
   add(new THREE.Mesh(instanced(THREE, strip, { aA: [3, A], aB: [3, B], aInfo: [4, info] }, A.length / 3), mat(BEAM_VERT, BEAM_FRAG, glowing)), 4);
+
+  // ----- the cut -----
+  // The wall arrives by cutting into what is still there of the last stage: some of its
+  // beams, drawn over everything, fall from the top where they will go on standing.
+  const cutA = [], cutB = [], cutInfo = [];
+  outer.filter((x) => Math.abs(x) < 11).forEach((x, i) => {
+    if (i % 2) return;
+    cutA.push(x, TOP, WALL_Z);
+    cutB.push(x, FLOOR, WALL_Z);
+    cutInfo.push(0.05 + ((i * 3) % 11) * 0.025, 0.085, 0, (i * 0.137) % 1);
+  });
+  const cutGone = { value: 1 };
+  const cut = add(new THREE.Mesh(instanced(THREE, strip, { aA: [3, cutA], aB: [3, cutB], aInfo: [4, cutInfo] }, cutA.length / 3),
+    mat(BEAM_VERT, BEAM_FRAG, { ...glowing, depthTest: false }, { uGone: cutGone, uDim: { value: 0 }, uPass: { value: 0 } })), 5);
+  cut.visible = false;
 
   // ----- smoke -----
   const fogs = [[-4.2, 0.45], [-8.5, 0.9], [-17, 0.8], [-30, 1.2]].map(([z, weight], i) => {
@@ -415,7 +438,9 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   return {
     objects,
     uniforms,
-    update({ scanY, scan, quality }) {
+    update({ u, scanY, scan, quality }) {
+      cutGone.value = Math.max(1 - smooth(0.02, 0.2, u), smooth(1.15, 1.8, u));
+      cut.visible = cutGone.value < 0.999;
       sheet.position.y = scanY;
       sheet.visible = scan > 0.001;
       uniforms.uScan.value = scan;

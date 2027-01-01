@@ -8,7 +8,7 @@ import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, rng } from '../core/math.js';
 import {
   LAYERS, IMAGE_DIGEST, TAKE, SOLID, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE, SWAP,
-  schedule, picksOf, held, landings, runsAt, free, needAt, pose, station, failure,
+  schedule, picksOf, held, landings, runsAt, free, needAt, tooLate, pose, station, failure,
 } from './07-openshift.plan.js';
 import { buildings, blocks, trio, GROUND, FLOOR, TRIO_Z } from './08-city.layout.js';
 import { OUT, IN, STAGES } from '../core/timeline.js';
@@ -236,7 +236,7 @@ export default function createScene(ctx) {
     LAYERS.forEach((layer, i) => {
       const button = dom.buttons[i];
       const flying = plan.some((e) => e.id === layer.id && u >= e.at && (e.ok || u < e.at + EJECT));
-      const visible = live && !flying && !jammed && u < LAST;
+      const visible = live && !flying && !jammed && u < LAST && (!tooLate(plan, u) || layer.id === needAt(plan, u));
       show(button, visible ? smooth(CUE_FROM - 0.5, CUE_FROM, u) * (1 - smooth(LAST - 0.3, LAST, u)) : 0);
       if (!visible || !lastCamera) return;
       const tag = button.firstChild;
@@ -414,7 +414,9 @@ export default function createScene(ctx) {
     style: 0,
     covers: true, // stage 6's finished frames are drawn here, from TAKE
     cue: {
-      id: 'place', hint: 'place', from: CUE_FROM, auto: Infinity, strict: true, quiet: true,
+      id: 'place', from: CUE_FROM, auto: Infinity, strict: true, quiet: true,
+      // (not while the error of a wrong one is still up)
+      get hint() { return plan.some((e) => !e.ok && lastU >= e.at && lastU < e.at + EJECT + 0.5) ? null : 'place'; },
       // on a screen held sideways the foot is taken by the layers: the hint goes under the header
       get high() { return typeof innerHeight === 'number' && innerHeight <= 520 && innerWidth > innerHeight; },
       // a click anywhere, or Space, places the layer that goes next
@@ -565,6 +567,9 @@ export default function createScene(ctx) {
       const set_ = smooth(CARRY[0], CARRY[1], u + STAGES[ctx.index - 1].dur);
       M.uCarry.value.set(...home.map((x, n) => (x - anchor[n]) * (1 - set_)));
       M.uTime.value = time;
+      // on a phone the swarm fills the whole picture as it leaves: a little less contrast
+      // while its colours change over, so that it does not flash
+      M.uHush.value = portrait ? 0.45 * smooth(LEAVE - 0.3, LEAVE + 0.2, u) * (1 - smooth(LEAVE + 2.4, LEAVE + 3.6, u)) : 0;
       M.uClock.value = calm ? 0 : t;
       M.uResY.value = frame.height ?? 800;
       M.uCalm.value = calm ? 1 : 0;

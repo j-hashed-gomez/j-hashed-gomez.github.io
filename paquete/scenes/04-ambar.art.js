@@ -47,7 +47,7 @@ vec3 lit(vec3 p, vec3 n, vec3 albedo, float gloss) {
   // the strips seen in polished metal: long bright lines
   if (R.y > 0.02) {
     vec3 hit = p + R * ((5.1 - p.y) / R.y);
-    col += COLD * gloss * 0.35 * exp(-pow((abs(hit.x) - 1.1) * 2.2, 2.0)) * exp(-length(hit - p) * 0.09);
+    col += COLD * gloss * 0.35 * exp(-pow(abs((abs(hit.x) - 1.1) * 2.2), 2.0)) * exp(-length(hit - p) * 0.09);
   }
   vec3 door = vec3(0.0, 0.0, -39.0) - p;
   float far = 1.0 / (1.0 + dot(door, door) * 0.0035);
@@ -248,8 +248,9 @@ void main() {
   vec3 p = aLed.xyz;
   float since = mod(uTime - aFlow.y, aFlow.x);
   float train = step(since, aFlow.z);
-  // frames within the train: the light answers to each one
-  float frame = uCalm > 0.5 ? 1.0 : step(0.38, fract(since * 7.0));
+  // frames within the train: the light answers to each one, shallowly, because a zoomed view
+  // makes one lamp large enough to flash
+  float frame = uCalm > 0.5 ? 1.0 : 0.75 + 0.25 * step(0.38, fract(since * 7.0));
   float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0) * (1.0 - 0.3 * uCalm) + front_(p) * 1.6;
   vec3 c = vlanColor(aFlow.w);
   vColor = c * level * kept(aFlow.w, p) * uPower * (1.0 - uLeave);
@@ -380,7 +381,7 @@ void main() {
   vec3 V = normalize(uCam - p);
   vec3 R = reflect(-V, n);
   R.x += (grain - 0.5) * 0.008;
-  float fres = 0.05 + 0.95 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+  float fres = 0.05 + 0.95 * pow(abs(1.0 - clamp(V.y, 0.0, 1.0)), 4.0);
   vec3 mirror = vec3(0.001, 0.004, 0.009);
   float wall = (sign(R.x) * ${f(RACKS.face)} - p.x) / (abs(R.x) < 1e-4 ? 1e-4 : R.x);
   float roof = (5.1 - p.y) / max(R.y, 1e-4);
@@ -391,15 +392,15 @@ void main() {
     mirror = vec3(0.004, 0.014, 0.024) * (0.4 + shelf) * post * exp(-wall * 0.07);
   } else {
     vec3 c = p + R * roof;
-    float strip = exp(-pow((abs(c.x) - 1.1) * 4.0, 2.0)) * step(-37.0, c.z);
+    float strip = exp(-pow(abs((abs(c.x) - 1.1) * 4.0), 2.0)) * step(-37.0, c.z);
     mirror += COLD * strip * 0.32 * exp(-roof * 0.045);
   }
   float door = (-38.6 - p.z) / min(R.z, -1e-4);
   vec3 d = p + R * door;
-  if (R.z < 0.0 && d.y < 2.6) mirror += COLD * (1.0 - uShut) * exp(-pow(d.x / 1.8, 4.0)) * 0.55 * smoothstep(-1.0, 3.0, d.y - FLOOR + 1.0);
+  if (R.z < 0.0 && d.y < 2.6) mirror += COLD * (1.0 - uShut) * exp(-pow(abs(d.x / 1.8), 4.0)) * 0.55 * smoothstep(-1.0, 3.0, d.y - FLOOR + 1.0);
   col += mirror * fres * (1.0 - hole) * (1.0 - seam) * 1.5;
   // your path lights the floor under it
-  col += uMineCol * uMine * 0.035 * exp(-pow((p.x - 1.9) / 1.6, 2.0)) * smoothstep(2.0, -6.0, p.z);
+  col += uMineCol * uMine * 0.035 * exp(-pow(abs((p.x - 1.9) / 1.6), 2.0)) * smoothstep(2.0, -6.0, p.z);
   col += vec3(0.05, 0.1, 0.16) * seam * 0.06;
   // on the way out it has no edge: it thins into the air with distance
   float away = 1.0 - uFar * smoothstep(9.0, 30.0, length(p.xz - uCam.xz));
@@ -433,7 +434,7 @@ void main() {
   // and what spills round it
   col += COLD * (1.0 - pane) * 0.11 * exp(-length(max(vec2(abs(q.x) - 2.0, q.y - 6.2), 0.0)) * 0.8);
   // it answers when the front gets to the end of the aisle
-  float hit = exp(-pow((uWave - 37.0) / 5.0, 2.0)) * step(0.0, uWave) * (1.0 - uCalm);
+  float hit = exp(-pow(abs((uWave - 37.0) / 5.0), 2.0)) * step(0.0, uWave) * (1.0 - uCalm);
   col += vlanColor(uChosen) * pane * (1.0 - frame) * hit * 0.4;
   gl_FragColor = vec4(col * uPower * (1.0 - uLeave), 1.0);
 }`;
@@ -467,7 +468,7 @@ void main() {
   float n = noise(q + noise(q * 1.7 + uTime * 0.07) * 1.4) * 0.65 + noise(q * 3.1) * 0.35;
   float h = (vP.y - FLOOR) / 2.3;
   float a = smoothstep(0.2, 1.05, n) * 0.62 * pow(max(1.0 - h, 0.0), 2.0) * smoothstep(0.0, 0.06, h)
-    * exp(-pow(vP.x / 2.6, 2.0));
+    * exp(-pow(abs(vP.x / 2.6), 2.0));
   a *= smoothstep(1.0, 4.0, distance(uCam, vP));
   gl_FragColor = vec4(vec3(0.13, 0.3, 0.44) * a * uAmount * uPower * (1.0 - uLeave), 1.0);
 }`;

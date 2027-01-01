@@ -4,7 +4,7 @@ import { plan as tapePlan, AUTO_LEVEL } from '../scenes/01-spectrum.tape.js';
 import { startOf } from '../scenes/02-mainframe.plan.js';
 import { outcome as mail, T451 } from '../scenes/03-valnera.plan.js';
 import { outcome as vlan } from '../scenes/04-ambar.plan.js';
-import { outcome as port } from '../scenes/05-atos.plan.js';
+import { outcome as port, IGNITE } from '../scenes/05-atos.plan.js';
 import { BURST, ORDER, SETTLED } from '../scenes/06-monolith.layout.js';
 import { schedule, picksOf, runsAt, FLIGHT } from '../scenes/07-openshift.plan.js';
 import { story as city, FAIL } from '../scenes/08-city.layout.js';
@@ -68,7 +68,8 @@ const SCORES = [
   },
   // 2016: through the wall it goes on; reset on port 23
   (d) => {
-    const opening = phrase(4, 0.9, 0, 3, 0.4, 0.7);
+    // (as the beams of the wall come on; no note of the score starts before half a second)
+    const opening = phrase(4, Math.max(0.5, IGNITE), 0, 3, 0.4, 0.7);
     const p = port(d);
     if (!p) return opening;
     const T = p.times;

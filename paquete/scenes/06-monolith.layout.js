@@ -13,7 +13,7 @@ export const SECOND = 2.05; // second blow lands
 export const BURST = 3.2; // it gives way
 
 // Seconds after the burst.
-export const ORDER = 1.9; // the cloud hangs for a breath, then the first wave takes off
+export const ORDER = 1.35; // the cloud hangs for a breath, then the first wave takes off
 export const WAVES = 5; // the services leave in turns, those that lead first
 export const WAVE = 0.55; // between one wave and the next
 export const STAGGER = 0.15; // and between the replicas of a service
@@ -278,20 +278,61 @@ export function route(list, to) {
   return out;
 }
 
+// ---------- what each service is ----------
+// Shapes: 0 plain replicas, 1 flat discs (a store), 2 thin plates in a row (a queue),
+// 3 cubes on their corners (a cache). Those that lead are plain.
+export function kinds(list) {
+  list.forEach((s, i) => { s.kind = s.tier < 2 ? 0 : [0, 1, 0, 2, 3][(i * 7 + s.row) % 5]; });
+}
+
+// One service dies while the system runs, and another takes its place: a leaf near the
+// middle of the view, clear of the card.
+export function victim(list, portrait = false) {
+  const leaf = list.map((_, i) => i).filter((i) => list[i].tier === 2 && !list.some((s) => s.parent === i));
+  const at = portrait ? [2, 11] : [7, 9];
+  const far = (i) => Math.hypot(list[i].c[0] - at[0], list[i].c[1] - at[1]);
+  return leaf.reduce((best, i) => (far(i) < far(best) ? i : best));
+}
+
+// A few carry a name, of the kind any system has.
+export function named(list, hubs, dead, portrait = false) {
+  const out = [{ service: dead, text: 'auth' }];
+  const spots = portrait ? [[-6, 16], [6, 22], [-5, 4], [6, 2], [0, 28]] : [[-11, 14], [13, 17], [-8, 4], [15, 4], [1, 20]];
+  // (a phone has no room for the last two: they fall under the header or off the side)
+  const wants = [['api', 0], ['db', 1], ['queue', 2], ['cache', 3], ['search', 0]].slice(0, portrait ? 3 : 5);
+  wants.forEach(([text, kind], k) => {
+    const free = list.map((_, i) => i).filter((i) => !out.some((o) => o.service === i) && (text === 'api' ? hubs.includes(i) : list[i].tier === 2 && list[i].kind === kind));
+    const far = (i) => Math.hypot(list[i].c[0] - spots[k][0], list[i].c[1] - spots[k][1]);
+    if (free.length) out.push({ service: free.reduce((best, i) => (far(i) < far(best) ? i : best)), text });
+  });
+  return out;
+}
+
+// when the service dies, seconds into the stage: once all is running and the camera is close
+export const DIE = 15.2;
+export const dieAt = (strike) => Math.max(DIE, strike + BURST + BEAT + 0.4);
+export const REBORN = 1.3; // after it died, the first new replica
+// when the names show: a while after the beat, once things are quiet, but never so late
+// that a late blow leaves no time to read them
+export const namesAt = (strike) => Math.max(strike + BURST + BEAT, Math.min(strike + BURST + BEAT + 2.6, 15.4));
+
 // ---------- leaving ----------
 // The image layers of the next world, as scenes/worlds.js builds them: heights, half
 // widths and which of the four tones each one takes.
 export const LAYERS = [-5.4, -4.1, -2.9, -1.9, 2.6, 3.9, 5.2].map((y, l) => ({ y, half: 3.3 + (l % 3) * 0.35, tone: [0, 1, 2, 1, 0, 2, 3][l] }));
 export const LAYER_TONES = ['4a0c12', '8c161c', '2c2226', 'b8b0b0'];
 
-// Seconds into the stage. The services leave one after another, lowest layer first; each
-// flies whole to its stretch of a frame and lays itself down in it. The frames form round
-// the packet, travel with it and come to rest where the next stage keeps them.
-export const LEAVE = 18.0; // the first service goes
-export const SPREAD = 1.6; // until the last one does
-export const FLY = 1.25; // there
-export const LAY = 0.7; // and down into the frame (it starts before the flight ends)
-export const BUILT = LEAVE + SPREAD + FLY - 0.2 + LAY;
+// Seconds into the stage. Leaving is a drill: the services fall in, column after column,
+// into one rank for each layer of the next world; then the ranks close, lowest first, each
+// into its frame. The frames form round the packet, travel with it and come to rest where
+// the next stage keeps them.
+export const LEAVE = 18.0; // the first column falls in
+export const SPREAD = 0.7; // until the last one sets off
+export const FORM = 0.95; // to its place in the ranks
+export const PEEL = 19.39; // the lowest rank goes into its frame, as the last columns arrive
+export const STEP = 0.24; // and then the one above, one snap on every beat
+export const LAY = 0.45; // from rank to frame
+export const BUILT = PEEL + 6 * STEP + LAY;
 export const CARRY = [21.4, 23.1]; // the finished frames are set down at the next stage
 export const SWAP = 23.15; // and the next stage's own matter takes over
 
@@ -327,8 +368,20 @@ export function folds(list, places) {
       if (!rank.includes(places[piece].service)) rank.push(places[piece].service);
     });
   });
-  const go = new Array(list.length);
-  rank.forEach((s, k) => { go[s] = LEAVE + (k / (rank.length - 1)) * SPREAD; });
-  out.go = go;
+  // the ranks: one row for each layer, its services side by side in the order they stood in
+  const portrait = list.every((s) => s.col < 5);
+  const gapX = portrait ? 2.35 : 3.5;
+  const wide = list.reduce((m, s) => Math.max(m, Math.abs(s.c[0])), 1);
+  out.go = new Array(list.length);
+  out.form = list.map((s) => LEAVE + ((s.c[0] / wide + 1) / 2) * SPREAD);
+  out.rank = new Array(list.length);
+  out.shrink = portrait ? 0.4 : 0.52;
+  LAYERS.forEach(({ y }, l) => {
+    const row = rank.filter((s) => layerOf[s] === l).sort((a, b) => list[a].c[0] - list[b].c[0] || a - b);
+    row.forEach((s, k) => {
+      out.go[s] = PEEL + l * STEP;
+      out.rank[s] = [(k - (row.length - 1) / 2) * gapX, y * 2.15, 0];
+    });
+  });
   return out;
 }

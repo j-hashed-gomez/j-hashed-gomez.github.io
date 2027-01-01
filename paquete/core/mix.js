@@ -7,12 +7,14 @@
 const row = (level, scene = 1, bed = 1, music = 1, low = 9000, body = 0, shelf = -5) => ({ level, scene, bed, music, low, body, shelf });
 
 export const MIX = [
-  row(0.88, 1, 1, 1, 3200), // 1986: square waves all the way, so the top is taken off
-  row(1.25, 1, 1, 1.15, 8000, 0.8, -12),
+  // 1986: square waves all the way, so the top is taken off; and it is the first thing heard,
+  // by someone who did not ask for it, so the set and the tape stay back
+  row(0.88, 0.6, 1, 1, 3200),
+  row(1, 1, 1, 1.15, 8000, 1.4, -14),
   row(1.45),
   row(2.25),
   row(2.2, 1.1, 1, 1, 9000, 0.2),
-  row(1, 1, 1, 1.1, 9000, 0.7), // 2019: its blows are mostly sub-bass
+  row(1, 1, 1, 1.1, 9000, 1.4, -9), // 2019: its blows are mostly sub-bass
   // 7 to 10 are trimmed for their scenes' own sounds (the review branches, not merged here)
   row(1.25, 1, 1, 1, 9000, 0.3),
   row(1.45, 1, 0.85, 1.1, 9000, 0.6),

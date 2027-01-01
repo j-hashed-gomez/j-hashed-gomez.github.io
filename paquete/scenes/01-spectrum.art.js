@@ -3,7 +3,7 @@
 import { RED, CYAN, BLUE, YELLOW, CELLS, BLOCK_BYTES, TEXT_BYTES, WINDOW, HOLD, COMMAND, tapeMap } from './01-spectrum.tape.js';
 import { pieces, DOOR, REEL_KIND, TILE, BANK } from './01-spectrum.cabinets.js';
 import { print } from './01-spectrum.font.js';
-import { rng, smooth } from '../core/math.js';
+import { rng, smooth, clamp, lerp } from '../core/math.js';
 
 // The machine's colours: normal (D7) and bright (FF).
 export const INK = {
@@ -28,6 +28,7 @@ vec3 untone(vec3 s) {
 }`;
 
 export const Z0 = 13; // the nearest ring, behind the camera
+const ROOM_PIECES = 280;
 export const SYNC_RING = 20;
 export const SPEED = { data: 2, pilot: 5 }; // cells per second: about one change a second anywhere
 
@@ -81,7 +82,7 @@ export function warp(x, y, z) {
 }
 
 // The blocks the walls come apart into: so many across the section, each so many rings deep.
-export const BLOCK = { around: 16, rings: 8 };
+export const BLOCK = { around: 24, rings: 8 }; // about as wide as they are deep: cubes
 
 // The pixels of the tunnel that the next world is built from, as the shared matter's start:
 // a few, standing on the joints between blocks.
@@ -112,7 +113,7 @@ uniform float uCell, uDeep, uStep, uA, uB, uR, uHw, uHh, uRoll, uDrift, uSource,
 uniform highp sampler2D uMap;
 uniform int uMapLength;
 uniform vec3 uTone[4];
-uniform vec3 uPacket;
+uniform vec3 uPacket, uSpill;
 
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 vec4 bend(vec2 c, float from, float d) { float g = from + d / uR; vec2 v = vec2(cos(g), sin(g)); return vec4(c + v * uR, -v); }
@@ -151,6 +152,8 @@ vec3 wallColour(float r, float c, vec2 n) {
   // a weak signal loses pixels
   col *= 1.0 - step(hash(c * 3.71 + floor(r / 2.0) * 9.17 + 5.0), uDrop) * 0.9;
   float face = 1.0 - 0.3 * max(-n.y, 0.0) - 0.16 * max(n.y, 0.0);
+  // the screen's own light falls on the rings that stand round it
+  col = col * (1.0 + 0.5 * exp(-abs(r - uSource) / 16.0) * step(0.001, uSpill.r + uSpill.g + uSpill.b)) + uSpill * 0.16 * exp(-abs(r - uSource) / 11.0);
   // gone into the dark before the stripes are too thin to be drawn
   return col * uGain * face * exp(-max(0.0, 4.0 - z) * 0.052) * (1.0 - smoothstep(uRings * 0.5, uRings * 0.92, r));
 }
@@ -205,14 +208,14 @@ void main() {
 // fronts of its tape drives, their reels, the banks behind and the floor.
 const BLOCK_VERT = /* glsl */`
 ${SIGNAL}
-uniform float uT, uCalm;
+uniform float uT, uCalm, uIsRoom;
 uniform int uRows;
 uniform vec3 uRoom;
 attribute vec4 aAt, aSize, aFace;
 varying vec3 vLocal;
 varying vec4 vFace;
 varying vec2 vWall, vUv;
-varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift, vKind, vSolid, vRow, vPlaced;
+varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift, vKind, vSolid, vRow, vPlaced, vFresh;
 void main() {
   int across = ${BLOCK.around};
   float c = float(gl_InstanceID % across), row = float(gl_InstanceID / across);
@@ -221,22 +224,25 @@ void main() {
   float delay = row / float(uRows - 1) * 0.8 * (1.0 - uCalm);
   float a = uT - delay;
   float lift = smoothstep(0.2, 0.55, a) * (1.0 - uCalm) * (1.0 - 0.6 * uTall);
-  float turned = uCalm > 0.5 ? smoothstep(0.4, 1.4, uT) : smoothstep(0.95, 1.25, a);
-  // nothing flies across the picture (that shimmers): a block folds away where it is, and its
-  // piece of the machine room grows up from the floor
-  float vanish = smoothstep(1.45, 1.85, a);
-  float grow = smoothstep(1.85, 2.55, a);
-  // calm: each block changes places at its own moment, so the picture is never empty
+  float turned = uCalm > 0.5 ? smoothstep(0.4, 1.4, uT) : smoothstep(1.1, 1.5, a);
+  // nothing flies across the picture (that shimmers): a block folds away where it is, and the
+  // machine room is built from the floor up, row by row
+  float vanish = smoothstep(1.55, 1.95, a);
+  // calm: each piece changes places at its own moment, so the picture is never empty
   float swap = 1.5 + 1.2 * (fract(float(gl_InstanceID) * 0.618034) - 0.5);
-  float fly = uCalm > 0.5 ? step(swap, uT) : step(1.85, a);
-  float there = uCalm > 0.5 ? smoothstep(0.0, 0.25, abs(uT - swap)) : 1.0;
+  float height = clamp((aAt.y + 3.5) / 13.0, 0.0, 1.0);
+  float row_ = floor(height * 9.0) / 9.0;
+  float born = 1.2 + row_ * 1.25 + clamp(-aAt.z, 0.0, 40.0) * 0.006;
+  float grow = smoothstep(born, born + 0.25, uT);
+  float fly = uIsRoom;
+  float there = uCalm > 0.5 ? smoothstep(0.0, 0.25, uIsRoom > 0.5 ? uT - swap : swap - uT) : 1.0;
 
-  float narrow = mix(1.0, 0.86, lift);
+  float narrow = mix(1.0, 0.8, lift);
   float s = (c + 0.5 + position.x * narrow) * wide;
   float mid = row * ${BLOCK.rings.toFixed(1)} - 0.5 + ${(BLOCK.rings / 2).toFixed(1)};
   float ring = mid - position.z * ${BLOCK.rings.toFixed(1)} * narrow;
   vec4 q = onTube(clamp(s, 0.001, wide * ${BLOCK.around.toFixed(1)} - 0.001));
-  float thick = mix(0.015, 0.9, lift);
+  float thick = mix(0.015, 1.4, lift);
   vec3 wall = warp(q.xy + q.zw * (0.015 + lift * 0.14 + (position.y + 0.5 * lift) * thick), ${Z0.toFixed(1)} - ring * uDeep);
   vec4 heart = onTube((c + 0.5) * wide);
   vec3 centre = warp(heart.xy + heart.zw * (0.015 + lift * 0.35), ${Z0.toFixed(1)} - mid * uDeep);
@@ -256,14 +262,19 @@ void main() {
     // (no face of a sketch may lie on a face of the real thing: which of the two shows would
     // then depend on the order they were built in)
     vec2 front = vec2(-sin(yaw), cos(yaw));
-    stand.xz = (stand.xz - front * dot(front, stand.xz) * 0.12) * 0.985;
-    stand.y *= 0.992;
+    // Until the camera is in, the sketch stands just proud of the real thing and covers it,
+    // so that the room stays lit; then it draws inside and the real skin comes through.
+    float proud = 1.0 - smoothstep(3.1, 3.6, uT);
+    stand.xz = (stand.xz * (1.0 + 0.035 * proud) - front * dot(front, stand.xz) * 0.12 * (1.0 - proud) + front * 0.06 * proud * step(0.0, position.y)) * (0.985 + 0.015 * proud);
+    stand.y *= 0.992 + 0.012 * proud;
   }
   float gone = smoothstep(kind == ${REEL_KIND.toFixed(1)} ? 3.5 : 4.6, kind == ${REEL_KIND.toFixed(1)} ? 4.4 : 5.15, uT);
   stand *= 1.0 - gone;
 
   vec3 p = fly > 0.5 ? place + stand * there : centre + (wall - centre) * (1.0 - vanish * (1.0 - uCalm)) * there;
-  if (fly > 0.5 && uCalm < 0.5) p.y = mix(uRoom.y - 3.5, p.y, grow);
+  // each row of pieces comes up into its place from just below it
+  if (fly > 0.5 && uCalm < 0.5) p = place + stand * grow - vec3(0.0, (1.0 - grow) * 1.6, 0.0);
+  vFresh = fly * grow * (1.0 - smoothstep(born + 0.3, born + 0.7, uT)) * (1.0 - uCalm);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
 
@@ -283,8 +294,8 @@ void main() {
   vPlaced = fly;
   // as it comes away, a block's fine stripes close up into one broad one: rows of yellow and
   // blue, which can move without shimmering
-  vSolid = smoothstep(0.0, 0.35, a) * (1.0 - uCalm);
-  vRow = row;
+  vSolid = smoothstep(0.75, 1.15, a) * (1.0 - uCalm);
+  vRow = row + c;
 }`;
 
 const BLOCK_FRAG = /* glsl */`
@@ -293,7 +304,7 @@ uniform float uT, uCalm;
 varying vec3 vLocal;
 varying vec4 vFace;
 varying vec2 vWall, vUv;
-varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift, vKind, vSolid, vRow, vPlaced;
+varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift, vKind, vSolid, vRow, vPlaced, vFresh;
 ${SEAM}
 float line(float d, float w) { return 1.0 - smoothstep(w, w + max(fwidth(d), 0.001), d); }
 // what is drawn on a piece of the machine room, as light on a dark green body
@@ -337,12 +348,13 @@ void main() {
   vec3 col = mix(stripes, broad, vSolid) * vStripes * vQuiet * mix(1.0, face, vLift);
   float standing = step(0.5, vPlaced);
   float ink = drawn(standing);
-  // While the camera travels into the room the greens stay close together (these are linear
-  // values: under a tenth of luminance apart), so that no edge shimmers; before it sets off and
-  // once it has arrived, the drawing is lit.
-  float bright = max(uCalm, max(1.0 - smoothstep(1.4, 1.9, uT), smoothstep(2.9, 3.3, uT) * (1.0 - smoothstep(3.6, 3.9, uT))));
-  vec3 phosphor = mix(vec3(0.008, 0.08, 0.028) * face + vec3(0.006, 0.06, 0.02) * ink,
-    vec3(0.012, 0.11, 0.038) * face + vec3(0.04, 0.42, 0.14) * ink, bright);
+  // the room is lit while it is built and while the camera goes into it, and dims a little
+  // before the real machines come up through it
+  float bright = 1.0 - 0.3 * smoothstep(3.7, 4.3, uT) * (1.0 - uCalm);
+  float lifted = smoothstep(1.6, 2.1, uT) * (1.0 - smoothstep(3.3, 3.8, uT)) * standing;
+  vec3 phosphor = vec3(0.012, 0.12, 0.042) * face * (1.0 + 0.45 * lifted) + vec3(0.035, 0.34, 0.115) * ink * bright * (1.0 + 0.3 * lifted);
+  // the row just set is the brightest thing in the room
+  phosphor += vec3(0.02, 0.2, 0.07) * vFresh * (0.4 + ink);
   col += phosphor * vGreen * mix(1.0, exp(-max(0.0, vNear - 40.0) * 0.012), standing);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -373,7 +385,7 @@ function createTunnel(THREE, portrait, room) {
     uMap: { value: texture }, uMapLength: { value: map.cells.length },
     uTone: { value: STRIPES.map((h) => new THREE.Vector3(...emit(h))) },
     uRoll: { value: 0 }, uDrift: { value: 0 }, uTear: { value: 0 }, uDrop: { value: 0 },
-    uSource: { value: 80 }, uWave: { value: 0 }, uFrom: { value: -1 }, uTo: { value: -1 }, uPale: { value: 0 },
+    uSpill: { value: new THREE.Vector3() }, uSource: { value: 80 }, uWave: { value: 0 }, uFrom: { value: -1 }, uTo: { value: -1 }, uPale: { value: 0 },
     uRoom: { value: new THREE.Vector3(...room) },
     uGain: { value: 1 }, uCard: { value: 0 }, uTall: { value: portrait ? 1 : 0 }, uT: { value: 0 }, uCalm: { value: 0 }, uPacket: { value: new THREE.Vector3() },
   };
@@ -382,18 +394,229 @@ function createTunnel(THREE, portrait, room) {
   const mesh = new THREE.Mesh(pixels, new THREE.ShaderMaterial({ vertexShader: TUNNEL_VERT, fragmentShader: TUNNEL_FRAG, uniforms }));
   // a block follows the curve of the wall until it lifts off
   const slabs = instanced(new THREE.BoxGeometry(1, 1, 1, 8, 1, 1), BLOCK.around * uniforms.uRows.value, [0, 1, 2, 3, 4, 5]);
-  const list = pieces(portrait, slabs.instanceCount);
-  const attribute = (name, of) => slabs.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(of)), 4));
+  // the machine room's pieces are drawn the same way, as a second set
+  const built = instanced(new THREE.BoxGeometry(1, 1, 1, 8, 1, 1), ROOM_PIECES, [0, 1, 2, 3, 4, 5]);
+  const list = pieces(portrait, ROOM_PIECES);
+  const attribute = (name, of) => built.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(of)), 4));
   attribute('aAt', (m) => [...m.at, m.yaw]);
   attribute('aSize', (m) => [...m.size, m.kind]);
   attribute('aFace', (m) => m.face);
-  const blocks = new THREE.Mesh(slabs, new THREE.ShaderMaterial({ vertexShader: BLOCK_VERT, fragmentShader: BLOCK_FRAG, uniforms, side: THREE.DoubleSide }));
-  mesh.frustumCulled = blocks.frustumCulled = false;
-  blocks.visible = false;
+  for (const name of ['aAt', 'aSize', 'aFace']) slabs.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(slabs.instanceCount * 4), 4));
+  const draw = (geo, isRoom) => new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: BLOCK_VERT, fragmentShader: BLOCK_FRAG, uniforms: { ...uniforms, uIsRoom: { value: isRoom } }, side: THREE.DoubleSide }));
+  const blocks = draw(slabs, 0), room_ = draw(built, 1);
+  mesh.frustumCulled = blocks.frustumCulled = room_.frustumCulled = false;
+  blocks.visible = room_.visible = false;
   // drawn after the next stage's machines whichever scene was built first, so that an edge the
   // two share always shows the same one
-  blocks.renderOrder = 8;
-  return { mesh, blocks, uniforms, texture, count: t.around * t.rings, starts: map.starts };
+  blocks.renderOrder = room_.renderOrder = 8;
+  return { mesh, blocks, room: room_, uniforms, texture, count: t.around * t.rings, starts: map.starts };
+}
+
+// ---------- the first bytes, on their way into the walls ----------
+export const FLYING = 24; // bytes, eight pixels each
+const ALOFT = 0.95; // seconds from the screen to the wall
+
+// Where pixel `bit` of byte `i` is `age` seconds after it was read, for a screen at
+// [x, y, z, width]: off the edge of its border, forward and outwards, into the wall. Nothing
+// crosses the picture, so that what it says stays readable.
+export function pixelAt(i, bit, age, screen, portrait) {
+  const t = tube(portrait);
+  const k = clamp(age / ALOFT);
+  const [sx, sy, sz, sw] = screen;
+  // round the section by the golden angle, so that one byte after another fills the walls
+  const s = (((i * 0.618034 + bit * 0.021) % 1) + 1) % 1 * t.length;
+  const [x, y] = onTube(t, s);
+  const z = sz + 1.5 + ((i * 7) % 5) * 1.3;
+  const to = [...warp(x * 0.93, y * 0.93, z).slice(0, 2), z];
+  // it starts on the rim of the screen, on the side that it is bound for
+  const reach = 1.02 / Math.max(Math.abs(x) / (sw * 0.5), Math.abs(y) / (sw * 0.375));
+  const from = [sx + x * reach, sy + y * reach, sz + 0.3];
+  const out = 1 - (1 - k) * (1 - k);
+  return [lerp(from[0], to[0], out), lerp(from[1], to[1], out), lerp(from[2], to[2], k) + Math.sin(k * Math.PI) * 1.6];
+}
+
+// The pixels of a load that works, placed for second u. A long one is a 1, a short one a 0.
+export function flight(pixels, plan, u, screen, portrait) {
+  const load = plan && (plan.ok ? plan.first : plan.second);
+  const { mesh, place, size } = pixels;
+  mesh.visible = !!load && u > load.data && u < load.data + FLYING * 0.07 + ALOFT;
+  if (!mesh.visible) return;
+  let n = 0;
+  for (let i = 0; i < FLYING; i++) {
+    const age = u - load.data - 0.05 - i * 0.07;
+    const byte = TEXT_BYTES[i];
+    for (let bit = 0; bit < 8; bit++, n++) {
+      const one = (byte >> (7 - bit)) & 1;
+      const own = age - bit * 0.012;
+      const shown = own > 0 ? smooth(0, 0.12, own) * (1 - smooth(ALOFT - 0.15, ALOFT, own)) : 0;
+      const side = shown * (one ? 0.4 : 0.25) * (0.7 + 0.5 * clamp(own / ALOFT));
+      place.position.fromArray(pixelAt(i, bit, own, screen, portrait));
+      place.rotation.set(own * 2.2 + bit, own * 1.7 + i, 0);
+      place.scale.setScalar(side * size);
+      place.updateMatrix();
+      mesh.setMatrixAt(n, place.matrix);
+    }
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+function createPixels(THREE, portrait, count = FLYING * 8) {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  // each face its own shade, so that a pixel reads as a solid
+  const shade = [0.55, 0.4, 1, 0.3, 0.8, 0.5];
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(shade.flatMap((v) => [v, v, v, v, v, v, v, v, v, v, v, v]), 3));
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }), count);
+  const yellow = new THREE.Color(...emit(INK.brightYellow)), blue = new THREE.Color(...emit('#3fa9ff'));
+  for (let n = 0; n < count; n++) mesh.setColorAt(n, (TEXT_BYTES[n >> 3] >> (7 - (n & 7))) & 1 ? yellow : blue);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  return { mesh, place: new THREE.Object3D(), size: portrait ? 0.9 : 1 };
+}
+
+// ---------- the bytes read, on their way back to the packet ----------
+const HOMEWARD = 0.75; // seconds a byte takes
+
+// Where byte `i` of the request is written on the screen, as a share of its width and height.
+export function charAt(i) {
+  let line = 0, column = 0;
+  for (let k = 0; k < i; k++) { if (TEXT_BYTES[k] === 10) { line++; column = 0; } else column++; }
+  return [0.1 + (0.8 * (Math.min(column, 31) * 8 + 4)) / SCREEN.w, 0.1 + (0.8 * ((3 + line * 2) * 8 + 4)) / SCREEN.h];
+}
+
+// When the bytes set off, and over how long: as soon as the load is done, all in before leaving.
+export function homewards(plan) {
+  if (!plan) return null;
+  const from = (plan.ok ? plan.first : plan.second).end + 0.1;
+  return { from, over: clamp(16 - from - HOMEWARD, 0.5, 1.6) };
+}
+
+// Place them for second u, from the screen [x, y, z, width] to the packet at `to`. Returns how
+// much is arriving just now (0..1), for the packet to swell with it.
+export function homing(returns, plan, u, screen, to) {
+  const { mesh, place } = returns;
+  const way = homewards(plan);
+  mesh.visible = !!way && u > way.from && u < way.from + way.over + HOMEWARD;
+  if (!mesh.visible) return 0;
+  const [sx, sy, sz, sw] = screen;
+  const count = TEXT_BYTES.length;
+  for (let i = 0; i < count; i++) {
+    const age = u - way.from - (i / count) * way.over;
+    const k = clamp(age / HOMEWARD);
+    const [a, b] = charAt(i);
+    const from = [sx + (a - 0.5) * sw, sy + (0.5 - b) * sw * 0.75, sz + 0.4];
+    const ease_ = k * k * (3 - 2 * k);
+    const arc = Math.sin(k * Math.PI);
+    place.position.set(
+      lerp(from[0], to[0], ease_) + arc * (((i * 5) % 7) - 3) * 0.16,
+      lerp(from[1], to[1], ease_) + arc * (0.35 + ((i * 7) % 5) * 0.16),
+      lerp(from[2], to[2], ease_) + arc * 1.4,
+    );
+    place.rotation.set(k * 4 + i, k * 3 + i * 0.5, 0);
+    place.scale.setScalar(age > 0 && k < 1 ? sw * 0.019 * smooth(0, 0.15, k) * (1 - 0.7 * smooth(0.75, 1, k)) : 0);
+    place.updateMatrix();
+    mesh.setMatrixAt(i, place.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  return smooth(way.from + HOMEWARD * 0.7, way.from + HOMEWARD, u) * (1 - smooth(way.from + way.over + HOMEWARD * 0.6, way.from + way.over + HOMEWARD, u));
+}
+
+function createReturns(THREE) {
+  const pixels = createPixels(THREE, false, TEXT_BYTES.length);
+  const yellow = new THREE.Color(...emit(INK.brightYellow)), cyan = new THREE.Color(...emit(INK.brightCyan));
+  TEXT_BYTES.forEach((byte, i) => pixels.mesh.setColorAt(i, i < 19 ? yellow : cyan));
+  return pixels;
+}
+
+// ---------- the byte that becomes part of the machine room ----------
+// It leaves the packet as the walls come apart and seats itself in the front of the first tape
+// drive, where it stays alight until the real drive is up.
+function createKeeper(THREE, portrait, room) {
+  const pixels = createPixels(THREE, false, 1);
+  pixels.mesh.setColorAt(0, new THREE.Color(...emit(INK.brightYellow)));
+  const drive = portrait ? [-0.9, -4.4] : [-5.0, -2.6];
+  const doors = pieces(portrait, ROOM_PIECES).filter((m) => m.kind === DOOR && Math.hypot(m.at[0] - drive[0], m.at[2] - drive[1]) < 2.2);
+  doors.sort((a, b) => Math.abs(a.at[1] - 0.4) - Math.abs(b.at[1] - 0.4) || b.at[0] - a.at[0]);
+  const door = doors[0];
+  const front = [-Math.sin(door.yaw), Math.cos(door.yaw)];
+  const seat = [room[0] + door.at[0] + front[0] * (door.size[2] / 2 + 0.25), room[1] + door.at[1], room[2] + door.at[2] + front[1] * (door.size[2] / 2 + 0.25)];
+  return { ...pixels, home: seat, yaw: door.yaw };
+}
+
+export function seat(keeper, t, calm, from) {
+  const { mesh, place, home, yaw } = keeper;
+  mesh.visible = !calm && t > 0.5 && t < 4.4;
+  if (!mesh.visible) return;
+  const k = clamp((t - 0.5) / 2.0);
+  const way = k * k * (3 - 2 * k);
+  const arc = Math.sin(k * Math.PI);
+  place.position.set(lerp(from[0], home[0], way) - arc * 2.2, lerp(from[1], home[1], way) - arc * 1.6, lerp(from[2], home[2], way) + arc * 1.5);
+  // (turned a little even when home, so that it is a block and not a yellow square)
+  place.rotation.set((1 - way) * 5 + 0.35 * way, (yaw + 0.6) * way + (1 - way) * 4, 0);
+  // small as a byte on the way, a panel of the drive once it is in
+  const seated = smooth(0.9, 1, k);
+  place.scale.setScalar(lerp(0.75, 1.15, seated) * smooth(0.5, 0.8, t) * (1 - smooth(3.9, 4.4, t)));
+  place.updateMatrix();
+  mesh.setMatrixAt(0, place.matrix);
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- the light the screen throws, and the cassette that is playing ----------
+function createHalo(THREE) {
+  const uniforms = { uColour: { value: new THREE.Vector3() } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.75), new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vAt; void main(){ vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */`
+      uniform vec3 uColour;
+      varying vec2 vAt;
+      void main() {
+        // outside the screen's rectangle (1 x 0.75), fading with distance from it
+        float d = length(max(abs(vAt) - vec2(0.48, 0.355), 0.0));
+        gl_FragColor = vec4(uColour * exp(-d * 7.5) * (1.0 - smoothstep(0.3, 0.46, d)), 1.0);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  return { mesh, uniforms };
+}
+
+export const CASSETTE = { w: 160, h: 102, scale: 3 };
+// An ordinary compact cassette, our own drawing: shell, label, window and two toothed hubs.
+export function drawCassette(g, turn) {
+  const k = CASSETTE.scale;
+  const box = (x, y, w, h, colour) => { g.fillStyle = colour; g.fillRect(x * k, y * k, w * k, h * k); };
+  g.clearRect(0, 0, CASSETTE.w * k, CASSETTE.h * k);
+  box(0, 0, 160, 102, '#8f9bb8');
+  box(2, 2, 156, 98, '#1b2030');
+  box(12, 9, 136, 60, '#d7d7d7');
+  [INK.red, INK.yellow, INK.cyan, INK.blue].forEach((c, i) => box(12, 14 + i * 4, 136, 4, c));
+  box(30, 36, 100, 27, '#10131d');
+  box(64, 42, 32, 15, '#3a2a1e');
+  for (const x of [47, 113]) {
+    g.save();
+    g.translate(x * k, 49.5 * k);
+    g.rotate(turn);
+    g.strokeStyle = '#e8eefc';
+    g.lineWidth = 3 * k;
+    g.beginPath(); g.arc(0, 0, 9 * k, 0, 7); g.stroke();
+    g.fillStyle = '#e8eefc';
+    for (let n = 0; n < 6; n++) { g.rotate(Math.PI / 3); g.fillRect(-1.5 * k, 3 * k, 3 * k, 6 * k); }
+    g.restore();
+  }
+  g.fillStyle = '#2c3348';
+  g.beginPath(); g.moveTo(34 * k, 100 * k); g.lineTo(44 * k, 76 * k); g.lineTo(116 * k, 76 * k); g.lineTo(126 * k, 100 * k); g.fill();
+  for (const x of [56, 74, 86, 104]) box(x - 3, 86, 6, 6, '#05060a');
+  for (const [x, y] of [[5, 5], [151, 5], [5, 93], [151, 93]]) box(x, y, 4, 4, '#8f9bb8');
+}
+
+const LIT = { pilot: [0.1, 0.16, 0.2], rewind: [0.1, 0.16, 0.2], sync: [0.16, 0.16, 0.08], data: [0.22, 0.19, 0.06], done: [0.08, 0.17, 0.24], error: [0.2, 0.03, 0.04] };
+
+// A black card across the far end of the tube.
+function createShutter(THREE) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true }));
+  mesh.position.set(4.2, -1.4, -31);
+  mesh.renderOrder = -1;
+  mesh.visible = false;
+  return { mesh };
 }
 
 // ---------- the machine's screen ----------
@@ -458,7 +681,8 @@ export function drawScreen(g, s) {
     let x = 0;
     for (let bit = 7; bit >= 0; bit--) {
       const w = (byte >> bit) & 1 ? 12 : 6;
-      g.fillStyle = INK.yellow;
+      // (looked at closer these fill the view and change with every byte: dimmer, or they flash)
+      g.fillStyle = s.close ? '#868600' : INK.yellow;
       g.fillRect(x * k, 136 * k, w * k, 20 * k);
       g.fillStyle = INK.blue;
       g.fillRect((x + w) * k, 152 * k, w * k, 4 * k);
@@ -504,7 +728,7 @@ function panel(THREE, spec, extra = {}) {
   canvas.height = spec.h * spec.scale;
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
-  const uniforms = { uMap: { value: texture }, uGain: { value: 1 }, uAlpha: { value: 1 }, uRound: { value: extra.round ?? 0 }, uAspect: { value: spec.w / spec.h }, uTube: { value: extra.bulge ? 1 : 0 }, uOff: { value: 0 } };
+  const uniforms = { uSpill: { value: new THREE.Vector3() }, uMap: { value: texture }, uGain: { value: 1 }, uAlpha: { value: 1 }, uRound: { value: extra.round ?? 0 }, uAspect: { value: spec.w / spec.h }, uTube: { value: extra.bulge ? 1 : 0 }, uOff: { value: 0 } };
   const ratio = spec.h / spec.w;
   const shape = new THREE.PlaneGeometry(1, ratio, extra.bulge ? 24 : 1, extra.bulge ? 18 : 1);
   if (extra.bulge) {
@@ -524,7 +748,8 @@ function panel(THREE, spec, extra = {}) {
         if (in_.x >= 0.0 && in_.x < 1.0 && in_.y >= 0.0 && in_.y < 1.0) return untone(texture2D(uMap, in_).rgb);
         // two picture lines to a cell: the pulses keep the proportions they had on the machine
         float cell = floor((1.0 - uv.y) * 120.0);
-        if (uMode > 1.5) return untone(vec3(0.843)) * 0.4;
+        // (a still border is not one flat grey: it is lit from above)
+        if (uMode > 1.5) return untone(vec3(0.843)) * (0.035 + 0.16 * uv.y * uv.y) * vec3(0.7, 0.95, 1.2);
         if (uMode < 0.5) return uTone[mod(floor((cell + floor(uRoll)) / ${CELLS.pilot.toFixed(1)}), 2.0) < 0.5 ? ${RED} : ${CYAN}];
         int i = int(mod(cell + floor(uDrift), float(uTapeLength)));
         return uTone[int(texelFetch(uTape, ivec2(i % 256, i / 256), 0).r * 255.0 + 0.5)];
@@ -535,6 +760,7 @@ function panel(THREE, spec, extra = {}) {
     fragmentShader: /* glsl */`
       uniform sampler2D uMap;
       uniform float uGain, uAlpha, uRound, uAspect, uTube, uOff;
+      uniform vec3 uSpill;
       varying vec2 vUv;
       ${UNTONE}
       ${paper}
@@ -549,6 +775,8 @@ function panel(THREE, spec, extra = {}) {
         col += uTube * vec3(0.012, 0.016, 0.026) * smoothstep(0.9, -0.2, distance(vUv, vec2(0.28, 0.86)));
         float inner = uRound - length(d);
         col += uTube * vec3(0.05, 0.09, 0.14) * (1.0 - smoothstep(0.0, 0.012, inner));
+        // what the walls throw back onto the glass, strongest at its edges
+        col += uTube * uSpill * (0.05 + 0.4 * pow(max(abs(e.x), abs(e.y)), 5.0));
         col = mix(col, vec3(0.3, 0.38, 0.34), uOff);
         gl_FragColor = vec4(col, t.a * uAlpha);
       }`,
@@ -598,11 +826,43 @@ export function createArt(THREE, { portrait, room }) {
   const meter = panel(THREE, METER, { round: 0.03, front: true });
   meter.mesh.renderOrder = 800;
   const glass = createGlass(THREE);
+  const pixels = createPixels(THREE, portrait);
+  const shutter = createShutter(THREE);
+  const returns = createReturns(THREE);
+  const keeper = createKeeper(THREE, portrait, room);
+  const halo = createHalo(THREE);
+  const cassette = panel(THREE, CASSETTE, { round: 0.04 });
   return {
-    tunnel, screen, meter, glass,
-    objects: [tunnel.mesh, tunnel.blocks, screen.mesh, meter.mesh, glass.mesh],
+    tunnel, screen, meter, glass, pixels, shutter, returns, keeper, halo, cassette,
+    objects: [tunnel.mesh, tunnel.blocks, tunnel.room, shutter.mesh, halo.mesh, screen.mesh, cassette.mesh, pixels.mesh, returns.mesh, keeper.mesh, meter.mesh, glass.mesh],
+    // Screen, walls and cassette for this instant: what lights what, and where the tape is.
+    light(s, { shot, u, leaving, calm, px, portrait: tall, place: put }) {
+      const on = (s.plan ? 1 : smooth(4.0, 4.6, u)) * (1 - smooth(0, 0.5, leaving));
+      const lit = LIT[s.phase] ?? LIT.pilot;
+      const spill = [0, 1, 2].map((i) => lit[i] * on);
+      tunnel.uniforms.uSpill.value.set(...spill);
+      screen.uniforms.uSpill.value.set(...spill.map((v) => v * 0.6));
+      const [sx, sy, sz, sw] = shot.screen;
+      halo.mesh.visible = screen.mesh.visible && on > 0.01;
+      halo.mesh.position.set(sx, sy, sz - 0.4);
+      halo.mesh.scale.set(sw, sw, 1);
+      halo.uniforms.uColour.value.set(...spill.map((v) => v * 1.1));
+
+      // the tape winds on while it is read and back while it is rewound
+      const turn = Math.round((Math.min(u, HOLD) * 2.2 - s.rewinding * 9) * 4) / 4;
+      if (cassette.key !== turn) { cassette.key = turn; drawCassette(cassette.g, turn); cassette.texture.needsUpdate = true; }
+      const show = smooth(4.2, 4.8, u) * (1 - smooth(0, 0.45, leaving));
+      cassette.mesh.visible = show > 0.01;
+      cassette.uniforms.uAlpha.value = show;
+      let at, wide;
+      if (px) { const c = put(px.cassette.x, px.cassette.y, -3); at = c.at; wide = px.cassette.w / c.unit; }
+      else { const small = tall && innerHeight < 740; at = [tall ? -3 : -2.35, small ? 5.85 : 6.4, -3]; wide = tall ? (small ? 1.25 : 1.35) : 2; }
+      cassette.mesh.position.set(at[0], at[1], at[2]);
+      cassette.mesh.scale.set(wide, wide, 1);
+      cassette.mesh.rotation.set(calm ? 0 : Math.sin(u * 0.5) * 0.06, 0.32 + (calm ? 0 : Math.sin(u * 0.37) * 0.08), -0.06);
+    },
     paint(s, lang) {
-      const sk = `${s.phase}:${s.bytes}:${!!s.plan}:${s.keys}`;
+      const sk = `${s.phase}:${s.bytes}:${!!s.plan}:${s.keys}:${!!s.close}`;
       if (screen.key !== sk) { screen.key = sk; drawScreen(screen.g, s); screen.texture.needsUpdate = true; }
       const mk = `${s.level}:${Math.floor(s.counter)}:${s.phase === 'rewind'}:${lang}`;
       if (meter.key !== mk) { meter.key = mk; drawMeter(meter.g, s, lang); meter.texture.needsUpdate = true; }
@@ -610,6 +870,7 @@ export function createArt(THREE, { portrait, room }) {
     dispose() {
       tunnel.texture.dispose();
       screen.texture.dispose();
+      cassette.texture.dispose();
       meter.texture.dispose();
     },
   };

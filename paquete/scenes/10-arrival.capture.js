@@ -3,6 +3,7 @@
 //
 // session: { lang, data, history }
 //   history  every decision of the visit, by key ('dport5': { value, at }, …)
+//   seen     the stages (0 to 9) the visitor has been on; without it, all of them
 import { buildCapture } from '../capture/build.js';
 
 export const READY = true;

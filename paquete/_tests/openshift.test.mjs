@@ -2,10 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import {
-  LAYERS, IMAGE_DIGEST, sha256, manifest, schedule, picksOf, landings, runsAt, free, needAt, pose, station, failure,
-  held, accepted, AUTO_FIRST, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE, GRACE,
-} from '../scenes/07-openshift.plan.js';
+import { LAYERS, IMAGE_DIGEST, sha256, manifest, schedule, picksOf, landings, runsAt, free, needAt, pose, station, failure, held, accepted, AUTO_FIRST, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE, GRACE, tooLate } from '../scenes/07-openshift.plan.js';
 import { buildPieces, cityTargets, GONE } from '../scenes/07-openshift.js';
 import { buildings, blocks, trio } from '../scenes/08-city.layout.js';
 import { packetAt } from '../core/packet.js';
@@ -183,6 +180,18 @@ test('after a wrong layer nothing leaves by itself for a second', () => {
     assert.ok(next.at >= wrong.at + EJECT + 1, `jam at ${at.toFixed(2)}, next at ${next.at.toFixed(2)}`);
     assert.ok(next.at <= LAST + GRACE);
     assert.ok(runsAt(events) < LEAVE - 0.9, `jam at ${at.toFixed(2)}: READY must still be seen`);
+  }
+});
+
+test('a wrong layer is offered only while it can still be tried', () => {
+  for (let at = 2.4; at < 9.2; at += 0.05) {
+    const before = schedule([]);
+    const need = needAt(before, at);
+    if (need === 5 || !free(before, at)) continue;
+    const tried = schedule([{ id: 5, at }]).some((e) => !e.ok);
+    // (schedule may also refuse it as too soon after the last one)
+    if (tooLate(before, at)) assert.ok(!tried, `hidden but tried at ${at.toFixed(2)}`);
+    else assert.ok(tried || before.some((e) => at >= e.at - 0.001 && at < e.at + 0.4), `offered but not tried at ${at.toFixed(2)}`);
   }
 });
 

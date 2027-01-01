@@ -80,9 +80,9 @@ export function createSound() {
       gain.gain.value = 0;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 420;
+      filter.frequency.value = 900;
       filter.connect(gain).connect(out);
-      const voices = [58, 87.4, 116.3].map((f, i) => {
+      const voices = [232.6, 348.8, 116.3].map((f, i) => {
         const o = ctx.createOscillator();
         o.type = i ? 'triangle' : 'sawtooth';
         o.frequency.value = f;

@@ -1,5 +1,5 @@
 // A scene shows the frames that tell its moment: often just the request. A capture of a real
-// connection also holds the handshake, the acknowledgements and the close, so they are added
+// connection also holds the handshake and the acknowledgements, so they are added
 // here around the frames of one tap, never changing them.
 import { segment, parse, FIN, SYN, PSH, RST, ACK } from './frame.js';
 
@@ -35,9 +35,8 @@ function around(list, serverTtl, opening, synComment) {
   const data = list.filter((f) => f.client && f.payload.length);
   const syn = list.find((f) => f.client && f.flags === SYN);
   const answered = list.some((f) => !f.client && (f.flags & SYN));
-  const reset = list.some((f) => f.flags & RST);
-  // a SYN nobody answered stays unanswered; a segment refused with a reset had no connection
-  if (!data.length || (reset && !syn)) return [];
+  // a SYN nobody answered stays unanswered
+  if (!data.length) return [];
   const first = data[0];
   const last = data.at(-1); // a frame resent after a drop is the one that got through
   const out = [];
@@ -68,13 +67,8 @@ function around(list, serverTtl, opening, synComment) {
       if (m.fromClient) up = (up + m.payload.length) >>> 0; else down = (down + m.payload.length) >>> 0;
     });
   }
-  if (list.some((f) => f.flags & (FIN | RST))) return out;
-  const end = last.seq + last.payload.length;
-  let ts = Math.max(...list.map((f) => f.ts)) + STEP;
-  send(ts, false, ACK, serverSeq, end);
-  send((ts += STEP * 8), true, FIN | ACK, end, serverSeq);
-  send((ts += STEP), false, FIN | ACK, serverSeq, end + 1);
-  send((ts += STEP), true, ACK, end + 1, serverSeq + 1);
+  // These taps stop before any answer, so nothing is closed: the request is acknowledged,
+  // and the one answer of the journey is the one at its end.
+  if (!list.some((f) => f.flags & (FIN | RST))) send(Math.max(...list.map((f) => f.ts)) + STEP, false, ACK, serverSeq, last.seq + last.payload.length);
   return out;
 }
-

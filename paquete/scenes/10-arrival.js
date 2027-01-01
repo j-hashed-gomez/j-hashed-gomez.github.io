@@ -75,6 +75,7 @@ export default function createScene(ctx) {
   let form = null;
   let sheet = null;
   let history = {};
+  let seen; // the stages the visitor has been on, for the capture
   let now = { u: 0, front: 10, answer: null, rewind: 0 };
   let less = false; // whether the last frame asked for less movement
   let answered = null; // the response frames, in the language on screen
@@ -235,7 +236,8 @@ export default function createScene(ctx) {
       rig.position.copy(camera.position);
       vec.fromArray(anchor).lerp(plain.position.fromArray(target), weight * weight);
       rig.lookAt(vec.x, vec.y, vec.z);
-      camera.quaternion.slerp(rig.quaternion, smooth(0, calm ? 0.06 : 0.12, weight));
+      // (with less movement at once: a turn that comes late drops the packet and snaps it back)
+      camera.quaternion.slerp(rig.quaternion, smooth(0, calm ? 0.001 : 0.12, weight));
     } else {
       camera.position.copy(rig.position);
       camera.quaternion.copy(rig.quaternion);
@@ -292,9 +294,11 @@ export default function createScene(ctx) {
   function labels(camera, room, { u, reached, knots, lang, fade, unfolded }) {
     const list = [];
     const small = room.width < 900 || room.height < 600;
+    // looked at closer, a name whose place has left the screen goes with it
+    const close = camera.userData?.lens?.z > 1.01;
     const add = (entry, p) => {
       const at = project(camera, p, room);
-      if (at) list.push({ ...entry, x: at[0], y: at[1] });
+      if (at && !(close && (at[0] < 0 || at[0] > room.width || at[1] < 0 || at[1] > room.height))) list.push({ ...entry, x: at[0], y: at[1] });
     };
     for (const i of [9, 0, 8, 7, 6, 5, 4, 3, 2, 1]) {
       const f = frameAt(i, tall);
@@ -340,7 +344,7 @@ export default function createScene(ctx) {
       WORLDS.line.build(form, ctx);
       form.finish();
       dress(knotsOf({}));
-      sheet = createSheet({ data, history: () => history });
+      sheet = createSheet({ data, history: () => history, seen: () => seen });
     },
 
     matter: () => form,
@@ -351,6 +355,7 @@ export default function createScene(ctx) {
       const { t, u, calm, camera, lang } = frame;
       const after = frame.after ?? 0;
       history = frame.history ?? {};
+      seen = frame.seen;
       less = !!calm;
       const knots = knotsOf(ctx.packetAt(9, frame.choices).record);
       dress(knots);

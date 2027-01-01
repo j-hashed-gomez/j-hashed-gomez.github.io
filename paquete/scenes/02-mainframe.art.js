@@ -29,7 +29,7 @@ float noise(vec2 p) {
 // what a polished surface finds to reflect: two tall cold strips and a dim ceiling
 vec3 room(vec3 r) {
   float a = atan(r.x, r.z);
-  float strip = exp(-pow((a - 0.75) * 7.0, 2.0)) + 0.6 * exp(-pow((a + 1.15) * 10.0, 2.0));
+  float strip = exp(-pow(abs((a - 0.75) * 7.0), 2.0)) + 0.6 * exp(-pow(abs((a + 1.15) * 10.0), 2.0));
   return vec3(0.10, 0.20, 0.17) * strip * smoothstep(-0.5, 0.2, r.y) * smoothstep(1.0, 0.45, r.y)
     + vec3(0.010, 0.030, 0.022) * smoothstep(0.0, 0.9, r.y) + vec3(0.02, 0.09, 0.05) * pow(max(-r.z, 0.0), 6.0) * exp(-abs(r.y) * 5.0);
 }
@@ -49,7 +49,7 @@ vec3 lit(vec3 albedo, vec3 n, vec3 p, float gloss) {
   light += point(uCube, CYAN * 1.4, 2.4, p, n) + point(uDesk, GREEN * uDeskGlow, 2.2, p, n) + point(uBusy, AMBER * 0.7 * uBusyGlow, 2.6, p, n);
   vec3 col = albedo * light * 2.2;
   vec3 R = reflect(-V, n);
-  float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+  float fres = 0.03 + 0.97 * pow(max(1.0 - clamp(dot(n, V), 0.0, 1.0), 0.0), 5.0);
   col += room(R) * gloss * (0.35 + fres * 2.2);
   col += CYAN * pow(max(dot(R, normalize(uCube - p)), 0.0), 40.0) * gloss * 0.35 / (1.0 + dot(uCube - p, uCube - p) * 0.05);
   return uRoom * col;
@@ -180,7 +180,7 @@ void main() {
   float wave = 0.0;
   if (uWave >= 0.0) {
     float far = length(vP - uHero);
-    wave = exp(-pow((far - uWave * 17.0) / 3.2, 2.0));
+    wave = exp(-pow(abs((far - uWave * 17.0) / 3.2), 2.0));
     busy = max(busy, smoothstep(0.0, 6.0, uWave * 17.0 - far) * 0.55);
   }
 
@@ -312,7 +312,7 @@ void main() {
       float read = woken < 0.0 ? 0.0 : smoothstep(0.0, 6.0, woken * 74.0 - order) * shown;
       // and then read again and again, more gently
       float again = 0.0;
-      float fresh = uWave < 0.0 ? 0.0 : exp(-pow((woken * 74.0 - order - 4.0) / 4.0, 2.0)) + again;
+      float fresh = uWave < 0.0 ? 0.0 : exp(-pow(abs((woken * 74.0 - order - 4.0) / 4.0), 2.0)) + again;
       float on = 0.0;
       if (byte >= 0.0) {
         if (bit < 8.0) on = mod(floor(byte / pow(2.0, bit)), 2.0);
@@ -497,13 +497,13 @@ void main() {
   col += GREEN * uDeskGlow * 0.035 / (1.0 + dot(vP.xz - uDesk.xz, vP.xz - uDesk.xz) * 0.35);
   col += AMBER * uBusyGlow * 0.05 / (1.0 + dot(vP.xz - uBusy.xz, vP.xz - uBusy.xz) * 0.3);
   col += CYAN * 0.045 / (1.0 + dot(vP.xz - uCube.xz, vP.xz - uCube.xz) * 0.9);
-  if (uWave >= 0.0) col += GREEN * exp(-pow((length(vP - uHero) - uWave * 17.0) / 1.6, 2.0)) * (seam * 0.35 + 0.012) * exp(-uWave * 1.2);
+  if (uWave >= 0.0) col += GREEN * exp(-pow(abs((length(vP - uHero) - uWave * 17.0) / 1.6), 2.0)) * (seam * 0.35 + 0.012) * exp(-uWave * 1.2);
   // the panel's light lies down the nave towards you
   col += GREEN * uWake * 0.05 * exp(-abs(vP.x) * 0.3) * smoothstep(-3.0, -24.0, vP.z);
   col = fogged(col, vP);
   // polished: it gives back what stands on it, more the flatter you look
   vec3 V = normalize(uCam - vP);
-  float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+  float fres = pow(max(1.0 - clamp(V.y, 0.0, 1.0), 0.0), 3.0);
   float mirror = clamp(0.16 + fres * 0.45 + (wear - 0.5) * 0.14, 0.0, 0.6) * (1.0 - seam);
   float away = smoothstep(55.0, 38.0, length(vP.xz - vec2(0.0, -10.0))) * (1.0 - smoothstep(0.58, 0.74, uMix));
   gl_FragColor = vec4(col, (1.0 - mirror * (1.0 - smoothstep(0.0, 0.5, uMix) * 0.5)) * away);
@@ -1003,7 +1003,7 @@ export function createArt(THREE, { portrait }) {
       vec3 col = vec3(0.0028, 0.0035, 0.0030) + vec3(0.012, 0.010, 0.006) * noise(vec2((vUv.x - uRun) * 3.0, vUv.y * 9.0));
       col += vec3(0.02, 0.13, 0.07) * smoothstep(0.86, 0.95, e) * (1.0 - smoothstep(0.95, 1.0, e));
       // gloss that lies across it and moves as you do
-      col += vec3(0.010, 0.035, 0.025) * exp(-pow((vUv.y - 0.45 - (uCam.y + 1.0) * 0.08) * 4.0, 2.0));
+      col += vec3(0.010, 0.035, 0.025) * exp(-pow(abs((vUv.y - 0.45 - (uCam.y + 1.0) * 0.08) * 4.0), 2.0));
       // the head's light on it
       float h = vUv.x - uHeadAt;
       col += GREEN * exp(-h * h * 9.0) * 0.07;
@@ -1018,7 +1018,7 @@ export function createArt(THREE, { portrait }) {
   // the slot of the head, where the change happens
   const slotGeo = new THREE.PlaneGeometry(0.11, TAPE_WIDTH + 0.14);
   const slot = add(new THREE.Mesh(slotGeo, mat('varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    'uniform float uGlow; varying vec2 vUv; void main(){ float a = exp(-pow((vUv.x - 0.5) * 5.0, 2.0)) * (0.25 + 0.75 * smoothstep(0.0, 0.3, abs(vUv.y - 0.5))); gl_FragColor = vec4(vec3(0.15, 1.0, 0.45) * a * uGlow, 1.0); }',
+    'uniform float uGlow; varying vec2 vUv; void main(){ float a = exp(-pow(abs((vUv.x - 0.5) * 5.0), 2.0)) * (0.25 + 0.75 * smoothstep(0.0, 0.3, abs(vUv.y - 0.5))); gl_FragColor = vec4(vec3(0.15, 1.0, 0.45) * a * uGlow, 1.0); }',
     { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, { uGlow: { value: 0 } })), 5);
   slot.position.set(headAt[0], headAt[1], headAt[2] + 0.03);
 

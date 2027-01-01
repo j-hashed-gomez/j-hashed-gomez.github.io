@@ -102,7 +102,7 @@ void main() {
   vec3 col = vec3(texture2D(tBg, uv + bend * 0.86).r, texture2D(tBg, uv + bend).g, texture2D(tBg, uv + bend * 1.16).b);
   // thick glass darkens where the light has furthest to go, then catches it in a fine line
   col *= mix(1.0, 0.72 - 0.42 * smoothstep(0.6, 0.86, edge), uFade);
-  col += uAccent * (smoothstep(0.045, 0.0, abs(edge - 0.86)) * 0.22 + pow(rim, 6.0) * 0.1) * uFade;
+  col += uAccent * (smoothstep(0.045, 0.0, abs(edge - 0.86)) * 0.22 + pow(abs(rim), 6.0) * 0.1) * uFade;
   col += uAccent * 0.004 * uFade;
   // sealed: the pane goes dark and opaque, and nothing behind it comes through
   col = mix(col, vec3(0.004, 0.007, 0.03) + vec3(0.03, 0.055, 0.22) * rim, uSealed * uFade);
@@ -122,7 +122,7 @@ void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   vec3 r = reflect(-v, n);
-  float fres = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+  float fres = 0.05 + 0.95 * pow(abs(1.0 - clamp(dot(n, v), 0.0, 1.0)), 4.0);
   float mx = max(max(abs(vObj.x), abs(vObj.y)), abs(vObj.z));
   float bevel = smoothstep(0.02, 0.3, 1.0 - mx);
   float glint = pow(max(dot(r, normalize(vec3(-0.5, 0.6, 0.62))), 0.0), 90.0) + 0.6 * pow(max(dot(r, normalize(vec3(0.75, -0.2, 0.55))), 0.0), 140.0);
@@ -134,7 +134,7 @@ void main() {
   float edge = a3.x + a3.y + a3.z - max(a3.x, max(a3.y, a3.z)) - min(a3.x, min(a3.y, a3.z));
   col = mix(col, col * 0.2 + vec3(0.12, 0.22, 0.9) * smoothstep(0.72, 0.86, edge) * 0.55 + vec3(0.5, 0.65, 1.0) * glint * bevel, uSealed);
   // a plane of light crossing it draws its outline on the glass
-  col += vec3(1.0, 0.05, 0.1) * exp(-pow((-vV.y - uScanY) * 5.0, 2.0)) * uScanK * (0.18 + fres * 0.5 + bevel * 0.4);
+  col += vec3(1.0, 0.05, 0.1) * exp(-pow(abs((-vV.y - uScanY) * 5.0), 2.0)) * uScanK * (0.18 + fres * 0.5 + bevel * 0.4);
   // and the mouths of the two halves shine
   col += uAccent * smoothstep(0.75, 1.0, 1.0 - abs(vPos.y)) * step(0.001, uSplit) * min(uSplit * 2.0, 1.0) * 0.16;
   gl_FragColor = vec4(col * uFade * uGain, 1.0);
@@ -343,7 +343,7 @@ export function createCube() {
         rest += vec3(sin(uTime * 0.9 + aMeta.y * 30.0), cos(uTime * 0.7 + aMeta.y * 50.0), 0.0) * 0.014;
         vec3 p = mix(rest, next ? aOpenB : aOpenA, gone);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        float read = clear > 0.0 ? exp(-pow(mod(aMeta.x - uRead + count * 0.5, count) - count * 0.5, 2.0) * 0.5) : 0.0;
+        float read = clear > 0.0 ? exp(-pow(abs(mod(aMeta.x - uRead + count * 0.5, count) - count * 0.5), 2.0) * 0.5) : 0.0;
         float dust = clear == 0.0 ? 1.0 - gone : 0.0;
         float size = mix(clear > 0.0 ? 0.19 + 0.12 * clear : 0.3, 0.205, gone) * mix(1.0, 0.18, dust);
         size *= (1.0 + read * 0.1) * length(modelMatrix[0].xyz);
@@ -353,7 +353,7 @@ export function createCube() {
         vUv = (vec2(mod(byte, 16.0), 15.0 - floor(byte / 16.0)) + uv) / 16.0;
         vDot = dust;
         float bright = mix(clear > 0.0 ? clear * clear * 1.05 : 0.16, 1.05, gone);
-        float scanned = exp(-pow((mv.y - uScanY) * 3.2, 2.0)) * uScanK;
+        float scanned = exp(-pow(abs((mv.y - uScanY) * 3.2), 2.0)) * uScanK;
         vColor = (next ? aColorB : aColorA) * (bright + read * 0.8 + (1.0 - flip) * 0.6 + scanned * 0.9) * (1.0 + uSealed * (dust > 0.0 ? 1.5 : 0.75));
       }`,
     fragmentShader: /* glsl */`

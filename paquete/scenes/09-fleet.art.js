@@ -81,7 +81,7 @@ void main() {
   vec3 bump = vec3(noise(face * 5.0 + 3.1) - 0.5, noise(face * 5.0 + 9.7) - 0.5, noise(face * 4.0) - 0.5);
   vec3 bn = normalize(n + bump * 0.55);
   float key = max(dot(bn, normalize(vec3(-0.55, 0.62, 0.56))), 0.0);
-  float fres = pow(1.0 - clamp(abs(dot(n, V)), 0.0, 1.0), 3.0);
+  float fres = pow(max(1.0 - clamp(abs(dot(n, V)), 0.0, 1.0), 0.0), 3.0);
   vec3 R = reflect(-V, bn);
   float pit = smoothstep(0.62, 0.8, noise(face * 11.0 + 31.0));
   vec3 col = vec3(0.0105, 0.0115, 0.0180) * tone * (0.35 + 1.3 * rough) * (0.25 + 2.4 * key) * (1.0 - 0.6 * pit);
@@ -123,7 +123,7 @@ void main() {
   col += tint * uOpen * 0.05 * smoothstep(0.34, 0.0, d - half_) * step(0.7, n.z);
   col = mix(col, col + frame * amber * 0.9 + amber * 0.012 * (1.0 - smoothstep(0.0, 0.8, d - half_)), st.z);
   // every shove against the jammed door shakes light out of it
-  col += amber * uKnock * st.z * exp(-pow(length(vec2(vLocal.x, vLocal.y - uLevels.y)) - 0.75 - (1.0 - uKnock) * 0.9, 2.0) * 22.0) * 0.75 * step(0.7, n.z);
+  col += amber * uKnock * st.z * exp(-pow(abs(length(vec2(vLocal.x, vLocal.y - uLevels.y)) - 0.75 - (1.0 - uKnock) * 0.9), 2.0) * 22.0) * 0.75 * step(0.7, n.z);
 
   if (inside > 0.5) {
     // the walls of the hollow, lit by what is in it
@@ -145,7 +145,7 @@ void main() {
   col += seam * mix(tint * 0.028, tint * (0.4 + 0.35 * st.y), climb * st.x);
   col += tint * st.y * (0.022 + rim * 0.25) * step(0.7, n.z + rim);
 
-  float fog = 1.0 - exp(-pow(length(uCam - vPos) * 0.017, 2.0));
+  float fog = 1.0 - exp(-pow(abs(length(uCam - vPos) * 0.017), 2.0));
   // held down before the hit; then every face and crack goes up with it
   col *= 1.0 - 0.72 * uHush;
   col += mix(${CYAN}, tint, 0.35) * uHit * (0.10 * step(0.7, n.z) + 0.20 * rim + 0.9 * crack + frame * 0.6);
@@ -206,7 +206,7 @@ void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   vec3 r = reflect(-v, n);
-  float fres = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+  float fres = 0.05 + 0.95 * pow(abs(1.0 - clamp(dot(n, v), 0.0, 1.0)), 4.0);
   float mx = max(max(abs(vObj.x), abs(vObj.y)), abs(vObj.z));
   float bevel = smoothstep(0.02, 0.3, 1.0 - mx);
   float glint = pow(max(dot(r, normalize(vec3(-0.5, 0.6, 0.62))), 0.0), 60.0) + 0.6 * pow(max(dot(r, normalize(vec3(0.75, -0.2, 0.55))), 0.0), 90.0);
@@ -339,7 +339,7 @@ void main() {
     if (uRing.x >= 0.0 && uRing.x < 1.5 && uCalm < 0.5) {
       float r = 0.6 + uRing.x * 7.5;
       float k = (1.0 - uRing.x / 1.5);
-      col += mix(${CYAN}, tint, 0.5) * exp(-pow((d - r) / (0.09 + uRing.x * 0.14), 2.0)) * k * k * 0.22;
+      col += mix(${CYAN}, tint, 0.5) * exp(-pow(abs((d - r) / (0.09 + uRing.x * 0.14)), 2.0)) * k * k * 0.22;
     }
   }
   // the answers: a soft light that runs down each lane towards the one who asked
@@ -350,7 +350,7 @@ void main() {
       float z = mix(from, uRing.w - 0.6, uRing.z);
       // the lanes as received: they close in as they come near
       float x = uPlace[i].x * (1.3 + max(0.0, -p.y) * 0.2) / (1.3 - uPlace[i].y * 0.2);
-      float k = exp(-pow((p.x - x) / 0.3, 2.0) - pow((p.y - z) / 1.2, 2.0));
+      float k = exp(-pow(abs((p.x - x) / 0.3), 2.0) - pow(abs((p.y - z) / 1.2), 2.0));
       col += mix(${CYAN}, tint, 0.4) * k * sin(3.14159 * uRing.z) * 0.7;
     }
   }
@@ -358,7 +358,7 @@ void main() {
   col += ${CYAN} * exp(-dot(h, h) * 0.16) * 0.022;
   if (uRing.y >= 0.0 && uRing.y < 1.2 && uCalm < 0.5) {
     float k = 1.0 - uRing.y / 1.2;
-    col += ${CYAN} * exp(-pow((length(h) - uRing.y * 13.0) / 0.3, 2.0)) * k * k * 0.10;
+    col += ${CYAN} * exp(-pow(abs((length(h) - uRing.y * 13.0) / 0.3), 2.0)) * k * k * 0.10;
   }
   vec3 V = normalize(uCam - vPos);
   float mirror = mix(0.05, 0.24, smoothstep(0.45, 0.8, wet)) * (1.0 - joint) * mix(1.0, 0.65, pow(max(V.y, 0.0), 0.7));
@@ -379,7 +379,7 @@ void main() {
   vec3 col = mix(${VIOLET}, ${TEAL}, smoothstep(-0.5, 0.5, q.x)) * 0.5 + vec3(0.05, 0.03, 0.14);
   float k = exp(-d * 4.2) * (1.0 - smoothstep(0.6, 1.0, d));
   // a low bright band behind the towers, against which they stand
-  float band = exp(-pow((vQ.y + 2.2) / 2.6, 2.0)) * exp(-q.x * q.x * 3.0);
+  float band = exp(-pow(abs((vQ.y + 2.2) / 2.6), 2.0)) * exp(-q.x * q.x * 3.0);
   gl_FragColor = vec4(col * (k * 0.085 + band * 0.10) * (1.0 + uLift * 0.9) * uPresence * (1.0 - 0.7 * uHush), 1.0);
 }`;
 
@@ -439,13 +439,13 @@ void main() {
   float seam = smoothstep(0.018, 0.003, abs(noise(face * vec2(0.9, 0.45) + 17.0) - 0.5)) * smoothstep(0.45, 0.68, noise(face * 0.35 + 2.0));
   col += mix(${TEAL}, ${VIOLET}, step(0.5, vSeed)) * seam * 0.19;
   col += ${CYAN} * max(dot(n, normalize(toHero)), 0.0) * 0.16 / (1.0 + dot(toHero, toHero) * 0.03) * (0.4 + rough);
-  col += vec3(0.05, 0.035, 0.12) * pow(1.0 - clamp(abs(dot(n, normalize(uCam - vPos))), 0.0, 1.0), 2.0);
+  col += vec3(0.05, 0.035, 0.12) * pow(abs(1.0 - clamp(abs(dot(n, normalize(uCam - vPos))), 0.0, 1.0)), 2.0);
   // far off, a few small lit slits give the size of them
   vec2 g = vec2(face.x * 1.7, vLocal.y * 1.15);
   vec2 cell = floor(g), q = fract(g);
   float on = step(0.90, hash(cell + vSeed * 7.0)) * step(0.25, q.x) * step(q.x, 0.5) * step(0.3, q.y) * step(q.y, 0.62) * step(2.5, -vPos.z - 9.0) * step(abs(n.y), 0.5);
   col += mix(${TEAL}, ${VIOLET}, step(0.5, hash(cell.yx + 3.0))) * on * 0.16;
-  float fog = 1.0 - exp(-pow(length(uCam - vPos) * 0.019, 2.0));
+  float fog = 1.0 - exp(-pow(abs(length(uCam - vPos) * 0.019), 2.0));
   col = mix(col, vec3(0.0085, 0.0055, 0.030), fog);
   col *= 1.0 - 0.65 * uHush;
   col += mix(${TEAL}, ${VIOLET}, step(0.5, vSeed)) * seam * uHit * 0.8;

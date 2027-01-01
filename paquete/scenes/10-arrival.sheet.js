@@ -113,7 +113,7 @@ export function sheetRect({ width, height, top, bottom }) {
   return { x, y: top, w: Math.round(Math.min(480, width * 0.4)), h: bottom - top, side: 'left', small: height < 660 };
 }
 
-export function createSheet({ data, history }) {
+export function createSheet({ data, history, seen }) {
   const style = el('style', null, CSS);
   const root = el('div');
   root.id = 'arrival';
@@ -135,7 +135,7 @@ export function createSheet({ data, history }) {
   }
   if (!READY) get.setAttribute('aria-disabled', 'true');
   let lang = null;
-  get.addEventListener('click', () => downloadCapture({ lang, data, history: history() }));
+  get.addEventListener('click', () => downloadCapture({ lang, data, history: history(), seen: seen() }));
   // the engine's own replay control does the going back
   again.addEventListener('click', () => document.getElementById('btn-again')?.click());
   actions.append(see, get, again);

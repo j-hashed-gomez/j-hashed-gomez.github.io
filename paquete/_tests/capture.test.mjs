@@ -9,6 +9,8 @@ import { ROOT_CAUSE } from '../capture/words.js';
 import { capture as city } from '../scenes/08-city.wire.js';
 import { capture as fleet } from '../scenes/09-fleet.wire.js';
 import join from '../capture/join.js';
+import { OTHER } from '../scenes/05-atos.plan.js';
+import { HOPS } from '../console/commands.js';
 import { packetAt, framesAt, ethernetFrame, checksum, ascii, ADDR, REQUEST } from '../core/packet.js';
 import { session } from '../scenes/03-valnera.smtp.js';
 import { httpResponse, responseFrames } from '../scenes/10-arrival.response.js';
@@ -70,10 +72,11 @@ test('every frame shown on screen is in the file, untouched', () => {
       packetAt(9, choices).bytes,
       ...framesAt(3, choices).map((p) => p.bytes),
       ...framesAt(4, choices).map((p) => p.bytes),
-      ...session(history.retry3 ? { ...history.retry3, by: 'visitor' } : null).map((f) => f.bytes),
+      // what is read on screen: the client's lines of 2008, not the server's TTL or a SYN
+      ...session(history.retry3 ? { ...history.retry3, by: 'visitor' } : null).filter((f) => f.who === 'C' && f.line !== null).map((f) => f.bytes),
       ...responseFrames(data, 'en').map((p) => p.bytes),
-      ...city(history.replica8 ? { ...history.replica8, by: 'visitor' } : null).map((f) => f.bytes),
-      ...fleet(history.share9 ? { ...history.share9, by: 'visitor' } : null).map((f) => f.bytes),
+      ...city(history.replica8 ? { ...history.replica8, by: 'visitor' } : null).filter((f) => f.event !== 'answer').map((f) => f.bytes),
+      ...fleet(history.share9 ? { ...history.share9, by: 'visitor' } : null).filter((f) => !['syn', 'synack', 'retransmit', 'redispatch'].includes(f.event)).map((f) => f.bytes),
     ];
     for (const frame of shown) assert.ok(holds(list, frame), `missing ${frame.slice(30, 60)}`);
   }
@@ -165,7 +168,7 @@ test('a scene’s frames are completed without inventing an answer for a dead po
     { ts: 4000000, bytes: frame(pod(12), 49155, PSH | ACK, 201, ascii(REQUEST)) },
   ], { serverTtl: 64 }).map((f) => ({ ...parse(f.bytes), ts: f.ts }));
   assert.equal(out.filter((f) => f.src.join() === pod(11).join()).length, 0);
-  assert.deepEqual(out.filter((f) => f.sport === 49155 || f.dport === 49155).map((f) => f.flags), [SYN, SYN | ACK, ACK, PSH | ACK, ACK, FIN | ACK, FIN | ACK, ACK]);
+  assert.deepEqual(out.filter((f) => f.sport === 49155 || f.dport === 49155).map((f) => f.flags), [SYN, SYN | ACK, ACK, PSH | ACK, ACK]);
   assert.ok(out.filter((f) => f.flags & SYN).every((f) => f.payload.length === 0));
 });
 
@@ -187,6 +190,66 @@ test('the sealed request of 2016 comes after its handshake, and the capture says
   }
   const words = new TextDecoder().decode(buildCapture({ lang: 'en', data, history: did({ vlan4: 30 }) }));
   assert.ok(words.includes('reconstructed') && words.includes('before the port moved to VLAN 30'));
+});
+
+test('a stage jumped over has no tap, and its line says so', () => {
+  const words = (seen) => new TextDecoder().decode(buildCapture({ lang: 'en', data, history: NOTHING, seen }));
+  const ids = (seen) => taps({ lang: 'en', data, history: NOTHING, seen }).map((t) => t.id);
+  assert.deepEqual(ids([0]), ['main']);
+  assert.deepEqual(ids([0, 2, 8, 9]), ['main', 'mail', 'fleet']);
+  const first = words([0]);
+  for (const year of [2006, 2008, 2011, 2016, 2019, 2021, 2022, 2025]) assert.ok(first.includes(`${year} · you have not been here.`), `${year}`);
+  assert.ok(first.includes('You have not reached 2026 yet'));
+  assert.ok(!first.includes('the monolith broke') && !first.includes('the monolith ') && !first.includes('image layers'));
+  const all = words([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.ok(!all.includes('have not been') && !all.includes('have not reached'));
+  assert.equal(all, words(undefined));
+});
+
+test('the 2016 to 2019 tap is dated after TLS 1.3 was published, and the port 23 connection is whole', () => {
+  const list = read(buildCapture({ lang: 'en', data, history: did({ dport5: 23 }) })).packets;
+  const wall = list.filter((p) => [23, 443].includes(parse(p.bytes).dport) || [23, 443].includes(parse(p.bytes).sport));
+  for (const p of wall) assert.equal(new Date(p.ts / 1000).toISOString().slice(0, 7), '2018-10');
+  const telnet = wall.map((p) => parse(p.bytes)).filter((f) => f.dport === 23 || f.sport === 23);
+  assert.deepEqual(telnet.map((f) => f.flags).slice(0, 3), [SYN, SYN | ACK, ACK]);
+  assert.ok(telnet.at(-1).flags & RST);
+});
+
+test('answers come in milliseconds and earlier taps close nothing', () => {
+  for (const history of [NOTHING, FAILED, did({ share9: 2, replica8: 2 })]) {
+    const list = read(buildCapture({ lang: 'en', data, history })).packets;
+    const syns = new Map();
+    for (const { iface, ts, bytes } of list) {
+      const f = parse(bytes);
+      if (iface && iface !== 1) assert.ok(!(f.flags & FIN), 'no close before an answer');
+      if (f.flags === SYN) syns.set(`${iface} ${f.src} ${f.sport} ${f.dst}`, ts);
+      if (f.flags === (SYN | ACK)) assert.ok(ts - syns.get(`${iface} ${f.dst} ${f.dport} ${f.src}`) < 10000, 'answered at once');
+    }
+  }
+});
+
+test('no connection is in two taps: none is read as an earlier one sent again', () => {
+  for (const history of [NOTHING, FAILED, did({ volume1: 60, vlan4: 20, dport5: 443, replica8: 2, share9: 6 })]) {
+    const tapOf = new Map();
+    for (const { iface, bytes } of frames(history)) {
+      const f = parse(bytes);
+      const pair = [`${f.src}:${f.sport}`, `${f.dst}:${f.dport}`].sort().join(' ');
+      if (!tapOf.has(pair)) tapOf.set(pair, iface);
+      assert.equal(iface, tapOf.get(pair), pair);
+    }
+  }
+});
+
+test('the host refused at the perimeter is not the visitor, and is nowhere in the capture', () => {
+  const other = OTHER.from.split('.').map(Number);
+  for (const history of [NOTHING, FAILED, did({ dport5: 23 })]) {
+    for (const { bytes } of read(buildCapture({ lang: 'en', data, history })).packets) {
+      const f = parse(bytes);
+      assert.ok(f.src.join() !== other.join() && f.dst.join() !== other.join());
+    }
+    assert.ok(!new TextDecoder().decode(buildCapture({ lang: 'en', data, history })).includes(OTHER.from));
+  }
+  assert.ok(!HOPS.some(([, address]) => address === OTHER.from), 'nor is its address another machine of the journey');
 });
 
 test('stages 8 and 9 give their frames once they are joined', () => {

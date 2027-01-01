@@ -249,7 +249,7 @@ void main() {
   // and its power light
   vec2 q = vec2((across - 0.93) * ${f(WIDE)}, vLocal.y * vSize.y);
   built += vec3(0.02, 0.5, 0.2) * (1.0 - smoothstep(0.018, 0.035, length(q))) * isFront * step(0.35, fract(vBox.w * 17.0));
-  built = mix(built, uFog, 1.0 - exp(-pow(dist / 190.0, 2.0)));
+  built = mix(built, uFog, 1.0 - exp(-pow(abs(dist / 190.0), 2.0)));
 
   // as the box of the wall it will be (the engine's shading, core/matter.js)
   vec3 d = (0.5 - abs(vLocal)) * vSize;
@@ -257,7 +257,7 @@ void main() {
   float w = max(0.012, fwidth(midd) * 1.3);
   float edge = (1.0 - smoothstep(0.0, w, midd)) * mix(0.3, 1.0, smoothstep(3.0, 9.0, vPx));
   float key = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
-  float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+  float fres = pow(max(1.0 - abs(dot(n, v)), 0.0), 3.0);
   float spec = pow(max(dot(reflect(-v, n), normalize(vec3(0.3, 0.5, -0.8))), 0.0), 24.0);
   vec3 base = vColor.rgb;
   vec3 col = base * (0.10 + uKey * key * 0.55) + uRim * (fres * 0.05 + spec * 0.18);

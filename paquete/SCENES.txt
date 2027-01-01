@@ -105,6 +105,18 @@ Matter
   animation (MOTION in core/form.js). The engine turns each form into the next, with a
   different movement at every boundary (core/matter.js).
 
+Stage 5, the perimeter (scenes/05-atos.*.js; the times are in 05-atos.plan.js)
+  .traffic.js  what else moves there: other people's packets on their way to the two gates, and
+               the slice the reading light cuts in the cube. One of them, from 198.51.100.77
+               (documentation range), is refused on port 23 at u = 9.5, so that a visitor who
+               does not act still sees what 23 answers. It is not the visitor's connection: it is
+               not in the record, in the packet in hand nor in jose.pcap. A visitor who has
+               chosen before then does not hear it.
+  .seams.js    the red seam and the two cold edges each front rod of stage 6 keeps on its way
+               down. It is drawn by this stage over the other's stone and repeats the path of the
+               arrival in 06-monolith.art.js (lock, travel, close, swell): change one, change both.
+  The beams come on at u = 0.45 (IGNITE); the scene's sound starts there and the motif at 0.5.
+
 Handover from stage 5 to stage 6 (the beams become the stone)
   The seams with the stages around are unchanged: stage 5's wall at t=70 for stage 4, and the
   stone stage 6 hands on from t=92. Between them:
@@ -125,10 +137,11 @@ Handover from stage 6 to stage 7 (the services become the image layers)
              inner row glows 0.3, the others 0.01, a few pale port boxes
   motion     'orbit': rows turn about the anchor, alternately, at 0.035 rad per second of uTime
              (t, or 0.3 t with less movement); stage 6 lays its pieces down already turned so
-  time       (t in the piece) services leave at 106.0-107.6, from the lowest frame up; all frames
-             are laid by 109.35; they ride with the packet to stage 7's anchor, arriving at 111.1;
+  time       (t in the piece) the services fall in, column by column, into one rank per frame
+             (106.0-107.65); the ranks close into their frames from the lowest up, one snap
+             every 0.24 s from 107.84 to 109.28 (closing starts at 107.39); they ride with the packet to stage 7's anchor, arriving at 111.1;
              the engine's matter takes over at 111.15 and stage 6's pieces are gone by 111.55
-  covered    stage 7 draws the frames itself from 109.35 (same places, same ride), closed up
+  covered    stage 7 draws the frames itself from 109.35 at the earliest (same places, same ride), closed up
              into solid plates; stage 6 stops drawing them when frame.covered is set
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
@@ -205,3 +218,11 @@ Sound
   Measuring, from the repository root (needs chromium; writes outside the repository):
     node paquete/_tests/sound-render.mjs /tmp/sound auto refused jumps --pictures
 
+The visitor's zoom (core/zoom.js)
+  A lens over the picture the scene composed: the engine puts it on top of every projection the
+  camera makes (camera.updateProjectionMatrix), so what a scene pins to the screen with
+  camera.project follows it, and the engine composes its own shot with the lens off. A scene
+  needs nothing. Each stage has a limit (LIMITS); a transition eases it back to 1, and so do a
+  jump, the way back and a cue that comes up. Wheel or trackpad, pinch, + and -, ?zoom= and
+  ?focus=x,y. From anywhere else (a console), window.paquete.zoom(factor, x?, y?) does what the
+  wheel does: factor > 1 comes closer, towards the packet when no point is given.

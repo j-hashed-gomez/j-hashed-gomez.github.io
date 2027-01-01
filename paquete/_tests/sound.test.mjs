@@ -171,3 +171,34 @@ test('the notes of 2021 to 2025 fall where their scenes put the events', async (
   for (const value of [1, 2, 3]) has(7, { value, at: 7 }, city({ value, at: 7 }).land + 2.7);
   for (const value of [3, 6]) has(8, { value, at: 5 }, fleet({ value, at: 5 }).land + 0.35);
 });
+
+test('held back by the browser nothing is put on its clock; let go, it comes in gently', () => {
+  const { ctx, made } = fake();
+  ctx.state = 'suspended';
+  let ramp = null;
+  const gain = ctx.createGain;
+  ctx.createGain = () => { const g = gain(); g.gain.linearRampToValueAtTime = (v, at) => { ramp = { v, at }; }; return g; };
+  ctx.resume = async () => {};
+  globalThis.window = { AudioContext: function () { return ctx; } };
+  const audio = createAudio();
+  let changes = 0;
+  audio.onchange = () => changes++;
+  audio.start();
+  at(audio, 0, 8);
+  audio.act();
+  audio.hit();
+  assert.equal(audio.graph(0), null);
+  assert.deepEqual([made.length, audio.running, ramp], [0, false, null]);
+
+  ctx.currentTime = 2;
+  ctx.state = 'running';
+  ctx.onstatechange();
+  assert.deepEqual([audio.running, changes], [true, 1]);
+  assert.ok(ramp.v === 1 && ramp.at >= 3, 'over a second or so');
+  ramp = null;
+  ctx.onstatechange();
+  assert.equal(ramp, null, 'told again that it runs, it does not start over');
+  at(audio, 0, 8.02);
+  assert.ok(audio.graph(0));
+  delete globalThis.window;
+});
