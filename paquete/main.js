@@ -158,8 +158,10 @@ function start() {
     if (!action) return null;
     const fixed = state.decisions[keyOf(i, action)] ?? params.decisions[keyOf(i, action)];
     if (fixed) {
-      const at = fixed.at ?? action.from;
-      return u >= at ? { value: fixed.value, at, by: 'visitor' } : null;
+      // an action that may be repeated keeps every attempt made so far
+      const tries = fixed.tries?.filter((x) => x <= u);
+      const at = tries ? tries.at(-1) : fixed.at ?? action.hintFrom ?? action.from;
+      return at !== undefined && u >= at ? { value: fixed.value, at, by: 'visitor', ...(tries && { tries }) } : null;
     }
     return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;
   }
@@ -197,9 +199,11 @@ function start() {
       if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' || action.strict ? action.from : Math.min(action.from, 1))) return;
       const current = decisionFor(at.i, action, at.u);
       // Acting again once it has closed opens it again.
-      if (current && at.u < current.at + (action.hold ?? Infinity)) return;
+      const again = current && action.again?.(current, at.u);
+      if (current && !again && at.u < current.at + (action.hold ?? Infinity)) return;
+      const tries = again ? { tries: [...(current.tries ?? [current.at]), at.u] } : null;
       const chosen = value ?? action.value ?? 1;
-      state.decisions[keyOf(at.i, action)] = { value: chosen, at: at.u };
+      state.decisions[keyOf(at.i, action)] = { value: chosen, at: at.u, ...tries };
       stages.call(at.i, 'action', chosen, at.u);
       if (!action.quiet) audio.act(); // the scene may have its own answer
       dirty = true;
@@ -390,7 +394,7 @@ function start() {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
       if (ctx) ctx.group.visible = onScreen && !stages.failed(j);
-      if (!onScreen) { entered.delete(stages.scene(j)); continue; }
+      if (!onScreen) { if (entered.delete(stages.scene(j))) stages.call(j, 'leave'); continue; }
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
@@ -402,7 +406,7 @@ function start() {
       // the one being left may keep the shared matter hidden until it is in place
       if (j === from && from !== to && out?.matter === false) showMatter = false;
       if (out?.bytes) rewritten[j] = out.bytes;
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; at.card = out.card; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -423,9 +427,12 @@ function start() {
     blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
-    const packet = packetAt(heading, chosen);
+    // a scene may say which of its packets is in hand (a retransmission, say), and may still
+    // be rewriting its bytes
+    const bytesOf = (j) => stages.call(j, 'packet') ?? packetAt(j, chosen);
+    const packet = bytesOf(heading);
     const inCube = (j) => {
-      const p = packetAt(j, chosen);
+      const p = bytesOf(j);
       return rewritten[j] ? { ...p, bytes: rewritten[j] } : p;
     };
     cube.update({ from: inCube(from), to: inCube(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,

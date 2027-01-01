@@ -14,7 +14,12 @@ export function readParams(search) {
   const decisions = {};
   for (const item of (q.get('d') || '').split(',')) {
     const m = item.match(/^([a-z]+\d*):(\d+)(?:@(\d+(?:\.\d+)?))?$/);
-    if (m) decisions[m[1]] = { value: Number(m[2]), at: m[3] === undefined ? null : Number(m[3]) };
+    if (!m) continue;
+    const next = { value: Number(m[2]), at: m[3] === undefined ? null : Number(m[3]) };
+    // the same key again with a time is another attempt
+    const before = decisions[m[1]];
+    if (before?.at != null && next.at != null) next.tries = [...(before.tries ?? [before.at]), next.at].sort((a, b) => a - b);
+    decisions[m[1]] = next;
   }
   const fail = (q.get('fail') || '').match(/^(\d+)(?::(load|update))?$/);
   return {
