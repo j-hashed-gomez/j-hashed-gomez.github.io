@@ -103,7 +103,9 @@ function start() {
       group.position.fromArray(ANCHORS[i]);
       group.visible = false;
       world.add(group);
-      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical };
+      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical,
+        // a scene with several choices of its own hands the chosen one to the engine
+        act: (value) => { if (locate(state.t).i === i) on.act(value); } };
     },
     release(ctx) {
       ctx.group.traverse((o) => {
@@ -156,8 +158,10 @@ function start() {
     if (!action) return null;
     const fixed = state.decisions[keyOf(i, action)] ?? params.decisions[keyOf(i, action)];
     if (fixed) {
-      const at = fixed.at ?? action.from;
-      return u >= at ? { value: fixed.value, at, by: 'visitor' } : null;
+      // an action that may be repeated keeps every attempt made so far
+      const tries = fixed.tries?.filter((x) => x <= u);
+      const at = tries ? tries.at(-1) : fixed.at ?? action.hintFrom ?? action.from;
+      return at !== undefined && u >= at ? { value: fixed.value, at, by: 'visitor', ...(tries && { tries }) } : null;
     }
     return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;
   }
@@ -166,7 +170,7 @@ function start() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport') out[name] = d.value;
+      if (name === 'vlan' || name === 'dport' || name === 'place') out[name] = d.value;
     }
     return out;
   }
@@ -187,16 +191,20 @@ function start() {
     },
     step(seconds) { glideTo((state.seek?.to ?? state.t) + seconds); },
     jump(i) { glideTo(landing(i)); },
-    act() {
+    // value: what a scene's own buttons chose; otherwise the cue's.
+    act(value) {
       const at = locate(state.t);
       const action = actionNow;
       // The response only unfolds once the journey is in view.
-      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' ? action.from : Math.min(action.from, 1))) return;
+      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' || action.strict ? action.from : Math.min(action.from, 1))) return;
       const current = decisionFor(at.i, action, at.u);
       // Acting again once it has closed opens it again.
-      if (current && at.u < current.at + (action.hold ?? Infinity)) return;
-      state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u };
-      stages.call(at.i, 'action', action.value ?? 1, at.u);
+      const again = current && action.again?.(current, at.u);
+      if (current && !again && at.u < current.at + (action.hold ?? Infinity)) return;
+      const tries = again ? { tries: [...(current.tries ?? [current.at]), at.u] } : null;
+      const chosen = value ?? action.value ?? 1;
+      state.decisions[keyOf(at.i, action)] = { value: chosen, at: at.u, ...tries };
+      stages.call(at.i, 'action', chosen, at.u);
       if (!action.quiet) audio.act(); // the scene may have its own answer
       dirty = true;
     },
@@ -385,7 +393,7 @@ function start() {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
       if (ctx) ctx.group.visible = onScreen && !stages.failed(j);
-      if (!onScreen) { entered.delete(stages.scene(j)); continue; }
+      if (!onScreen) { if (entered.delete(stages.scene(j))) stages.call(j, 'leave'); continue; }
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
