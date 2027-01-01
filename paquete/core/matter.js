@@ -195,6 +195,8 @@ void main() {
     if (l < 3.2) p = uCube + d / max(l, 0.001) * mix(l, 3.2, mid);
     s *= mix(1.0, smoothstep(1.5, 8.0, distance(p, cameraPosition)), mid);
   }
+  // the first scene builds the next room out of its own blocks, so none of these are shown there
+  if (uGrammar == 0) s *= 0.0;
   c.rgb *= 1.0 - mid * 0.35 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
   // beams that start to travel go dim first, and with less movement stay dimmer
   if (uMotionA == 4) c *= 1.0 - (g < 0 ? 0.82 : 0.6) * smoothstep(0.0, 0.14, uMix) * (1.0 - smoothstep(0.8, 1.0, uMix));
