@@ -34,9 +34,14 @@ The object you return (all members optional)
                      while the scene draws its own. It is honoured from the current stage and also
                      from the one being left, for as long as the transition lasts. A box that is
                      identical in the two forms of a boundary stays where it is (core/matter.js)
+                     Also: card: [from, until] replaces when the job card shows; scale sizes the
+                     cube; staged: true means the scene frames the shot and draws the cube's
+                     path itself, so the engine neither composes words nor draws the tube
   sound(graph)       after update, for the current stage: { ctx, out } or null while sound is off
   action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
   transitionOut(frame, k)   k goes 0..1 while the next world is built
+  packet()           optional: the frame in hand, when it is not the stage's own
+  back               optional, last stage: seconds of its own way back to stage 1 on replay
   dispose()          drop references; geometries and materials in group are freed for you
 
 frame
@@ -45,6 +50,9 @@ frame
   decision           null, or { value, at, by: 'visitor' | 'auto' }
   lang, calm, camera (a scene may move it, if it gives it back before the boundaries)
   quality, height    0..2, and the height in pixels of the render target
+  history            every decision of the visit, by key ('dport5': { value, at })
+  after              seconds played since the end of the piece (t stops there)
+  rewind             0..1 while the last scene goes back to the start, otherwise absent
 
 Rules
   * update() must be a pure function of frame: no accumulation, no clocks. ?t= depends on it.
@@ -75,6 +83,13 @@ Handover from stage 6 to stage 7 (the services become the image layers)
              the engine's matter takes over at 111.15 and stage 6's pieces are gone by 111.55
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
+
+Handover from stage 9 to stage 10 (the lanes become the road)
+  Stage 10 receives its matter('in'), WORLDS.line (scenes/worlds.js, seed 109), unchanged.
+  Stage 9 must leave every box exactly where that form has it by 1.6 s into stage 10
+  (t = 160.6): stage 10 then returns matter:false and moves those same 2600 boxes itself,
+  reading their positions, sizes and colours from the form. Anything stage 9 draws on its own
+  must be gone by then. WORLDS.line can change, as long as both sides use the same one.
 
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en

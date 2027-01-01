@@ -127,12 +127,17 @@ Sound     A rhythm that gains a voice with each lane.
 Becomes   The five lanes twist round each other into a braid and close into one strand.
 
 10. 2026 · CLOUDBLUE, OPEN END · 21 s — 200 OK
-Rhythm    Arrival, quiet, the long pull back, the answer.
+Rhythm    Arrival, a breath, the long pull back, quiet, the answer.
 Palette   Each era's colour along one line, on deep blue.
-Light     The line itself; each era leaves a ring where it happened.
-Shots     0-4 the braid arriving · 4-11 the long pull back until the line fills the
-          frame · 11.5 the response rises under it.
-Action    Unfold the response.
+Light     The line itself; each era stands beside its stretch in its own matter.
+Shots     0-1.6 the lanes arriving · 2-10 the line lies down as a road and the view pulls
+          back until all of it fits, 1986 furthest away · then the response beside it (below
+          it on a tall screen).
+Story     What the visitor did shows as loops in the road: a tape error, a low-priority wait,
+          the 451 retry, a dropped VLAN, a reset port, a failed build, a fallen replica, a
+          flooded destination. The road goes on past the last stop, unpaved.
+Action    Unfold the response (10.5 s on; by itself at 13.6 s).
 Record    The whole journey seen at once, from outside, as one line of light.
-Sound     Every era's note in turn, then one open chord.
-Ends      200 OK, the CV unfolds; view CV, download jose.pcap, replay.
+Sound     Every era's note in turn, then one open chord; a falling tone on the way back.
+Ends      HTTP/1.1 200 OK with the CV as its body, and the root cause beside the line;
+          view CV, download jose.pcap (phase 6), replay: back along the road into 1986.
