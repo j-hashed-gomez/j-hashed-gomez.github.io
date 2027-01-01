@@ -72,10 +72,9 @@ export default function createScene(ctx) {
     const v = WALK[kind].map((c) => c(calm ? 8.4 : u));
     if (calm) {
       // from half way down, not from the door, and slowly
-      // and it stops a step short of the ports: less of the detail sweeps past
       const far = WALK[kind].map((c) => c(3.0));
-      const k = smooth(1.4, 7.0, u);
-      for (let i = 0; i < 7; i++) v[i] = lerp(far[i], v[i], lerp(0.6, 0.95, k));
+      const k = smooth(1.4, 6.0, u);
+      for (let i = 0; i < 7; i++) v[i] = lerp(far[i], v[i], lerp(0.6, 1, k));
     }
     if (plan) {
       const T = plan.times;
@@ -211,7 +210,7 @@ export default function createScene(ctx) {
     // the scene answers with its own sound; a click before the ports ask does not choose
     // on a sideways phone the ports sit low: the hint goes under the header
     cue: { id: 'vlan', hint: 'vlan', from: CUE_FROM, auto: AUTO, value: 20, quiet: true, strict: true,
-      get high() { return typeof innerWidth === 'number' && innerHeight < 520 && innerWidth > innerHeight; } },
+      get high() { return typeof innerWidth === 'number' && innerHeight < 600 && innerWidth > innerHeight; } },
 
     async load() {
       aisle = createAisle(THREE, { shared });

@@ -18,7 +18,7 @@ export const CLAMP = 1.2; // the four bytes of the tag are in
 export const TIMES = {
   right: { wave: 2.4, exit: 2.4, rest: 5.4 },
   // wrong: offered to the trunk, not carried, silence, the timer runs out, sent again
-  wrong: { offer: 1.3, drop: 1.65, resend: 2.85, clamp: 3.5, wave: 4.3, exit: 4.3, rest: 6.05 },
+  wrong: { offer: 1.3, drop: 1.65, resend: 2.85, clamp: 3.7, wave: 4.5, exit: 4.5, rest: 6.05 },
 };
 export const WAVE_SPEED = 18; // metres a second, the front of the change running down the aisle
 export const RIDE = 1.5; // seconds the packet rides its lit fibre down the aisle
@@ -121,6 +121,7 @@ const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], 
 // Where the packet waits at the switch, and at what size.
 export const waiting = (tall) => (tall ? onSwitch(0, 2.3, 0.5) : onSwitch(-1.5, 0.42, 0.75));
 export const SMALL = 0.3;
+const FAR = [1.2, 1.1, -8]; // down the aisle, where reduced motion keeps it while the camera comes in
 export const TRUNK_SIZE = 0.11;
 const RIDING = 0.75;
 
@@ -128,8 +129,9 @@ const RIDING = 0.75;
 export function packetPose(u, plan, home, tall, calm = false) {
   const near = waiting(tall);
   // reduced motion: it is out of the way before the camera comes in, and never near the lens
-  const go = calm ? io(span(u, 0.6, 2.4)) : io(span(u, 3.0, 4.9));
-  let p = mix3(home, near, go);
+  const go = calm ? io(span(u, 3.0, 5.6)) : io(span(u, 3.0, 4.9));
+  const from = calm ? mix3(home, FAR, io(span(u, 0.3, 1.9))) : home;
+  let p = mix3(from, near, go);
   // it draws in first and travels small: its bright faces do not sweep across the frame
   let scale = lerp(1, SMALL, io(calm ? span(u, 0.3, 1.5) : span(u, 2.2, 3.5)));
   if (!plan) return { p, scale };
@@ -173,8 +175,11 @@ export function packetPose(u, plan, home, tall, calm = false) {
   if (tau < T.exit) {
     // the same request again, from where it was sent, by the port of VLAN 20
     const since = tau - T.resend;
-    if (since < 0.3) return { p: mix3(onSwitch(-2.2, 0.7, 1.2), near, io(span(since, 0, 0.3))), scale: SMALL * smooth(0, 0.18, since) };
-    if (since < 0.75) return into(near, 20, span(since, 0.3, 0.75));
+    if (since < 0.3) return { p: mix3(onSwitch(-1.3, 0.1, 0.5), near, io(span(since, 0, 0.3))), scale: SMALL * 0.6 * smooth(0, 0.18, since) };
+    if (since < 0.75) {
+      const k = into(near, 20, span(since, 0.3, 0.75));
+      return { p: k.p, scale: k.scale * lerp(0.6, 1, span(since, 0.3, 0.5)) };
+    }
     return held(since - 0.75 + ENTER * 0.5);
   }
   return leave();

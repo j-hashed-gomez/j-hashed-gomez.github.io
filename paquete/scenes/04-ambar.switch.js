@@ -465,7 +465,7 @@ export function createSwitch(THREE, { shared, tall }) {
         sent = smooth(plan.times.exit - 0.25, plan.times.exit + 0.3, tau);
         if (plan.dropped && tau < plan.times.resend) lost = smooth(plan.times.offer - 0.15, plan.times.drop + 0.1, tau);
       }
-      const back = resent ? smooth(plan.times.resend, plan.times.resend + 0.45, tau) : 1;
+      const back = resent ? smooth(plan.times.resend + 0.3, plan.times.resend + 0.6, tau) : 1;
       const jolt = !calm && tagged > CLAMP && tagged < CLAMP + 0.5 ? Math.sin((tagged - CLAMP) * 30) * Math.exp(-(tagged - CLAMP) * 9) * 0.035 : 0;
       for (let i = 0; i < COUNT; i++) {
         const isTag = i >= 12 && i < 16;
@@ -540,12 +540,11 @@ export function createSwitch(THREE, { shared, tall }) {
       const W3 = plan?.dropped ? plan.times : null;
       const from = W3 ? smooth(W3.drop - 0.15, W3.drop + 0.2, tau) : 0;
       const until = W3 ? 1 - smooth(W3.resend - 0.35, W3.resend - 0.05, tau) : 0;
-      const line = tall ? [1.8, 1.45, 1.08] : [1.16, 0.96, 0.7];
-      // the last line stays while the frame goes in by the other port, clear of the strip
-      const again = W3 ? smooth(W3.resend - 0.05, W3.resend + 0.3, tau) : 0;
-      const stay = W3 ? 1 - smooth(W3.clamp + 0.3, W3.clamp + 0.7, tau) : 0;
+      const line = tall ? [1.8, 1.45, 1.08] : [1.04, 0.86, 0.62];
+      // the last line stays on as the frame goes in by the other port; then the strip is back
+      const stay = W3 ? 1 - smooth(W3.resend + 0.1, W3.resend + 0.35, tau) : 0;
       notes.forEach((note, i) => {
-        note.mesh.position.set(0, i === 2 ? lerp(line[2], tall ? 2.08 : 1.28, again) : line[i], 0.34);
+        note.mesh.position.set(0, line[i], 0.34);
         const late = i === 2 && W3 ? smooth(W3.drop + 0.3, W3.drop + 0.55, tau) : 1;
         colour(note, i === 0 ? VLAN_HEX[30] : 'dcecff', from * (i === 2 ? stay : until) * late * (i === 0 ? 1.2 : 0.95));
       });

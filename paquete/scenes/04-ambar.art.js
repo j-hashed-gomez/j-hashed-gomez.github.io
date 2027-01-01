@@ -353,7 +353,7 @@ void main() {
 }`;
 
 const FLOOR_FRAG = /* glsl */`
-uniform float uMine;
+uniform float uMine, uShut;
 uniform vec3 uMineCol;
 varying vec3 vP;
 void main() {
@@ -395,7 +395,7 @@ void main() {
   }
   float door = (-38.6 - p.z) / min(R.z, -1e-4);
   vec3 d = p + R * door;
-  if (R.z < 0.0 && d.y < 2.6) mirror += COLD * exp(-pow(d.x / 1.8, 4.0)) * 0.55 * smoothstep(-1.0, 3.0, d.y - FLOOR + 1.0);
+  if (R.z < 0.0 && d.y < 2.6) mirror += COLD * (1.0 - uShut) * exp(-pow(d.x / 1.8, 4.0)) * 0.55 * smoothstep(-1.0, 3.0, d.y - FLOOR + 1.0);
   col += mirror * fres * (1.0 - hole) * (1.0 - seam) * 1.5;
   // your path lights the floor under it
   col += uMineCol * uMine * 0.035 * exp(-pow((p.x - 1.9) / 1.6, 2.0)) * smoothstep(2.0, -6.0, p.z);
@@ -609,7 +609,7 @@ export function createAisle(THREE, { shared }) {
 
   // floor
   const floorMine = { value: 0 }, floorColor = { value: new THREE.Color() };
-  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(17, 64), shader(THREE, PLAIN_VERT, FLOOR_FRAG, { ...shared, uLeave: room, uMine: floorMine, uMineCol: floorColor, uDrop: { value: 0 } })), 1);
+  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(17, 64), shader(THREE, PLAIN_VERT, FLOOR_FRAG, { ...shared, uLeave: room, uShut: doorway, uMine: floorMine, uMineCol: floorColor, uDrop: { value: 0 } })), 1);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, FLOOR, -12);
 
