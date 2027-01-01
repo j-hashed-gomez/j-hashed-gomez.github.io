@@ -3,6 +3,7 @@
 import { rng } from '../core/math.js';
 import {
   BLOCK, GROUND, STRIKE, ORDER, NODE, SKEW, TRAVEL, STAGGER, BEAT, BURST, FIRST, SECOND, TIERS, ASK, EVERY, LEG, LAYER_TONES, FORM, LAY, LEAVE,
+  PEEL, STEP, REBORN, LAYERS,
   snaps, replicas, asked, route, folds,
 } from './06-monolith.layout.js';
 import { CRACK_REACH } from './06-monolith.maps.js';
@@ -311,12 +312,12 @@ ${FLIGHT}
 attribute vec3 aBevel;
 attribute vec4 aMove, aFold, aRank;
 attribute float aGo;
-uniform float uBurst, uArrive, uDepart, uGone, uMirror, uSpin;
+uniform float uBurst, uArrive, uDepart, uGone, uMirror, uSpin, uDie;
 uniform vec3 uCarry;
 uniform vec2 uHit[12];
 ${DENT}
 varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone, vLay;
-varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat;
+varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat, vDead, vNew, vUpper, vSnap;
 
 vec3 spinned(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
 
@@ -356,6 +357,8 @@ void main() {
     float born = step(-3.6, uArrive);
     float swell = smoothstep(-2.7 + outward * 0.4, -1.3 + outward * 0.4, uArrive);
     float wide = mix(mix(0.14, 1.75, swell) * born, full, close);
+    // the joints between the columns close well after the blow, not with it
+    wide *= 1.0 - 0.2 * close * (1.0 - smoothstep(lock, lock + 1.0, uArrive));
     float tall = mix(full * ${f(INNER.height / BLOCK.h)} * 1.02, full, close);
     p = vec3(mix(from.x, rest.x, close), mix(from.y, rest.y, close), mix(from.z, rest.z, travel));
     // lifted as they close ranks, and let fall
@@ -368,7 +371,7 @@ void main() {
     slim = vec3(wide, tall, wide) / full;
     // still hot from the beam it was, cooled by the time it moves
     vHeat = (1.0 - smoothstep(-2.8, -1.1 + outward * 0.4, uArrive)) * born;
-    vAway = 1.0 - smoothstep(lock - 0.3, lock, uArrive);
+    vAway = 1.0 - smoothstep(lock - 0.4, lock + 0.9, uArrive);
     if (uCalm > 0.5) {
       // with less movement nothing flies: each column grows where it belongs
       p = rest;
@@ -397,7 +400,20 @@ void main() {
   p = mix(p, seat + uCarry, e2);
   p.z += 2.5 * sin(e2 * 3.14159265);
   vec3 slab = aFold.w == 0.0 ? vec3(0.0) : aFold.w > 0.0 ? vec3(aFold.w, 0.12, 1.68) : vec3(1.68, 0.12, -aFold.w);
-  vec3 scale = mix(vec3(size) * slim * mix(1.0, aMove.x, e1), slab, e2);
+  // once it all runs, each kind of service takes its own shape (not in flight: it would flicker)
+  float kind = aMove.y, shaped = smoothstep(${f(BEAT + 0.6)}, ${f(BEAT + 2.0)}, tb) * (1.0 - e1);
+  vec3 form = kind < 0.5 ? vec3(1.0) : kind < 1.5 ? vec3(1.16, 0.5, 1.16) : kind < 2.5 ? vec3(0.34, 1.16, 1.12) : vec3(0.84, 0.84, 0.84);
+  form = mix(vec3(1.0), form, shaped);
+  // one of them dies: it sags and goes, and new replicas take its places one by one
+  float died = aMove.z > 0.5 ? uDie : -9.0;
+  float wait = ${f(REBORN)} + fract(aAxis.w * 3.71) * 0.8;
+  float there = died < wait ? 1.0 - smoothstep(0.55, 1.0, died) : smoothstep(wait, wait + 0.22, died);
+  there = mix(there, 1.0, e1);
+  p.y -= 0.9 * smoothstep(0.35, 1.0, died) * step(died, wait) * (1.0 - e1);
+  vec3 scale = mix(vec3(size) * slim * mix(1.0, aMove.x, e1) * form * there, slab, e2);
+  // and each frame, once closed, gives one small start
+  float shut = uDepart - aGo - ${f(LAY)};
+  scale *= 1.0 + vec3(0.0, 1.6, 0.0) * step(0.0, shut) * exp(-shut * 11.0) * smoothstep(0.0, 0.05, shut) * step(0.5, e2);
   // once the engine draws the layers, ours narrow away inside its rows
   scale *= aFold.w > 0.0 ? vec3(1.0, 1.0 - uGone, 1.0 - uGone) : vec3(1.0 - uGone, 1.0 - uGone, 1.0);
   scale *= 1.0 - step(0.999, uGone);
@@ -410,6 +426,7 @@ void main() {
   vec3 axis = aAxis.xyz;
   float yaw = mix(aSvc.w * e, 0.35, e1) * (1.0 - e2) + turned * e2;
   if (aRest.w < 0.0) angle = 0.0;
+  if (kind > 2.5) yaw += 0.785 * shaped;
   vec3 up = vec3(0.0, 1.0, 0.0);
   vec3 n = spinned(spinned(normal, axis, angle), up, yaw);
   vec3 face = abs(normal.z) > 0.55 ? vec3(0.0, 0.0, sign(normal.z)) : abs(normal.x) > 0.55 ? vec3(sign(normal.x), 0.0, 0.0) : vec3(0.0, sign(normal.y), 0.0);
@@ -432,6 +449,11 @@ void main() {
   vKind = fract(aSvc.z * 0.618);
   vFold = e2;
   vGoing = smoothstep(0.0, 0.3, uDepart - aRank.w) * (1.0 - e2);
+  vDead = smoothstep(0.0, 0.3, died) * (1.0 - step(wait, died));
+  vNew = step(wait, died) * exp(-max(died - wait, 0.0) * 2.2) * (1.0 - e1);
+  // the ranks above the packet are lit a little harder while they wait their turn
+  vUpper = smoothstep(${f(PEEL - 0.2)}, ${f(PEEL + 0.25)}, uDepart) * step(${f(NEXT[1])}, aRank.y) * (1.0 - e2) * smoothstep(0.0, 0.3, e1);
+  vSnap = step(0.0, shut) * exp(-shut * 7.0) * smoothstep(0.0, 0.08, shut) * step(0.5, e2);
   // where this point lies in its frame: across the three rows, and along the side
   vec3 q = position * slab;
   float along = aFold.w > 0.0 ? aFold.x + q.x : aFold.z + q.z;
@@ -493,7 +515,7 @@ void main() {
 const TRAIL_FRAG = /* glsl */`
 precision highp float;
 varying float vA, vSide;
-void main() { gl_FragColor = vec4(vec3(0.034, 0.15, 0.4) * vA * (1.0 - abs(vSide)), 1.0); }`;
+void main() { gl_FragColor = vec4(vec3(0.027, 0.12, 0.32) * vA * (1.0 - abs(vSide)), 1.0); }`;
 
 // a small light where each service lands, and once more for all of them together
 const LAND_VERT = /* glsl */`
@@ -615,7 +637,7 @@ ${WINDOWS}
 ${RIM}
 uniform float uBurst, uArrive, uMirror, uBright;
 varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone, vLay;
-varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat;
+varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat, vDead, vNew, vUpper, vSnap;
 void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(uCam - vPos);
@@ -683,6 +705,9 @@ void main() {
     // crossing the frame would flicker; where it is small it is even a little quieter)
     body *= 1.0 - 0.1 * vGoing * (1.0 - step(0.9, uBright));
     body += cool * vGoing * 0.07 * step(0.9, uBright);
+    body += (cool * 0.16 + vec3(0.02, 0.05, 0.09)) * vUpper;
+    body += (cool * 0.35 + vec3(0.1, 0.35, 0.3)) * vNew;
+    body = mix(body, vec3(0.16, 0.008, 0.012) * (0.5 + lit) + vec3(0.6, 0.03, 0.04) * line * 0.5, vDead);
     // the face turned to us has a lit window with a status light in it
     vec3 m = abs(vLocal);
     float onFace = step(0.45, m.z);
@@ -713,7 +738,7 @@ void main() {
     float span = 0.25 * abs(sin(2.0 * vLay.z)) + 0.55 * abs(cos(2.0 * vLay.z));
     if (vFold > 0.85 && abs(fract(row) - 0.5) * 0.56 > span * 0.5) discard;
     vec3 layer = vTone * (0.1 + lit * 0.5) + vTone * glow * (1.0 + edge) + (vTone * 1.6 + vec3(0.035, 0.008, 0.008)) * edge * (0.35 + 0.65 * lit);
-    col = mix(col, layer, smoothstep(0.0, 0.8, vFold));
+    col = mix(col, layer * (1.0 + 0.45 * vSnap), smoothstep(0.0, 0.8, vFold));
   }
   col = haze(col, vPos);
   if (uMirror > 0.5) col *= 0.75 * exp(-max(GROUND - vPos.y, 0.0) * 0.07);
@@ -965,12 +990,13 @@ void main() {
 
 const PAD_VERT = /* glsl */`
 attribute vec4 aPad; // where, and half its width
-attribute vec3 aWhen; // lands (after the burst), falls in (into the stage), its turn
-uniform float uBurst, uDepart;
+attribute vec4 aWhen; // lands (after the burst), falls in (into the stage), its turn, the one that dies
+uniform float uBurst, uDepart, uDie;
 varying vec2 vUv;
-varying float vA, vHot;
+varying float vA, vHot, vRed;
 void main() {
   float t = uBurst - aWhen.x;
+  vRed = aWhen.w * smoothstep(0.0, 0.3, uDie) * (1.0 - smoothstep(1.4, 2.0, uDie));
   float open = smoothstep(0.0, 0.25, t);
   vUv = position.xy;
   vec2 q = position.xy * aPad.w * (0.6 + 0.4 * open);
@@ -984,20 +1010,22 @@ void main() {
 const PAD_FRAG = /* glsl */`
 precision highp float;
 varying vec2 vUv;
-varying float vA, vHot;
+varying float vA, vHot, vRed;
 void main() {
   float d = max(abs(vUv.x), abs(vUv.y));
   float w = max(fwidth(d) * 1.2, 0.035);
   float rim = (1.0 - smoothstep(w, w * 2.0, abs(d - 0.86))) * min(1.0, 0.05 / fwidth(d) + 0.35);
   float fill = (1.0 - smoothstep(0.84, 0.9, d)) * (0.1 + 0.25 * d * d);
   vec3 col = vec3(0.04, 0.3, 0.75) * (rim * 0.9 + fill * 0.35) + vec3(0.3, 0.65, 1.0) * vHot * (rim * 0.45 + fill * 0.2);
+  col = mix(col, vec3(0.55, 0.03, 0.05) * (rim * 0.9 + fill * 0.4), vRed);
   gl_FragColor = vec4(col * vA, 1.0);
 }`;
 
 // ---------- the links ----------
 const LINK_VERT = /* glsl */`
 attribute vec3 aA, aB;
-attribute float aGo;
+attribute float aGo, aDead;
+uniform float uDie;
 attribute vec4 aInfo; // when it is drawn, phase, depth of the far end, 1 tree / 0.5 shortcut / 2 to the packet
 uniform float uBurst, uPx, uDepart, uTime;
 uniform vec3 uCubePos, uCam;
@@ -1019,6 +1047,8 @@ void main() {
   vS = s;
   vSide = position.y * 2.0;
   vGrow = step(0.001, grow) * (1.0 - smoothstep(aGo - 0.05, aGo + 0.3, uDepart));
+  // cut while it is dead, and closed again to the one that takes its place
+  vGrow *= 1.0 - 0.9 * aDead * smoothstep(0.1, 0.5, uDie) * (1.0 - smoothstep(1.8, 2.3, uDie));
   vInfo = aInfo;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
@@ -1047,6 +1077,73 @@ void main() {
   col += vec3(0.45, 0.8, 1.0) * p * core * 0.7 + vec3(0.1, 0.9, 0.65) * p2 * core * 0.4;
   gl_FragColor = vec4(col * vGrow * core, 1.0);
 }`;
+
+// ---------- names ----------
+// A few services carry a short name, and each rank, before it closes, a digest of the layer
+// it is about to be. Small flat type that always faces the viewer, drawn once into a canvas.
+const LABEL_VERT = /* glsl */`
+attribute vec4 aAt; // where; 1 if it travels with the ranks
+attribute vec4 aWhen; // shows, hides (into the stage), row of the sheet, the one that dies
+uniform float uBurst, uDepart, uPx, uDie, uRows, uNames;
+uniform vec3 uCarry;
+varying vec2 vUv;
+varying float vA, vRed;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(aAt.xyz + uCarry * aAt.w, 1.0);
+  // about 17 css px, less on a low viewport
+  float tall = 2.0 / (projectionMatrix[1][1] * uPx);
+  float high = clamp(tall * 0.03, 8.0, aAt.w > 0.5 ? 16.0 : 18.0) * uPx * -mv.z;
+  mv.xy += position.xy * vec2(high * 8.0, high);
+  vUv = vec2(position.x + 0.5, 1.0 - (aWhen.z + 0.5 - position.y) / uRows);
+  vA = smoothstep(aWhen.x, aWhen.x + 0.5, uDepart) * (1.0 - smoothstep(aWhen.y, aWhen.y + 0.25, uDepart))
+    * (aAt.w > 0.5 ? step(0.001, uBurst) : uNames);
+  float gone = aWhen.w * smoothstep(0.55, 1.0, uDie) * (1.0 - smoothstep(1.6, 2.2, uDie));
+  vRed = aWhen.w * smoothstep(0.0, 0.3, uDie) * (1.0 - smoothstep(1.6, 2.2, uDie));
+  vA *= 1.0 - 0.7 * gone;
+  gl_Position = vA > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
+const LABEL_FRAG = /* glsl */`
+precision highp float;
+uniform sampler2D uSheet;
+varying vec2 vUv;
+varying float vA, vRed;
+void main() {
+  vec4 ink = texture2D(uSheet, vUv);
+  vec3 col = mix(ink.rgb, ink.r * vec3(1.0, 0.25, 0.25), vRed);
+  gl_FragColor = vec4(col, ink.a * vA * 0.92);
+}`;
+
+function createLabels(THREE, material, items) {
+  const W = 384, H = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H * items.length;
+  const g = canvas.getContext('2d');
+  g.font = '600 30px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  items.forEach(({ text }, i) => {
+    // quiet on purpose, with no plate behind it: anything brighter that moves with the camera flickers
+    g.fillStyle = '#7fa0c4';
+    g.fillText(text, W / 2, i * H + H / 2 + 1);
+  });
+  const sheet = new THREE.CanvasTexture(canvas);
+  sheet.generateMipmaps = false;
+  sheet.minFilter = THREE.LinearFilter;
+  const geo = new THREE.InstancedBufferGeometry();
+  const quad = new THREE.PlaneGeometry(1, 1);
+  geo.index = quad.index;
+  geo.setAttribute('position', quad.getAttribute('position'));
+  geo.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(items.flatMap((l) => l.at)), 4));
+  geo.setAttribute('aWhen', new THREE.InstancedBufferAttribute(new Float32Array(items.flatMap((l, i) => [l.from, l.to, i, +!!l.dies])), 4));
+  geo.instanceCount = items.length;
+  const out = new THREE.Mesh(geo, material(LABEL_VERT, LABEL_FRAG, { transparent: true, depthWrite: false, depthTest: false },
+    { uSheet: { value: sheet }, uRows: { value: items.length } }));
+  out.frustumCulled = false;
+  out.renderOrder = 6;
+  return out;
+}
 
 // A unit cube with its edges cut: 'aBevel' says which way each corner retreats.
 function beveled(THREE) {
@@ -1102,7 +1199,7 @@ function createLamps(THREE, material) {
   return points;
 }
 
-export function createArt(THREE, { noise, rock, crack, list, throws, groups, places, net }) {
+export function createArt(THREE, { noise, rock, crack, list, throws, groups, places, net, dead, tags }) {
   const grainMap = new THREE.DataTexture(noise.data, noise.size, noise.size, THREE.RGBAFormat);
   grainMap.wrapS = grainMap.wrapT = THREE.RepeatWrapping;
   grainMap.magFilter = THREE.LinearFilter;
@@ -1125,7 +1222,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
   const u = {
     uFacet: { value: facetMap }, uNoise: { value: grainMap }, uCrack: { value: crackMap }, uPower: { value: -10 }, uRise: { value: 0 }, uTime: { value: 0 }, uGrow: { value: 0 }, uWidth: { value: 0.03 },
     uHeat: { value: 0 }, uFloor: { value: 1 }, uBlue: { value: 0 }, uPresence: { value: 0 }, uCubePos: { value: new THREE.Vector3() },
-    uCam: { value: new THREE.Vector3() }, uBurst: { value: -1 }, uArrive: { value: 9 }, uRimK: { value: 0 }, uDepart: { value: 0 }, uSpin: { value: 0 }, uCarry: { value: new THREE.Vector3() }, uGone: { value: 0 }, uCalm: { value: 0 },
+    uCam: { value: new THREE.Vector3() }, uBurst: { value: -1 }, uArrive: { value: 9 }, uRimK: { value: 0 }, uDepart: { value: 0 }, uSpin: { value: 0 }, uCarry: { value: new THREE.Vector3() }, uGone: { value: 0 }, uCalm: { value: 0 }, uDie: { value: -9 }, uNames: { value: 0 },
     uSolid: { value: 1 }, uBright: { value: 1 }, uMist: { value: 1 }, uStrike: { value: -1 }, uDent: { value: -9 }, uLive: { value: 1 }, uScale: { value: 800 }, uPx: { value: 0.001 },
     uHit: { value: Array.from({ length: 12 }, () => new THREE.Vector2(-9, 0)) },
   };
@@ -1168,7 +1265,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
     const t = throws[i], place = places[i], service = groups[place.service], to = targets[i];
     goes[i] = targets.go[place.service];
     put(i, [[...c.p, c.size], [...t.v, t.spin], [...t.axis, t.seed], [...place.p, service.delay + stagger() * STAGGER],
-      [TIERS[service.tier], service.wave, place.service, place.yaw], [k, 0, 0, tone[place.service]],
+      [TIERS[service.tier], service.wave, place.service, place.yaw], [k, service.kind, +(place.service === dead), tone[place.service]],
       [next[0] + to.p[0], next[1] + to.p[1], next[2] + to.p[2], to.along], ranked(place.p, place.service)]);
   });
   born.forEach((b, i) => {
@@ -1177,7 +1274,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
     // a replica added while it ran folds away into the middle of its service
     const mid = ranked(service.c, b.service);
     put(list.length + i, [[...b.p, -1], [...b.from, 0], [0, 1, 0, stagger()], [...b.p, b.at],
-      [TIERS[service.tier], service.wave, b.service, b.yaw], [k, 0, 0, tone[b.service]], [at[0], at[1], at[2], 0], at]);
+      [TIERS[service.tier], service.wave, b.service, b.yaw], [k, service.kind, +(b.service === dead), tone[b.service]], [at[0], at[1], at[2], 0], at]);
   });
   const attributes = names.map((name, k) => [name, new THREE.InstancedBufferAttribute(data[k], 4)]);
   const goAttribute = new THREE.InstancedBufferAttribute(goes, 1);
@@ -1267,13 +1364,30 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
       const low = Math.min(...mine.map((p) => p[1]));
       const wide = Math.max(...mine.map((p) => Math.hypot(p[0] - g.c[0], p[2] - g.c[2])));
       at.push(g.c[0], low - 0.75 * TIERS[g.tier], g.c[2], wide + 0.85 * TIERS[g.tier]);
-      when.push(ORDER + g.delay + STAGGER + TRAVEL - 0.1, targets.form[s], g.yaw);
+      when.push(ORDER + g.delay + STAGGER + TRAVEL - 0.1, targets.form[s], g.yaw, +(s === dead));
     });
     padGeo.setAttribute('aPad', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
-    padGeo.setAttribute('aWhen', new THREE.InstancedBufferAttribute(new Float32Array(when), 3));
+    padGeo.setAttribute('aWhen', new THREE.InstancedBufferAttribute(new Float32Array(when), 4));
     padGeo.instanceCount = groups.length;
   }
   const pads = mesh(padGeo, material(PAD_VERT, PAD_FRAG, { ...additive, side: THREE.DoubleSide }), 2);
+
+  // names over a few services, and a digest over each rank until it closes
+  const items = tags.map(({ service, text }) => {
+    const g = groups[service];
+    const top = Math.max(...places.filter((p) => p.service === service).map((p) => p.p[1]));
+    return { text, at: [g.c[0], top + 1.25 * TIERS[g.tier], g.c[2], 0], from: 0, to: LEAVE - 0.3, dies: service === dead };
+  });
+  const hex = rng(6926);
+  LAYERS.forEach((_, l) => {
+    const row = groups.map((__, s) => s).filter((s) => targets.go[s] === PEEL + l * STEP);
+    const left = Math.min(...row.map((s) => targets.rank[s][0]));
+    const digest = Array.from({ length: 6 }, () => Math.floor(hex() * 16).toString(16)).join('');
+    items.push({ text: `sha256:${digest}…`, at: groups.every((g) => g.col < 5)
+      ? [next[0] + left + 1.6, next[1] + targets.rank[row[0]][1] + 1.25, next[2] + 1, 1]
+      : [next[0] + left - 3.4, next[1] + targets.rank[row[0]][1], next[2] + 1, 1], from: LEAVE + 0.5, to: PEEL + l * STEP });
+  });
+  const labels = createLabels(THREE, material, items);
 
   // links
   const linkGeo = new THREE.InstancedBufferGeometry();
@@ -1294,6 +1408,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
   });
   linkGeo.setAttribute('aA', new THREE.InstancedBufferAttribute(la, 3));
   linkGeo.setAttribute('aB', new THREE.InstancedBufferAttribute(lb, 3));
+  linkGeo.setAttribute('aDead', new THREE.InstancedBufferAttribute(new Float32Array(all.map((l) => +(l.child === groups[dead]))), 1));
   linkGeo.setAttribute('aGo', new THREE.InstancedBufferAttribute(lg, 1));
   linkGeo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(li, 4));
   linkGeo.instanceCount = all.length;
@@ -1361,8 +1476,8 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
 
   return {
     uniforms: u, ask,
-    block, pieces, mirror, ground, sky, mist, dust, shards, puffs, lines, trails, asks, lands, lamps, heart, ruin, pads,
-    objects: [sky, ground, block, pieces, mirror, mist, puffs, shards, dust, lines, trails, asks, lands, lamps, heart, ruin, pads],
+    block, pieces, mirror, ground, sky, mist, dust, shards, puffs, lines, trails, asks, lands, lamps, heart, ruin, pads, labels,
+    objects: [sky, ground, block, pieces, mirror, mist, puffs, shards, dust, lines, trails, asks, lands, lamps, heart, ruin, pads, labels],
     // the group only frees geometries and materials; the textures are ours to free
     dispose() { grainMap.dispose(); facetMap.dispose(); crackMap.dispose(); },
   };

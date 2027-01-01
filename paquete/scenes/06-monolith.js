@@ -6,8 +6,8 @@ import { makeForm } from '../core/form.js';
 import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, monotone } from '../core/math.js';
 import {
-  CUE_FROM, AUTO, EARLIEST, FIRST, SECOND, BURST, ORDER, SETTLED, BLOCK, GROUND, STRIKE, LEAVE, CARRY, SWAP, BUILT, PEEL,
-  cubes, throwOf, services, slots, assign, links,
+  CUE_FROM, AUTO, EARLIEST, FIRST, SECOND, BURST, ORDER, SETTLED, BLOCK, GROUND, STRIKE, LEAVE, CARRY, SWAP, BUILT, PEEL, BEAT,
+  cubes, throwOf, services, slots, assign, links, kinds, victim, named, dieAt, namesAt,
 } from './06-monolith.layout.js';
 import { WORLDS } from './worlds.js';
 import { grain, facets, fracture } from './06-monolith.maps.js';
@@ -159,14 +159,19 @@ export default function createScene(ctx) {
     const after = calm ? set.calm.map((c) => c(smooth(BURST - 1, BURST + 3, tau))) : set.action.map((c) => c(tau));
     const turn = calm ? smooth(0, 2.5, tau) : smooth(-0.05, 1.1, tau);
     const v = before.map((x, n) => lerp(x, after[n], turn));
+    // while it simply runs, it comes up close: the machines, not a map of them
+    // (never before the system is running; with less movement the camera stays where it is)
+    const near = Math.max(14, u - tau + BURST + BEAT);
+    const pull = calm ? 0 : smooth(near, near + 2.4, u) * (1 - smooth(16.8, 18.8, u));
+    if (pull > 0) (tall ? [1, 9, 40, 0, 9, -22, 48] : [6, 4.5, 21, 0, 7, -22, 46]).forEach((x, n) => { v[n] = lerp(v[n], x, pull); });
     // leaving: it stays with the packet, far enough back to see services and layers at once
     const depart = smooth(LEAVE - 0.3, LEAVE + 1.9, u);
     if (depart > 0) {
       const home = pointAt(stageCoord(frame.t)).map((x, n) => x - anchor[n]);
-      const close = smooth(PEEL - 0.1, PEEL + 1.3, u);
+      const close = smooth(20.5, 21.4, u);
       // square on to the ranks, then up and over the frames they close into
-      const from = tall ? [lerp(2, 4, close), lerp(5, 13, close), lerp(50, 27, close)] : [lerp(3, 8, close), lerp(4, 11, close), lerp(35, 21, close)];
-      const to = [...home.map((x, n) => x + from[n]), home[0], home[1] + 0.5, home[2] - 1, tall ? 54 : 45];
+      const from = tall ? [lerp(2, 4, close), lerp(5, 13, close), lerp(52, 27, close)] : [lerp(2, 8, close), lerp(3, 11, close), lerp(43, 21, close)];
+      const to = [...home.map((x, n) => x + from[n]), home[0], home[1] + lerp(1.4, 0.5, close), home[2] - 1, tall ? 54 : 45];
       to.forEach((x, n) => { v[n] = lerp(v[n], x, depart); });
     }
 
@@ -181,7 +186,10 @@ export default function createScene(ctx) {
     aim.set(v[3] + anchor[0], v[4] + anchor[1], v[5] + anchor[2]);
     // while the card is up on a wide screen, the system sits above and to the right of it
     const card = tall ? 0 : smooth(13, 14.8, u) * (1 - smooth(18.8, 19.8, u)) * smooth(BURST + 1, BURST + 3, tau);
-    eye.sub(aim).multiplyScalar(1 + 0.3 * card).add(aim);
+    eye.sub(aim).multiplyScalar(1 + 0.3 * card * (1 - pull)).add(aim);
+    // the finished stack is not left standing still: the view walks a little round it
+    const walk = calm ? 0 : smooth(21.2, 22.1, u) * (1 - smooth(22.5, 23.4, u));
+    if (walk > 0) eye.sub(aim).applyAxisAngle(camera.up, 0.42 * walk).add(aim);
     rig.position.copy(eye);
     rig.lookAt(aim);
     // the engine offsets the frame to place the cube; turn back so that the aim is centred
@@ -227,8 +235,12 @@ export default function createScene(ctx) {
       // laid out for the shape of the screen: a turned one gets a new scene from the engine
       const groups = services(list.length, typeof innerWidth === 'number' && innerHeight > innerWidth);
       const net = links(groups);
+      kinds(groups);
+      const portrait = groups.every((g) => g.col < 5);
+      const dead = victim(groups, portrait);
+      const tags = named(groups, net.hubs, dead, portrait);
       const places = assign(list, slots(groups));
-      art = createArt(THREE, { noise: grain(), rock: facets(), crack: fracture(24, list), list, throws: throwOf(list), groups, places, net });
+      art = createArt(THREE, { noise: grain(), rock: facets(), crack: fracture(24, list), list, throws: throwOf(list), groups, places, net, dead, tags });
       group.add(...art.objects);
       forms = buildForms();
       gateDocks = groups;
@@ -281,8 +293,10 @@ export default function createScene(ctx) {
       U.uRise.value = smooth(0.7, 3.2, u);
       U.uPower.value = struck === null || tau < FIRST ? -10 : 15 * smooth(FIRST, FIRST + 0.25, tau) + 60 * smooth(SECOND, SECOND + 0.7, tau);
       U.uArrive.value = u;
+      U.uDie.value = struck === null ? -9 : u - dieAt(struck);
+      U.uNames.value = struck === null ? 0 : smooth(namesAt(struck), namesAt(struck) + 0.8, u);
       // the light on the arrises answers the blow, once
-      U.uRimK.value = smooth(-1.2, 0.2, u) * (1 - smooth(2.4, 3.1, u)) * (1 + (calm || u < LAND ? 0 : 0.7 * Math.exp(-(u - LAND) * 4)));
+      U.uRimK.value = smooth(-1.2, 0.2, u) * (1 - smooth(2.4, 3.1, u)) * (1 + (calm ? 0 : 0.35 * smooth(LAND - 0.2, LAND + 0.25, u) * Math.exp(-Math.max(0, u - LAND - 0.25) * 2.5)));
       U.uStrike.value = calm ? -1 : tau;
       U.uDent.value = struck === null ? -9 : tau;
       U.uLive.value = calm ? 0 : 1;
@@ -312,7 +326,7 @@ export default function createScene(ctx) {
       const shake = !calm && !broken && tau > SECOND ? Math.pow(clamp((tau - SECOND) / (BURST - SECOND)), 3) * 0.07 : 0;
       art.block.position.set(BLOCK.centre[0] + Math.sin(tau * 71) * shake, BLOCK.centre[1], BLOCK.centre[2] + Math.sin(tau * 53) * shake);
       // once the frames are built, stage 7 may draw them itself, closed up solid
-      art.pieces.visible = (arriving || broken) && U.uGone.value < 1 && !(frame.covered && u >= BUILT);
+      art.pieces.visible = (arriving || broken) && U.uGone.value < 1 && !(frame.covered && u >= BUILT + 0.07);
       art.mirror.visible = broken && quality > 0 && u < LEAVE;
       art.trails.visible = broken && quality > 0 && tb > ORDER && tb < SETTLED + 1.1;
       art.mist.visible = U.uPresence.value > 0;
@@ -325,6 +339,7 @@ export default function createScene(ctx) {
       art.lands.visible = broken && tb > ORDER && u < LEAVE;
       art.pads.visible = broken && tb > ORDER && u < LEAVE + 1.4;
       art.ruin.visible = broken && U.uFloor.value > 0;
+      art.labels.visible = broken && tb > BEAT && u < BUILT;
       art.heart.visible = broken && tb < 4;
       art.asks.visible = broken && tb > SETTLED + 0.4 && u < LEAVE;
       if (art.asks.visible) art.ask(tb, calm ? 0.5 : 1);

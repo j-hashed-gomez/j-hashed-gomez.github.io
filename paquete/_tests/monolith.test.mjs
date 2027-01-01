@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BLOCK, GROUND, STRIKE, AUTO, FIRST, SECOND, BURST, ORDER, TRAVEL, SETTLED, WAVES, SKEW, LAYERS,
   cubes, skew, throwOf, services, slots, assign, links, snaps, replicas, route, asked, folds,
-  BEAT, LEAVE, SPREAD, FORM, PEEL, LAY, CARRY, SWAP, BUILT,
+  BEAT, LEAVE, SPREAD, FORM, PEEL, LAY, CARRY, SWAP, BUILT, EARLIEST, STEP, REBORN, kinds, victim, named, dieAt, namesAt,
 } from '../scenes/06-monolith.layout.js';
 import { fracture, seams } from '../scenes/06-monolith.maps.js';
 import { dash, crackAt, impact, squash } from '../scenes/06-monolith.js';
@@ -163,4 +163,31 @@ test('the sound: silent until the strike, then blows, burst and a working rhythm
   sound.play(null, 11, AUTO);
   sound.play(graph, 17, AUTO);
   assert.equal(log.voices, n);
+});
+
+test('a few services have a shape and a generic name, and one of them can die', () => {
+  for (const portrait of [false, true]) {
+    const list = services(cubes().length, portrait);
+    const net = links(list);
+    kinds(list);
+    const dead = victim(list, portrait);
+    assert.equal(list[dead].tier, 2);
+    assert.ok(!list.some((s) => s.parent === dead), 'nothing hangs from the one that dies');
+    const tags = named(list, net.hubs, dead, portrait);
+    assert.equal(new Set(tags.map((t) => t.service)).size, tags.length);
+    assert.equal(tags[0].service, dead);
+    for (const { text } of tags) assert.match(text, /^(api|auth|db|queue|cache|search)$/);
+    assert.ok(new Set(list.map((s) => s.kind)).size === 4);
+  }
+});
+
+test('the death is seen while the system runs, and each frame closes on its own beat', () => {
+  for (const strike of [EARLIEST, AUTO]) {
+    assert.ok(dieAt(strike) >= strike + BURST + BEAT);
+    assert.ok(dieAt(strike) + REBORN + 1 < LEAVE + 0.7);
+    assert.ok(namesAt(strike) >= strike + BURST + BEAT && namesAt(strike) + 2 < LEAVE, 'time to read the names');
+  }
+  assert.ok(STEP >= 0.2, 'one snap at a time');
+  assert.ok(PEEL < LEAVE + SPREAD + FORM, 'the lowest closes as the last columns arrive');
+  assert.ok(BUILT <= 21.35, 'whole before stage 7 draws them');
 });

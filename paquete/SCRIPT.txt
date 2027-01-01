@@ -118,11 +118,14 @@ Record    The packet rams it twice. Each blow puts out its windows further from 
           light splits it along the stones it is made of. It bursts into hundreds of cubes that
           stop in the air instead of falling, fly in waves into blocks of replicas, link up one
           by one, light all at once, serve requests, and one service grows new replicas. Each
-          stands on a lit pad, and below them lies what is left of the block.
+          stands on a lit pad, and below them lies what is left of the block. Services differ in
+          shape (replicas, discs, plates, cubes on their corners) and a few carry a generic name.
+          The camera comes up close; one service dies and new replicas take its place.
 Sound     Drone held back, a dull blow, a heavier one, rising strain, the burst and glass, a
-          click as each service docks, a rising run as one grows, a quiet steady figure.
-Becomes   The services fall in, one rank for each image layer of the next world; the ranks close
-          into the frames, the lowest first.
+          click as each service docks, a rising run as one grows, a quiet steady figure, a low
+          note as one dies and a short run as it is replaced, one snap as each frame closes.
+Becomes   The services fall in, one rank for each image layer of the next world, each under a
+          digest; the ranks close into the frames, the lowest first, one snap on each beat.
 
 7. 2021 · RED HAT, OPENSHIFT · 16 s — the image
 Rhythm    Precise: one layer, one beat; then it runs.

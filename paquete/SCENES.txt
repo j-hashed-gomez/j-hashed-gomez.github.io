@@ -126,9 +126,10 @@ Handover from stage 6 to stage 7 (the services become the image layers)
   motion     'orbit': rows turn about the anchor, alternately, at 0.035 rad per second of uTime
              (t, or 0.3 t with less movement); stage 6 lays its pieces down already turned so
   time       (t in the piece) the services fall in, column by column, into one rank per frame
-             (106.0-107.65); the ranks close into their frames from the lowest up (107.9-109.31); they ride with the packet to stage 7's anchor, arriving at 111.1;
+             (106.0-107.65); the ranks close into their frames from the lowest up, one snap
+             every 0.24 s from 107.84 to 109.28 (closing starts at 107.39); they ride with the packet to stage 7's anchor, arriving at 111.1;
              the engine's matter takes over at 111.15 and stage 6's pieces are gone by 111.55
-  covered    stage 7 draws the frames itself from 109.31 at the earliest (same places, same ride), closed up
+  covered    stage 7 draws the frames itself from 109.35 at the earliest (same places, same ride), closed up
              into solid plates; stage 6 stops drawing them when frame.covered is set
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
