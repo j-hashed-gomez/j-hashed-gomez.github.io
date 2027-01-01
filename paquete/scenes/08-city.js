@@ -11,7 +11,7 @@ import {
   GROUND, FLOOR, FAIL, DROP, IMPACT, CUE_FROM, AUTO, HEAL_SPEED, REBUILD, READY, SWAP, STUMP, TRIO_Z,
   story, trio, buildings, blocks, traffic, cubeAt, squash, size, roofOf,
 } from './08-city.layout.js';
-import { createArt } from './08-city.art.js';
+import { createArt, CLUSTERS } from './08-city.art.js';
 import { createPanel } from './08-city.panel.js';
 import { createSound } from './08-city.sound.js';
 import { packetNow } from './08-city.wire.js';
@@ -218,7 +218,13 @@ export default function createScene(ctx) {
   function formation(frame, u, cube) {
     const time = frame.calm ? frame.t * 0.3 : frame.t;
     if (u < 13.5) return;
-    const { form, seeds } = fleet;
+    const { form, ids, seeds } = fleet;
+    // where each of its packets is now, for the clumps to close into
+    const clusters = art.uniforms.uClusters.value;
+    for (let c = 0; c < CLUSTERS; c++) {
+      const [x, y, z, k] = laneAt(form, seeds, ids[c], time);
+      clusters[c].set(x - anchor[0], y - anchor[1], z - anchor[2], k);
+    }
     const grow = smooth(17.4, 19.0, u);
     const shown = u >= 17.4 && u < SWAP;
     fleet.matter.mesh.visible = shown;
@@ -253,14 +259,16 @@ export default function createScene(ctx) {
       const list = buildings();
       const form = fleetForm(next, ctx);
       const ids = packetsOf(form);
-      art = createArt(THREE, { list, blocks: blocks(list), portrait, lanes: lanesOf(form, ids), next: next.map((v, i) => v - anchor[i]) });
+      const seeds = matterSeeds();
+      art = createArt(THREE, { list, blocks: blocks(list), portrait, lanes: lanesOf(form, ids),
+        depth: ids.slice(0, CLUSTERS).map((id) => laneAt(form, seeds, id, 144)[2]), next: next.map((v, i) => v - anchor[i]) });
       panel = createPanel({ THREE, anchor, towers: art.towers, pick: (value) => ctx.act?.(value) });
       sound = createSound();
       const matter = createMatter();
       matter.set(0, form);
       matter.set(1, form);
       matter.mesh.visible = false;
-      fleet = { matter, form, ids, seeds: matterSeeds(), scale: new Float32Array(form.scale.length) };
+      fleet = { matter, form, ids, seeds, scale: new Float32Array(form.scale.length) };
       // placed with the camera that really draws the frame
       art.ground.onBeforeRender = (renderer, scene, camera) => panel?.place(camera, group);
       group.add(...art.objects, matter.mesh);
@@ -311,12 +319,13 @@ export default function createScene(ctx) {
       U.uRoot.value.set(0, roofOf(fallenOne, u) + 0.15, TRIO_Z);
       U.uTarget.value.set(goal.x, goal.top + 0.15, TRIO_Z);
       U.uSwitch.value = smooth(s.land, s.land + 0.5, u);
-      U.uHalo.value = (grown - 1) * 1.1;
+      // (low, so that the bytes in the glass stay readable against it)
+      U.uHalo.value = (grown - 1) * 0.6;
       U.uHeal.value = u > s.land ? (u - s.land) * HEAL_SPEED : -100;
       U.uLand.value = s.land;
       U.uDown.value = smooth(FAIL, IMPACT, u) * (1 - smooth(s.land + 0.8, s.land + 2.6, u));
       U.uTargets.value.set(s.target === 2 ? 1 : 0, s.target === 3 ? 1 : 0);
-      U.uPresence.value = smooth(-1.6, 1.0, u) * (1 - smooth(15.2, 17.6, u));
+      U.uPresence.value = smooth(-1.6, 1.0, u) * (1 - smooth(17.2, 18.8, u));
       U.uSince.value = u - IMPACT + 0.02;
 
       const rebuild = replicas(u, s, calm);
@@ -326,7 +335,7 @@ export default function createScene(ctx) {
       const quality = frame.quality ?? 2;
       const built = u >= 1.15;
       art.city.visible = built && u < 19.1;
-      art.cityBelow.visible = built && quality > 0 && u < 16.5;
+      art.cityBelow.visible = built && quality > 0 && u < 18.7;
       art.sky.visible = art.ground.visible = U.uPresence.value > 0;
       art.cars.visible = u > 1.2 && u < 15.5;
       art.carsBelow.visible = art.pools.visible = art.cars.visible && quality > 0;
@@ -355,8 +364,9 @@ export default function createScene(ctx) {
         squash: (calm ? [1, 1] : squash(u, s.land)).map((x) => x * grown).concat(grown),
         // the engine's matter until the city stands, and again once the packets are its packets
         matter: u < 1.55 || u >= SWAP,
-        // the card waits until the city is back, and for a late choice until the replicas are seen
-        card: [Math.max(13.4, s.land + 1.8), 15.8],
+        // up as the city comes back and through the departure, low and to one side of it: four seconds
+        // at full strength however late the choice was
+        card: [12.4, 18],
       };
     },
 

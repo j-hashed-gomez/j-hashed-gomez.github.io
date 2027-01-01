@@ -1,7 +1,7 @@
 // Stage 8, the city: run with the rest, node --test paquete/_tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { stays,
   FAIL, CUE_FROM, AUTO, READY, LEAVE, GAP, TRIO_Z, WAIT, HEAL_SPEED,
   story, trio, buildings, blocks, traffic, cubeAt, perch, squash, routes,
   CUT, DROP, IMPACT, GROUND, STUMP, dependencies, alarmAt, roofOf, size,
@@ -186,6 +186,14 @@ test('lights cut, a held beat, then the fall', () => {
   assert.equal(size(0), 1);
   assert.equal(size(18), 1);
   assert.ok(size(2) > 1.4 && size(13) > 1.3);
+});
+
+test('part of the city stays standing to either side of the way on', () => {
+  const all = blocks(buildings());
+  const standing = all.filter(stays);
+  assert.ok(standing.length > all.length * 0.3 && standing.length < all.length * 0.9, `${standing.length} of ${all.length}`);
+  assert.ok(standing.every((b) => b.z < 6 && (b.z < -10 || Math.abs(b.x) > 11)), 'nothing on the way out, round the replicas');
+  assert.ok(standing.some((b) => b.x < 0) && standing.some((b) => b.x > 13), 'on both sides');
 });
 
 test('no two tags touch, and each stays on the screen', () => {

@@ -115,7 +115,8 @@ Shots     The scene's own camera: the whole city from above, a dive to the repli
 Action    Jump to a healthy replica.
 Record    The pod goes dark in front of you; you leap; the city relights from where you land.
 Sound     City bed, pulse of the alert, resolving chord.
-Becomes   Towers come apart into packets that file down bright rails into the lanes.
+Becomes   The city comes apart into blocks that fly down five lanes between what stays
+          standing, part into clumps and close into the packets.
 
 9. 2025 · CLOUDAPPI, DEVOPS MANAGER · 15 s — many
 Rhythm    Quick and musical.
