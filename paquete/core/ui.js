@@ -214,7 +214,8 @@ export function createUI({ data, on, touch }) {
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
-      k: smooth(start - 0.8, start, at.u) * (1 - smooth(end, end + 0.8, at.u)),
+      // action.still: the scene has left the hint its room, so the picture is not moved for it
+      k: action.still ? 0 : smooth(start - 0.8, start, at.u) * (1 - smooth(end, end + 0.8, at.u)),
     };
   }
 
