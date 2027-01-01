@@ -97,7 +97,7 @@ export const AUTO_FIRST = 4.3; // left alone, the first layer goes down here
 export const AUTO_STEP = 1.05;
 export const FLIGHT = 0.82; // one layer, from where it waits to its seat
 export const EJECT = 2.15; // a wrong one: there, jammed, and back
-export const LAST = 9.2; // no layer sets off later than this
+export const LAST = 9.2; // no layer sets off later than this (a late jam's grace aside)
 export const GRACE = 1.1; // after a wrong one is back, before the next leaves by itself
 export const LEAVE = 12.5; // the finished image is cut into floor plates
 export const SWAP = 17.6; // the next stage stands alone
@@ -149,7 +149,7 @@ export function schedule(picks = []) {
       if (pick.at < Math.max(ready, CUE_FROM) || pick.id < need) continue;
       const ok = pick.id === need;
       // nor is a wrong one tried when there is no longer time to see it through
-      if (!ok && pick.at > LAST - (4 - placed) * HURRY - EJECT - GRACE) continue;
+      if (!ok && pick.at > LAST - (4 - placed) * HURRY - EJECT) continue;
       events.push({ id: pick.id, at: pick.at, ok, need, by: 'visitor' });
       if (ok) { placed++; busy = pick.at + gap(pick.at, 5 - placed); ready = pick.at + HURRY; auto = pick.at + FLIGHT + 1.7; }
       else { ready = busy = pick.at + EJECT; grace = auto = busy + GRACE; }
