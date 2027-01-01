@@ -73,6 +73,8 @@ test('the visitor\'s order is read from the URL and recorded in the packet', () 
   const decision = { value: 212, at: 5.8, tries: [3, 5.2, 5.8] };
   assert.deepEqual(packetAt(6, { place: decision }).image, { picks: [2, 1, 2] });
   assert.equal(packetAt(6).image, undefined);
+  for (const stage of [7, 8, 9]) assert.deepEqual(packetAt(stage, { place: decision }).image, { picks: [2, 1, 2] }, `stage ${stage + 1}`);
+  assert.equal(packetAt(5, { place: decision }).image, undefined);
   assert.deepEqual(packetAt(6, { place: decision }).bytes, packetAt(6).bytes);
 });
 
@@ -169,4 +171,16 @@ test('every wrong pick fails as the real tool would', () => {
 // the order can be read from the shapes
 test('each layer is narrower than the one it sits on', () => {
   for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].outer < LAYERS[i - 1].outer - 0.25);
+});
+
+// N3: a correcting tap must have time
+test('after a wrong layer nothing leaves by itself for a second', () => {
+  for (let at = CUE_FROM; at <= LAST; at += 0.05) {
+    const events = schedule([{ id: 5, at }]);
+    const wrong = events.find((e) => !e.ok);
+    if (!wrong) continue;
+    const next = events[events.indexOf(wrong) + 1];
+    assert.ok(next.at >= wrong.at + EJECT + 1, `jam at ${at.toFixed(2)}, next at ${next.at.toFixed(2)}`);
+    assert.ok(next.at <= LAST);
+  }
 });

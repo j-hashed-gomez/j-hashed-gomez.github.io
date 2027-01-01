@@ -98,9 +98,10 @@ export function packetAt(stage, decisions = {}) {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
   });
-  // the layers the visitor placed, in the order tried: no header carries it, the record does
-  if (stage === 6 && decisions.place) return { ...packet, image: { picks: accepted(decisions.place) } };
-  return record ? { ...packet, record } : packet;
+  // the layers the visitor placed, in the order tried: no header carries it, the record does,
+  // from the stage that takes them to the end of the journey
+  const image = stage >= 6 && decisions.place ? { picks: accepted(decisions.place) } : null;
+  return { ...packet, ...(record && { record }), ...(image && { image }) };
 }
 
 export const hex = (b) => b.toString(16).padStart(2, '0');
