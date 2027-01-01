@@ -301,7 +301,7 @@ export function cubeAt(u, s, home, portrait, calm = false) {
   return p;
 }
 // It is the protagonist: larger where the camera stands far off, never at the boundaries.
-export const size = (u) => 1 + 0.3 * smooth(0.4, 1.8, u) * (1 - smooth(3.0, 4.4, u))
+export const size = (u) => 1 + 0.5 * smooth(0.4, 1.8, u) * (1 - smooth(3.0, 4.4, u))
   + 0.35 * smooth(10.9, 12.4, u) * (1 - smooth(14.4, 16.0, u));
 
 // Flattened by the landing, and back.

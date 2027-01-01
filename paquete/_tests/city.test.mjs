@@ -185,7 +185,7 @@ test('lights cut, a held beat, then the fall', () => {
   assert.ok(roofOf(middle, IMPACT) < GROUND + STUMP + 1);
   assert.equal(size(0), 1);
   assert.equal(size(18), 1);
-  assert.ok(size(2) > 1.25 && size(13) > 1.25);
+  assert.ok(size(2) > 1.4 && size(13) > 1.3);
 });
 
 test('no two tags touch, and each stays on the screen', () => {
