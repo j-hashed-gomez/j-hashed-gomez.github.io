@@ -3,12 +3,13 @@
 // queue with the priority you give it, and waits its turn while the other reels run.
 // Everything drawn here is a function of the frame.
 import { makeForm } from '../core/form.js';
-import { shotAt } from '../core/path.js';
+import { shotAt, pointAt, stageCoord } from '../core/path.js';
 import { clamp, lerp, smooth, monotone } from '../core/math.js';
 import { CHOICE_FROM, AUTO, FLOOR, DRIVE, ASCII, EBCDIC, STATION, THUD, station, drives, banks, startOf, jobsAhead, translated, LAST_BYTE } from './02-mainframe.plan.js';
 import { createArt, PORTRAIT_LIFT, WIDE_LIFT } from './02-mainframe.art.js';
 import { createConsole } from './02-mainframe.console.js';
 import { createSound } from './02-mainframe.sound.js';
+import { keepInFrame } from './01-02.handover.js';
 
 // (surge: how much the lens splits the colours while this world comes apart)
 const look = { bg: '000101', haze: '021009', key: 'a8ffc0', rim: '39ff7a', accent: '39ff7a', density: 0.03, surge: 0.003 };
@@ -274,7 +275,11 @@ export default function createScene(ctx) {
       U.uDesk.value.set(desk[0], desk[1], desk[2]);
       const wave = !calm && start !== null && u >= start ? u - start : -1;
 
-      const cube = cubeAt(frame, u, choice, at, shots);
+      let cube = cubeAt(frame, u, choice, at, shots);
+      // (arriving from 1986 the camera is ahead of the packet: see 01-02.handover.js)
+      const home = pointAt(stageCoord(frame.t));
+      const kept = keepInFrame(camera, home.map((v, i) => v + cube[i]), engineShot(frame), frame.t);
+      cube = cube.map((v, i) => v + kept[i]);
       // (a short screen has little room over the console: there it is smaller while it asks)
       const small = short ? 1 - 0.26 * smooth(0.6, 2.0, u) * (1 - (choice === null ? 0 : smooth(at, at + 0.9, u))) * (1 - smooth(12, 14, u)) : 1;
       U.uCube.value.set(...cube);
