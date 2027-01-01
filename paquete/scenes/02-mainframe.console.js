@@ -1,11 +1,11 @@
 // The operator's screen: the batch queue in green phosphor, drawn on a canvas and put on the
 // glass of the terminal, with real buttons laid over its three choices so that they can be
 // clicked, tapped and reached with Tab. Also the job plates on the drives.
-import { DRIVE, FLOOR, OWN, CHOICE_FROM, PRIORITIES, RELEASE, LAST_BYTE, jobsAhead, queueAt, clockAt } from './02-mainframe.plan.js';
+import { DRIVE, FLOOR, OWN, CHOICE_FROM, PRIORITIES, RELEASE, LAST_BYTE, DEADLINE, jobsAhead, queueAt, clockAt, startsAt } from './02-mainframe.plan.js';
 
 export const SCREEN = {
   es: {
-    title: 'PLAN BATCH DE LA NOCHE', job: 'TRABAJO', prty: 'PRTY', after: 'TRAS', state: 'ESTADO',
+    title: 'BATCH · TOPE', job: 'TRABAJO', prty: 'PRTY', after: 'TRAS', start: 'INICIO', state: 'ESTADO',
     run: 'EJECUTANDO', wait: 'EN COLA', held: 'RETENIDO', end: 'TERMINADO',
     ask: 'PRIORIDAD PARA JOSEGET', choices: ['ALTA', 'NORMAL', 'BAJA'], ahead: (n) => (n ? `${n} DELANTE` : 'EL SIGUIENTE'),
     queued: (n) => (n ? `JOSEGET EN COLA · ${n} DELANTE` : 'JOSEGET ES EL SIGUIENTE'), active: 'JOSEGET EN EJECUCIÓN',
@@ -13,7 +13,7 @@ export const SCREEN = {
     group: 'Prioridad de tu trabajo en la cola',
   },
   en: {
-    title: 'NIGHT BATCH SCHEDULE', job: 'JOB', prty: 'PRTY', after: 'AFTER', state: 'STATUS',
+    title: 'BATCH · DEADLINE', job: 'JOB', prty: 'PRTY', after: 'AFTER', start: 'START', state: 'STATUS',
     run: 'EXECUTING', wait: 'QUEUED', held: 'HELD', end: 'ENDED',
     ask: 'PRIORITY FOR JOSEGET', choices: ['HIGH', 'NORMAL', 'LOW'], ahead: (n) => (n ? `${n} AHEAD` : 'RUNS NEXT'),
     queued: (n) => (n ? `JOSEGET QUEUED · ${n} AHEAD` : 'JOSEGET RUNS NEXT'), active: 'JOSEGET EXECUTING',
@@ -26,8 +26,9 @@ const FONT = 'ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace';
 
 // Where the three choices sit on the canvas, as [x, y, w, h] in its pixels.
 export const layoutOf = (portrait) => {
-  const W = portrait ? 800 : 1024, H = portrait ? 695 : 604;
-  const pad = portrait ? 30 : 42, gap = portrait ? 16 : 24;
+  // (a phone gets fewer pixels across and no AFTER column, so that the rows can be read)
+  const W = portrait ? 700 : 1024, H = portrait ? 680 : 604;
+  const pad = portrait ? 24 : 42, gap = portrait ? 14 : 24;
   const w = (W - pad * 2 - gap * 2) / 3, h = portrait ? 134 : 108;
   const y = H - h - (portrait ? 92 : 80);
   return { W, H, pad, buttons: [0, 1, 2].map((i) => [pad + i * (w + gap), y, w, h]) };
@@ -38,7 +39,7 @@ export function screenState({ u, choice, at, lang, portrait, focus }) {
   const rows = queueAt(u, choice, at);
   const own = rows.findIndex((r) => r.name === OWN);
   return {
-    lang, portrait, rows, choice, focus: choice === null ? focus : 0,
+    lang, portrait, rows, choice, starts: startsAt(choice, at), focus: choice === null ? focus : 0,
     clock: clockAt(u, choice, at),
     live: u >= CHOICE_FROM && choice === null,
     released: choice !== null && u >= Math.max(at, CHOICE_FROM) + RELEASE,
@@ -65,17 +66,18 @@ export function drawScreen(g, state) {
     g.shadowBlur = 0;
   };
   const rule = (y) => { g.fillStyle = green(0.35); g.fillRect(pad, y, W - pad * 2, 2); };
-  const size = p ? 32 : 33, line = p ? 46 : 42;
-  text(s.title, pad, p ? 46 : 42, p ? 31 : 32, 0.95);
+  const size = p ? 35 : 32, line = p ? 47 : 42;
+  text(`${s.title} ${DEADLINE}`, pad, p ? 46 : 42, p ? 31 : 32, 0.95);
   text(state.clock, W - pad, p ? 46 : 42, p ? 30 : 32, 0.75, 'right', 400);
   rule(p ? 72 : 66);
   let y = p ? 102 : 94;
   // order, the chain of dependencies, job, priority, predecessor, status
-  const node = p ? 60 : 82, step = p ? 22 : 28;
-  const col = { job: p ? 98 : 134, prty: W * (p ? 0.375 : 0.36), after: W * (p ? 0.43 : 0.43), state: W - pad };
+  const node = p ? 54 : 82, step = p ? 20 : 28;
+  const col = p ? { job: 86, prty: 290, start: 326, state: W - pad } : { job: 134, prty: 362, after: 406, start: 586, state: W - pad };
   text(s.job, col.job, y, size * 0.68, 0.5);
   text(s.prty, col.prty, y, size * 0.68, 0.5, 'center');
-  text(s.after, col.after, y, size * 0.68, 0.5);
+  if (!p) text(s.after, col.after, y, size * 0.68, 0.5);
+  text(s.start, col.start, y, size * 0.68, 0.5);
   text(s.state, col.state, y, size * 0.68, 0.5, 'right');
   y += line * 0.9;
   const top = y;
@@ -110,7 +112,8 @@ export function drawScreen(g, state) {
     text(String(state.rows.indexOf(row) + 1), pad, y, size * 0.8, alpha * 0.85);
     ink(row.name, col.job, 'left');
     ink(row.prty === null ? '--' : String(row.prty).padStart(2, '0'), col.prty, 'center');
-    ink(row.after ?? '-', col.after, 'left');
+    if (!p) ink(row.after ?? '-', col.after, 'left');
+    ink(row.state === 'held' && state.choice === null ? '--:--' : state.starts[row.name], col.start, 'left');
     ink(s[row.state], col.state, 'right');
     y += line;
   }

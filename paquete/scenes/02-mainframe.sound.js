@@ -1,7 +1,7 @@
 // The night shift, all synthesised: the fans and the reels, a tick for every byte the head
 // writes, keys, relays, a chain printer and, at the end, panels coming off their hinges.
 // Events fire as the scene's clock passes them; only the reel motors are a standing voice.
-import { BYTE_TIMES, CHOICE_FROM, OWN, schedule, startOf, spin } from './02-mainframe.plan.js';
+import { BYTE_TIMES, CHOICE_FROM, OWN, THUD, schedule, startOf, spin } from './02-mainframe.plan.js';
 
 export function createSound() {
   let last = null;
@@ -121,6 +121,9 @@ export function createSound() {
         const runs = schedule(choice, at);
         for (const j of runs) if (Number.isFinite(j.from) && j.name !== OWN && passed(j.from)) spinUp(graph, 0.45);
         const start = startOf(choice, at);
+        // the cartridge: a slide, then home with a thud
+        if (passed(start - 0.1)) grit(graph, 0, 'bandpass', 1400, 2600, 0.45, 0.05, 2, 0.2);
+        if (passed(start + THUD)) { relay(graph, 0, 0.22); tone(graph, 0.01, 110, 48, 0.3, 0.22, 'sine'); }
         if (passed(start)) {
           spinUp(graph, 1.3);
           tone(graph, 0, 62, 31, 1.6, 0.3, 'sine', 0.01);

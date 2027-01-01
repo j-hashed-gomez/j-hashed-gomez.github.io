@@ -4,8 +4,8 @@
 // Everything drawn here is a function of the frame.
 import { makeForm } from '../core/form.js';
 import { shotAt } from '../core/path.js';
-import { lerp, smooth, monotone } from '../core/math.js';
-import { CHOICE_FROM, AUTO, FLOOR, DRIVE, ASCII, EBCDIC, drives, banks, startOf, jobsAhead, translated, LAST_BYTE } from './02-mainframe.plan.js';
+import { clamp, lerp, smooth, monotone } from '../core/math.js';
+import { CHOICE_FROM, AUTO, FLOOR, DRIVE, ASCII, EBCDIC, STATION, THUD, station, drives, banks, startOf, jobsAhead, translated, LAST_BYTE } from './02-mainframe.plan.js';
 import { createArt, PORTRAIT_LIFT, WIDE_LIFT } from './02-mainframe.art.js';
 import { createConsole } from './02-mainframe.console.js';
 import { createSound } from './02-mainframe.sound.js';
@@ -20,9 +20,10 @@ const look = { bg: '000101', haze: '021009', key: 'a8ffc0', rim: '39ff7a', accen
 const WIDE = {
   queue: [[-2.4, 6.4, 10.4], [6.6, -0.6, -12], 44],
   drive: [[-0.8, 2.3, 10.2], [-4.9, 1.4, -2.4], 46],
-  wall: [[-7.4, 8.8, 11.4], [-4, 3.0, -32], 37],
+  // beyond your machine, with nothing between: the request stands clear on the far wall
+  wall: [[-1.5, 5.5, -6], [-4, 10.1, -32], 45],
   // back down to your machine, to see its doors and its neighbours' come off
-  leave: [[-1.0, 2.6, 11.8], [-6.4, 1.9, -5], 48],
+  leave: [[0.6, 6.2, 8.4], [-4.4, 1.4, -8], 50],
 };
 const RIGS = {
   wide: {
@@ -37,13 +38,15 @@ const RIGS = {
     hall: [[-3.6, [-0.6, -2.6, 13], [-2.4, 3.6, -8], 50], [0, [-0.8, -2.45, 12], [-2.3, 3.4, -6], 50], [2.4, [-1.6, -1.6, 10.4], [-2.3, 0.8, -2], 45],
       [4.8, [-2.3, -1.0, 9.6], [-2.3, -2.55, 0], 45], [14, [-2.25, -1.0, 9.5], [-2.3, -2.55, 0], 45]],
     ...WIDE,
+    // (little height: framed a touch higher, so that the first line of the request is not cut)
+    wall: [[-1.5, 5.5, -6], [-4, 10.9, -32], 45],
   },
   tall: {
     hall: [[-3.6, [0, -2.4, 17], [0, 2.2, -5], 58], [0, [0, -2.1, 15.5], [0, 2.0, -4], 58], [2.4, [0, -1, 14], [0, 0.3, -1], 54],
       [4.8, [0, 0.4, 14.2], [0, -1.55, 0], 52], [14, [0, 0.5, 14], [0, -1.55, 0], 52]],
     queue: [[-2.5, 2.2, 16.5], [3.4, 0, -14], 56],
     drive: [[1.4, 2.2, 11.6], [0.4, 1.2, -4.4], 52],
-    wall: [[-1.5, 10.5, 17], [-1.2, 2.6, -32], 68],
+    wall: [[-0.2, 8, 0.5], [-0.2, 14.5, -32], 72],
     leave: [[0.8, 2.6, 13], [-0.8, 1.6, -5], 56],
   },
 };
@@ -107,11 +110,36 @@ export default function createScene(ctx) {
   // The shot the engine would take now, with the offset it uses to place the cube.
   const engineShot = (frame) => shotAt(frame.t, { calm: frame.calm, portrait: frame.camera.aspect < 1, aspect: frame.camera.aspect });
 
+  // Close on your cartridge drive, from above and a little to one side.
+  function slotShot(tall) {
+    const d = drives(portrait)[0];
+    const st = station(d, portrait);
+    const c = Math.cos(st.yaw), s = Math.sin(st.yaw);
+    const on = (x, y, z) => [st.x + c * x + s * z, FLOOR + y, st.z - s * x + c * z];
+    return tall ? [on(1.4, STATION.slot + 2.9, 7.4), on(0, STATION.slot + 0.2, 0.9), 46] : [on(2.1, STATION.slot + 2.0, 5.3), on(0, STATION.slot + 0.15, 0.9), 37];
+  }
+
   // The camera: the engine's own path on the way in and out, this scene's in between.
+  // The request on the far wall is full while the camera rests on it and low while it travels.
+  function wallLight(u, start, calm) {
+    const from = calm ? start - 0.5 : clamp(start + 2.4, 10.4, 11.2) - 0.5;
+    const rests = calm ? start + 4.2 : from + 1.15;
+    const travel = smooth(from, from + 0.5, u) * (1 - smooth(rests, rests + 0.6, u));
+    return 1 - 0.94 * Math.max(travel, calm ? smooth(13.8, 14.4, u) : smooth(13.0, 13.6, u));
+  }
+
+  // The room goes down while the camera moves among the drives (and for good as the shift
+  // ends): lit faces and rows of lamps sweeping past would shimmer.
+  function roomLight(u, start, calm) {
+    const travel = calm && start !== null ? smooth(start - 1.2, start - 0.5, u) * (1 - smooth(start + 4.6, start + 5.4, u)) : 0;
+    const down = Math.max(travel, calm ? smooth(13.8, 14.4, u) : smooth(13.0, 13.7, u));
+    return { hush: 1 - 0.75 * down, room: 1 - 0.6 * down };
+  }
+
   function direct(frame, u, choice, at, start) {
     const { camera, calm } = frame;
-    const weight = smooth(-0.7, 2.0, u) * (1 - smooth(14.0, 17.0, u));
-    if (weight <= 0) return;
+    const weight = smooth(-0.7, 2.0, u) * (1 - smooth(14.2, 17.0, u));
+    if (weight <= 0) return null;
     const tall = camera.aspect < 1;
     const kind = tall ? 'tall' : short ? 'short' : 'wide';
     const v = HALL[kind].map((c) => c(calm ? 6 : u));
@@ -120,24 +148,29 @@ export default function createScene(ctx) {
       const to = [...eye, ...aim, fov];
       for (let i = 0; i < 7; i++) v[i] = lerp(v[i], to[i], k);
     };
+    const at_ = { queue: 0, slot: 0, drive: 0, wall: 0, leave: 0 };
     if (start !== null) {
       const rig_ = RIGS[kind];
       if (calm) {
-        // (one unhurried move to your machine, and there it stays)
-        towards(rig_.drive, smooth(start - 0.1, start + 4, u));
+        // (two unhurried moves, back to your machine and over its top to the wall, and there
+        // it stays; straight across would brush past the drives)
+        towards(rig_.drive, (at_.drive = smooth(start - 0.6, start + 2.0, u)));
+        towards(rig_.wall, (at_.wall = smooth(start + 2.0, start + 4.8, u)));
       } else {
         // the jobs ahead of yours take their turn down the rank; with none, straight to yours
-        if (jobsAhead(choice)) towards(rig_.queue, smooth(at, at + 1.1, u));
-        towards(rig_.drive, smooth(start - 0.6, start + 0.7, u));
-        // then over the top of it, and a slow walk in towards the wall
-        const over = smooth(start + 1.2, start + 2.6, u);
-        towards(rig_.wall, over);
-        // a slow push that never stops while the scene is yours
-        const walk = Math.max(0, u - start) * over;
-        v[1] -= walk * 0.02;
-        v[2] -= walk * 0.14;
-        v[2] -= Math.max(0, u - start) * 0.22 * (1 - over);
-        towards(rig_.leave, smooth(11.8, 14.6, u));
+        if (jobsAhead(choice)) towards(rig_.queue, (at_.queue = smooth(at, at + 0.9, u)));
+        // close on the slot as your cartridge goes in
+        towards(slotShot(tall), (at_.slot = smooth(start - 0.8, start - 0.1, u)));
+        // your machine, large and at work
+        towards(rig_.drive, (at_.drive = smooth(start + 1.0, start + 1.8, u)));
+        // then past it to the wall, clear, and a slow push towards it
+        const wallAt = clamp(start + 2.4, 10.4, 11.2);
+        towards(rig_.wall, (at_.wall = smooth(wallAt, wallAt + 1.0, u)));
+        v[2] -= Math.max(0, u - start - 1.8) * 0.16 * at_.drive;
+        towards(rig_.leave, (at_.leave = smooth(13.0, 16.2, u)));
+        // the thud of the cartridge going home
+        const s = u - start - THUD;
+        if (s > 0 && s < 1) v[4] += 0.09 * Math.exp(-s * 7) * Math.sin(s * 38);
       }
     }
     // the same shot the engine took, to keep the visitor's own glance and its framing
@@ -159,6 +192,7 @@ export default function createScene(ctx) {
     camera.quaternion.copy(plain.quaternion).slerp(rig.quaternion, weight).multiply(glance);
     camera.fov = lerp(camera.fov, v[6], weight);
     camera.updateProjectionMatrix();
+    return at_;
   }
 
   // A point that shows at (x, y) of the screen, -1..1, at a distance from the camera.
@@ -170,20 +204,33 @@ export default function createScene(ctx) {
     return [spot.x - anchor[0], spot.y - anchor[1], spot.z - anchor[2]];
   }
 
-  // Where the packet rests: above the tape while it is read, out of the way once your answer is
-  // given, so that your machine has the frame, and back in its place to leave.
-  function cubeAt(frame, u, choice, at) {
+  // Where the packet rests: above the tape while it is read; then, once the tape is gone, placed
+  // by where it shows on screen, large and clear of the console, the wall and your machine; and
+  // back in its place to leave.
+  function cubeAt(frame, u, choice, at, shots) {
     const tall = frame.camera.aspect < 1;
     const up = (tall ? PORTRAIT_LIFT : WIDE_LIFT) * smooth(0.4, 2.0, u) * (1 - smooth(11.6, 13.4, u));
-    // (a short screen has no room above: there it steps aside to the right as well)
-    const low = !tall && short ? smooth(0.4, 2.0, u) * (1 - smooth(11.6, 13.4, u)) : 0;
-    // (further still once the tape is gone; the calm version holds the console's view from the start)
-    const beside = frame.calm ? 1 : smooth(LAST_BYTE - 0.2, LAST_BYTE + 0.6, u);
-    const home = [low * (0.9 + 1.5 * beside), up * (1 - 0.4 * low) - 1.7 * beside * low, 0];
-    const aside = choice === null ? 0 : smooth(at, at + 1.3, u) * (1 - smooth(12.2, 13.8, u));
-    if (aside <= 0) return home;
-    const to = tall ? seenAt(frame, 0.62, 0.56, 19) : seenAt(frame, 0.72, 0.44, 19);
-    return home.map((v, i) => lerp(v, to[i], aside));
+    const low = !tall && short ? smooth(0.4, 2.0, u) : 0;
+    let p = [low * 1.7, up * (1 - 0.92 * low), 0];
+    const to = (x, y, distance, k) => {
+      if (k <= 0) return;
+      const q = seenAt(frame, x, y, distance);
+      p = p.map((v, i) => lerp(v, q[i], k));
+    };
+    // (the calm version holds the console's view from the start)
+    const read = frame.calm ? 1 : smooth(LAST_BYTE - 0.2, LAST_BYTE + 0.7, u);
+    // (on a wide screen it is there while the tape is still being read: higher up it ran under
+    // the buttons of a small screen, and over the incoming end of the tape)
+    if (!tall) to(short ? 0.68 : 0.62, short ? 0.1 : 0.16, 13.5, smooth(0.4, 2.6, u));
+    if (shots && choice !== null) {
+      to(tall ? 0.45 : 0.55, tall ? 0.5 : 0.22, tall ? 15 : 13, shots.queue);
+      to(tall ? 0.56 : 0.64, tall ? -0.44 : 0.36, tall ? 15 : 12, shots.slot);
+      to(tall ? 0.56 : 0.5, tall ? 0.46 : 0.08, tall ? 14 : 12, shots.drive);
+      to(tall ? 0 : 0.86, tall ? -0.4 : -0.6, tall ? 15 : 11, shots.wall);
+      to(tall ? 0.5 : 0.5, tall ? 0.56 : -0.2, tall ? 15 : 13, shots.leave);
+    }
+    const home = smooth(14.2, 16.2, u);
+    return p.map((v) => lerp(v, 0, home));
   }
 
   return {
@@ -213,7 +260,7 @@ export default function createScene(ctx) {
       const start = choice === null ? null : startOf(choice, at);
       state = { u, choice, at, mix };
 
-      direct(frame, u, choice, at, start);
+      const shots = direct(frame, u, choice, at, start);
 
       const U = art.shared;
       U.uTime.value = calm ? frame.t * 0.3 : frame.t;
@@ -224,14 +271,16 @@ export default function createScene(ctx) {
       U.uDesk.value.set(desk[0], desk[1], desk[2]);
       const wave = !calm && start !== null && u >= start ? u - start : -1;
 
-      const cube = cubeAt(frame, u, choice, at);
+      const cube = cubeAt(frame, u, choice, at, shots);
+      // (a short screen has little room over the console: there it is smaller while it asks)
+      const small = short ? 1 - 0.26 * smooth(0.6, 2.0, u) * (1 - (choice === null ? 0 : smooth(at, at + 0.9, u))) * (1 - smooth(12, 14, u)) : 1;
       U.uCube.value.set(...cube);
 
-      art.update({ u, choice, at, quality: frame.quality ?? 2, calm, mix, wave, fade: smooth(-2.4, 0.8, u) });
+      art.update({ u, choice, at, lang, read: wallLight(u, start, calm), ...roomLight(u, start, calm), quality: frame.quality ?? 2, calm, mix, wave, fade: smooth(-2.4, 0.8, u) });
       screen.update({ u, choice, at, lang, power, mix, calm });
       // the cube holds the request in ASCII until the head has written each byte in EBCDIC
       const done = translated(u);
-      return { open: 0, cube, matter: frame.mix > 0, bytes: EBCDIC.map((b, i) => (i < done ? b : ASCII[i])) };
+      return { open: 0, cube, squash: [small, small], matter: frame.mix > 0, bytes: EBCDIC.map((b, i) => (i < done ? b : ASCII[i])) };
     },
 
     sound(next) {

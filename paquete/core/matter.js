@@ -89,7 +89,8 @@ void main() {
   } else if (g == 1) {
     // panels drop off their hinges flat into envelopes, in a domino run, take the air and
     // pour down into a river that bends away towards the next world
-    order = clamp((A.z + 10.0 - pa.z) / 44.0 + aSeed.y * 0.08, 0.0, 1.0); spread = 0.9;
+    // (late enough that the doors are seen to leave first)
+    order = 0.2 + 0.8 * clamp((A.z + 10.0 - pa.z) / 44.0 + aSeed.y * 0.08, 0.0, 1.0); spread = 0.9;
     float along = mix(min(pa.z, A.z - 1.0), pb.z, 0.45);
     float bend = sin(along * 0.085) * 3.2;
     float lane = (aSeed.z - 0.5) * (aSeed.z - 0.5) * sign(aSeed.z - 0.5) * 22.0;
@@ -231,6 +232,8 @@ void main() {
     vPx = wide / unit;
   }
 
+  // a thin panel seen edge on is a stray dash: while it is leaving its machine, it is not drawn so
+  if (g == 1) s *= mix(smoothstep(0.12, 0.45, abs(dot(turn(q, vec3(0.0, 1.0, 0.0)), normalize(cameraPosition - p)))), 1.0, h2);
   vec3 local = turn(q, position * s);
   vec4 world = vec4(p + local, 1.0);
   vNormal = turn(q, normal);

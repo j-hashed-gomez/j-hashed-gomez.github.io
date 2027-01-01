@@ -1,14 +1,15 @@
 // What scene 2 is drawn with: the cabinets and their fronts, the reels, the raised floor that
 // mirrors them, the tape that carries the bytes and the haze of a machine room at night.
 import { rng, clamp, smooth, lerp } from '../core/math.js';
-import { FLOOR, DRIVE, drives, banks, windowsOf, spin, loopAt, unhinge, tapeAt, ASCII, EBCDIC, LINES, parity, startOf, LAST_BYTE, OWN, SLOW, BYTE_TIMES, STATION, station, loading } from './02-mainframe.plan.js';
+import { FLOOR, DRIVE, drives, banks, windowsOf, spin, loopAt, unhinge, tapeAt, ASCII, EBCDIC, LINES, parity, startOf, LAST_BYTE, OWN, SLOW, BYTE_TIMES, STATION, station, loading, THUD, clockAt, schedule } from './02-mainframe.plan.js';
 
 const f = (n) => n.toFixed(4);
 // On a tall screen the cube rises this much, to leave the tape in the clear below it.
 export const PORTRAIT_LIFT = 1.75;
 export const REEL = { r: 0.73, x: 0.79, y: 6.72 }; // on a drive's front, y from the floor
 // The lamp wall at the end of the nave: top row (above the floor), pitch of lines and columns.
-export const WALL = { z: -32, top: 16.4, line: 3.1, column: 0.66 };
+// (on a tall screen the request stands higher still, over the machines that fill the sides)
+export const WALL = { z: -32, top: 22, tall: 27.5, line: 3.1, column: 0.66 };
 // On a wide screen the cube rises too while the tape is read, so that no byte hides behind it.
 export const WIDE_LIFT = 1.2;
 
@@ -37,6 +38,7 @@ vec3 point(vec3 at, vec3 colour, float reach, vec3 p, vec3 n) {
   float q = dot(d, d);
   return colour * max(dot(n, d / sqrt(q + 1e-4)) * 0.85 + 0.15, 0.0) / (1.0 + q / (reach * reach));
 }
+uniform float uRoom; // the light of the room, low while the camera travels
 vec3 lit(vec3 albedo, vec3 n, vec3 p, float gloss) {
   vec3 V = normalize(uCam - p);
   // a cold light high at the far end rims everything; a weak one from the viewer's side models it
@@ -50,7 +52,7 @@ vec3 lit(vec3 albedo, vec3 n, vec3 p, float gloss) {
   float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
   col += room(R) * gloss * (0.35 + fres * 2.2);
   col += CYAN * pow(max(dot(R, normalize(uCube - p)), 0.0), 40.0) * gloss * 0.35 / (1.0 + dot(uCube - p, uCube - p) * 0.05);
-  return col;
+  return uRoom * col;
 }
 vec3 fogged(vec3 col, vec3 p) {
   float d = length(p - uCam);
@@ -117,7 +119,7 @@ void main() {
   // (the desk and what stands beside the lens go first: the camera is about to fly there)
   // (the trays overhead lift away instead: going down they would cross the view)
   float lifts = step(1.5, iLoop.w);
-  float sunk = mix(smoothstep(0.34 + iData.y * 0.14, 0.6 + iData.y * 0.08, uMix), smoothstep(0.2, 0.4, uMix), min(iLoop.w, 1.0)) * (1.0 - lifts);
+  float sunk = mix(smoothstep(0.48 + iData.y * 0.08, 0.66 + iData.y * 0.06, uMix), smoothstep(0.26, 0.44, uMix), min(iLoop.w, 1.0)) * (1.0 - lifts);
   w.y -= max(1.0 - risen, sunk) * (iPos.y + iSize.y * big * 0.5 - FLOOR + 0.3);
   w.y += lifts * smoothstep(0.03, 0.34, uMix) * 24.0;
   vP = w;
@@ -135,6 +137,7 @@ varying vec3 vP, vN, vL, vLN, vSize;
 varying vec4 vData, vLoop;
 varying float vType, vApart;
 uniform sampler2D uGlyphs;
+uniform float uTop, uRead, uHush;
 
 float boxd(vec2 p, vec2 half_, float r) { vec2 q = abs(p) - half_ + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 // the width of a pixel on this face, taken once at the top: a derivative asked for inside a
@@ -260,7 +263,7 @@ void main() {
 
   // behind a door that has come off: the inside of the machine, cards on their shelves
   if (type == 0 && front && vData.w > 0.5) {
-    float k = clamp((uMix - 0.03) * 1.5 - (vData.w - 1.0) * 0.36, 0.0, 1.0);
+    float k = clamp((uMix - 0.02 - (vData.w - 1.0) * 0.22) * 1.55, 0.0, 1.0);
     float inside = smoothstep(0.0, 0.05, k) * fill(boxd(vec2(x, Y - 3.05), vec2(vSize.x * 0.5 - 0.1, 2.55), 0.04));
     float shelf = fill(abs(fract(Y / 0.85) - 0.5) * 0.85 - 0.04);
     float card = step(0.42, hash(vec2(floor(x * 7.0), floor(Y / 0.85)) + vData.x * 23.0)) * fill(abs(fract(x * 7.0) - 0.5) / 7.0 - 0.04) * (1.0 - shelf);
@@ -287,8 +290,8 @@ void main() {
     // The far wall: a front panel as tall as the nave. Dark lamps wait until your job runs;
     // then it shows the request itself, a column of lamps for every byte of it (the eight
     // bits, the lowest at the foot, and above them the parity), one row of columns per line.
-    float line = floor((${f(WALL.top)} - Y) / ${f(WALL.line)});
-    float inLine = (${f(WALL.top)} - Y) / ${f(WALL.line)} - line;
+    float line = floor((uTop - Y) / ${f(WALL.line)});
+    float inLine = (uTop - Y) / ${f(WALL.line)} - line;
     float column = floor(x / ${f(WALL.column)} + 15.5);
     float cell = fract(x / ${f(WALL.column)} + 15.5) - 0.5;
     float rows = (1.0 - inLine) * 13.2; // nine lamps from the foot, the character above them
@@ -328,43 +331,51 @@ void main() {
       }
     } else {
       // either side of the panel, the ordinary blinking racks
-      float bay = fill(abs(fract(x / 2.6 + 0.5) - 0.5) * 2.6 - 1.12) * step(10.9, abs(x)) * step(1.2, Y) * step(Y, 17.0) * step(0.3, fract(Y / 1.45));
+      float bay = fill(abs(fract(x / 2.6 + 0.5) - 0.5) * 2.6 - 1.12) * step(10.9, abs(x)) * step(1.2, Y) * step(Y, 22.0) * step(0.3, fract(Y / 1.45));
       glow += lamps(vec2(x, Y), vec2(0.22, 0.2), vec2(0.075, 0.06), vData.x, 0.18 + (woken >= 0.0 ? 0.5 : 0.0)) * bay * 0.4;
     }
     glow += GREEN * 0.012 * exp(-length(vec2(x, (Y - 9.0) * 1.2)) * 0.11) * (1.0 + uWake * 3.0);
+    glow *= uRead; // low while the camera travels: a thousand lamps sliding by would shimmer
   }
 
   if (type == 4) {
-    // a data cartridge: a squat square shell of dark plastic, a paper label, a ridged grip
-    albedo = vec3(0.075, 0.085, 0.09) * (0.9 + 0.2 * grain);
-    gloss = 0.7;
-    vec2 q = vLN.y > 0.9 ? vec2(vL.x, vL.z) : vec2(vL.x + vL.z, vL.y);
+    // a data cartridge: a squat square shell of dark plastic, a paper label, one reel hub and
+    // the orange tab that protects it from writing
+    albedo = vec3(0.105, 0.115, 0.125) * (0.9 + 0.2 * grain);
+    gloss = 0.8;
+    float arris4 = 1.0 - max(abs(vLN.x), max(abs(vLN.y), abs(vLN.z)));
     if (vLN.y > 0.9) {
-      float label_ = fill(boxd(q - vec2(0.0, 0.08), vec2(vSize.x * 0.34, vSize.z * 0.24), 0.03));
-      albedo = mix(albedo, vec3(0.42, 0.36, 0.22), label_);
-      albedo *= 1.0 - 0.8 * label_ * fill(abs(q.y - 0.08) - 0.02) * step(abs(q.x), vSize.x * 0.26);
-      albedo *= 1.0 - 0.6 * fill(abs(fract(q.y * 12.0) - 0.5) / 12.0 - 0.015) * step(vSize.z * 0.24, -q.y);
+      vec2 q = vL.xz / vSize.x;
+      float label_ = fill((boxd(q - vec2(0.0, 0.23), vec2(0.38, 0.17), 0.03)) * vSize.x);
+      float hub = length(q - vec2(0.0, -0.18));
+      albedo = mix(albedo, vec3(0.5, 0.43, 0.27), label_);
+      albedo *= 1.0 - 0.8 * label_ * fill((abs(q.y - 0.24) - 0.018) * vSize.x) * step(abs(q.x), 0.3);
+      albedo *= 1.0 - 0.75 * fill((abs(hub - 0.17) - 0.022) * vSize.x);
+      albedo = mix(albedo, vec3(0.3, 0.33, 0.32), fill((hub - 0.07) * vSize.x));
+      glow += vec3(0.02, 0.017, 0.008) * label_;
     } else if (vLN.z > 0.9) {
-      float label_ = fill(boxd(vec2(vL.x, vL.y), vec2(vSize.x * 0.36, vSize.y * 0.28), 0.02));
-      albedo = mix(albedo, vec3(0.42, 0.36, 0.22), label_);
-      glow += vec3(0.03, 0.025, 0.012) * label_;
+      float label_ = fill(boxd(vec2(vL.x + vSize.x * 0.08, vL.y), vec2(vSize.x * 0.3, vSize.y * 0.3), 0.02));
+      float tab = fill(boxd(vec2(vL.x - vSize.x * 0.36, vL.y), vec2(vSize.x * 0.07, vSize.y * 0.22), 0.01));
+      albedo = mix(albedo, vec3(0.5, 0.43, 0.27), label_);
+      albedo = mix(albedo, vec3(0.7, 0.22, 0.02), tab);
+      glow += vec3(0.05, 0.04, 0.018) * label_ + vec3(0.12, 0.035, 0.0) * tab;
     }
-    glow += GREEN * 0.05 * smoothstep(0.02, 0.3, 1.0 - max(abs(vLN.x), max(abs(vLN.y), abs(vLN.z))));
+    glow += vec3(0.07, 0.3, 0.17) * smoothstep(0.02, 0.3, arris4);
   }
 
   if (type == 5 && front) {
     // the cartridge drive: a slot with its lip lit, two lamps
-    float slot_ = boxd(vec2(vL.x, vL.y + 0.04), vec2(0.56, 0.15), 0.04);
+    float slot_ = boxd(vec2(vL.x, vL.y), vec2(0.7, 0.19), 0.04);
     albedo = mix(albedo, vec3(0.24, 0.27, 0.26), fill(slot_ - 0.07));
     albedo = mix(albedo, vec3(0.001), fill(slot_));
-    glow += mix(GREEN * 0.25, AMBER * 1.6, vData.z) * fill(abs(slot_ - 0.035) - 0.012);
-    glow += GREEN * 0.9 * fill(length(vec2(vL.x + 0.7, vL.y - 0.24)) - 0.045);
-    glow += AMBER * (0.1 + 1.6 * vData.z) * fill(length(vec2(vL.x + 0.56, vL.y - 0.24)) - 0.045);
-    for (int k = 0; k < 4; k++) albedo *= 1.0 - 0.7 * fill(abs(vL.y + 0.25 + float(k) * 0.045) - 0.008) * step(abs(vL.x), 0.7);
+    glow += mix(GREEN * 0.25, AMBER * 2.2, vData.z) * fill(abs(slot_ - 0.035) - 0.016);
+    glow += GREEN * 0.9 * fill(length(vec2(vL.x + 0.78, vL.y - 0.29)) - 0.045);
+    glow += AMBER * (0.1 + 1.6 * vData.z) * fill(length(vec2(vL.x + 0.66, vL.y - 0.29)) - 0.045);
+    for (int k = 0; k < 4; k++) albedo *= 1.0 - 0.7 * fill(abs(vL.y + 0.27 + float(k) * 0.035) - 0.006) * step(abs(vL.x), 0.7);
   }
 
   // leaving, the lamps and the wall go down: what flies is paper, not a thousand small lights
-  float dusk = 1.0 - 0.88 * smoothstep(0.0, 0.3, uMix);
+  float dusk = min(uHush, 1.0 - 0.75 * smoothstep(0.1, 0.45, uMix));
   glow *= dusk;
   vec3 col = lit(albedo, nn, vP, gloss * dusk) + glow;
   // rim: the arrises catch a faint green line, as far as the light reaches
@@ -393,7 +404,7 @@ void main() {
   float k = clamp(uMix * 1.9 - iTurn.w * 0.9, 0.0, 1.0);
   vec3 w = iAt.xyz + (vec3(c, 0.0, -s) * position.x + vec3(0.0, position.y, 0.0)) * ${f(REEL.r)} * iBig;
   float risen = smoothstep(-2.2 + iTurn.w * 1.2, 0.2 + iTurn.w * 1.2, uArrive);
-  float sunk = mix(smoothstep(0.34 + iTurn.w * 0.14, 0.6 + iTurn.w * 0.08, uMix), smoothstep(0.2, 0.4, uMix), iEarly);
+  float sunk = mix(smoothstep(0.48 + iTurn.w * 0.08, 0.66 + iTurn.w * 0.06, uMix), smoothstep(0.26, 0.44, uMix), iEarly);
   w.y -= max(1.0 - risen, sunk) * 20.0;
   vN = vec3(s, 0.0, c);
   vUv = position.xy; vP = w; vTurn = vec4(iTurn.xyz, k); vHot = iHot;
@@ -493,74 +504,182 @@ void main() {
   vec3 V = normalize(uCam - vP);
   float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
   float mirror = clamp(0.16 + fres * 0.45 + (wear - 0.5) * 0.14, 0.0, 0.6) * (1.0 - seam);
-  float away = smoothstep(55.0, 38.0, length(vP.xz - vec2(0.0, -10.0))) * (1.0 - smoothstep(0.5, 0.74, uMix));
+  float away = smoothstep(55.0, 38.0, length(vP.xz - vec2(0.0, -10.0))) * (1.0 - smoothstep(0.58, 0.74, uMix));
   gl_FragColor = vec4(col, (1.0 - mirror * (1.0 - smoothstep(0.0, 0.5, uMix) * 0.5)) * away);
 }`;
 
 // ---------- the doors that come off ----------
+// Each leaf swings open on its hinge, parts into four, and each quarter folds into an envelope
+// that drops away to the river: the same paper as the river of mail of the next world.
 const DOOR_VERT = /* glsl */`
-attribute vec4 iHinge, iDoor; // hinge: position and yaw. door: width, height, side, order
+#define FLOOR ${f(FLOOR)}
+attribute vec4 iHinge, iDoor, iSeg; // hinge: position, yaw. door: width, height, side, order. seg: which, two dice, paper
+attribute float aPart;              // 0 the body, 1 the closing flap
 uniform float uMix, uCalm;
-varying vec2 vUv;
-varying vec3 vP;
-varying vec3 vState; // folded, gone, pixel fade
-varying vec2 vSize;
+varying vec2 vUv, vAt;
+varying vec3 vP, vN;
+varying vec3 vState; // paper, seen, part
+varying float vPaper;
+vec3 spinX(vec3 v, float a) { return vec3(v.x, v.y * cos(a) - v.z * sin(a), v.y * sin(a) + v.z * cos(a)); }
+vec3 spinY(vec3 v, float a) { return vec3(v.x * cos(a) + v.z * sin(a), v.y, -v.x * sin(a) + v.z * cos(a)); }
+vec3 spinZ(vec3 v, float a) { return vec3(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a), v.z); }
 void main() {
   float w = iDoor.x, h = iDoor.y, side = iDoor.z, order = iDoor.w;
-  float k = clamp((uMix - 0.03) * 1.5 - order * 0.36, 0.0, 1.0);
+  float k = clamp((uMix - 0.02 - order * 0.22) * 1.55, 0.0, 1.0);
+  float open_ = smoothstep(0.0, 0.2, k) * 1.7 * (1.0 - uCalm);
+  // the top quarter lets go first
+  float mine = clamp((k - 0.2 - iSeg.x * 0.05 - iSeg.y * 0.04) / 0.62, 0.0, 1.0) * (1.0 - uCalm);
+  float fold = smoothstep(0.0, 0.3, mine);
+  float go = smoothstep(0.1, 1.0, mine);
+  float wide = 1.3 + 0.45 * iSeg.z;
+  vec2 size = mix(vec2(w, h / 4.0 - 0.04), vec2(wide, wide * 0.66), fold);
+  vec3 local = vec3(position.xy * size, 0.0);
+  float belly = (0.12 + 0.1 * iSeg.y) * fold;
+  float slope = 0.0;
+  if (aPart < 0.5) {
+    local.z = belly * (0.25 - position.x * position.x) * 2.0;
+    slope = -4.0 * position.x * belly / size.x;
+  } else {
+    // the flap: standing up off the top edge while the paper is open, then it comes down
+    float down = (0.5 - position.y) * size.y;
+    float a = 3.14159 * (1.0 - smoothstep(0.25, 0.75, mine));
+    local.y = size.y * 0.5 - cos(a) * down;
+    local.z = sin(a) * down + 0.03 + belly * (0.25 - position.x * position.x) * 2.0;
+    local.xy = mix(vec2(local.x, size.y * 0.5), local.xy, fold);
+  }
+  vec3 normal_ = normalize(vec3(-slope, 0.0, 1.0));
+  // on its leaf, swung out about the hinge
   float c = cos(iHinge.w), s = sin(iHinge.w);
   mat3 yaw = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
-  float open_ = smoothstep(0.02, 0.3, k) * 1.9 * (1.0 - uCalm);
-  float along = position.x + 0.5;
-  vec3 home = iHinge.xyz + yaw * vec3(-side * w * along * cos(open_), position.y * h, w * along * sin(open_));
-  vec3 middle = iHinge.xyz + yaw * vec3(-side * w * 0.5 * cos(open_), 0.0, w * 0.5 * sin(open_));
-  vec4 seen = modelViewMatrix * vec4(home, 1.0);
-  vec4 heart = modelViewMatrix * vec4(middle, 1.0);
-  float fly = smoothstep(0.24, 0.68, k) * (1.0 - uCalm);
-  float fold = smoothstep(0.34, 0.6, k) * (1.0 - uCalm);
-  float away = smoothstep(0.7, 1.0, k);
-  // past the lens at either edge, then down and off towards the river
-  float near = 6.5 + order * 2.0;
-  vec3 lens = vec3(side * near / projectionMatrix[0][0] * (0.62 + 0.28 * fract(order * 7.3)), (fract(order * 3.7) - 0.45) * near / projectionMatrix[1][1] * 1.3, -near);
-  vec3 river = vec3(side * 3.0, -5.0, -34.0);
-  vec3 at = mix(mix(heart.xyz, lens, fly), river, away * away);
-  // folded to an envelope, turning gently in the air
-  float a = (fract(order * 11.0) - 0.5) * 1.2 * fold + side * away;
-  vec2 env = vec2(position.x * side, position.y) * vec2(1.55, 1.0);
-  vec3 flat_ = vec3(env.x * cos(a) - env.y * sin(a), env.x * sin(a) + env.y * cos(a), env.x * 0.25 * side);
-  // (smaller as it comes to the lens, and smaller still on a narrow screen: none of them fills it)
-  float room_ = clamp(2.4 / projectionMatrix[0][0], 0.5, 1.0);
-  vec3 p = at + mix((seen.xyz - heart.xyz) * mix(1.0, 0.45 * room_, fly), flat_ * room_, fold) * (1.0 - away * 0.6);
-  vUv = vec2(position.x + 0.5, position.y + 0.5);
-  vP = home;
-  vState = vec3(fold, away, uCalm * smoothstep(0.0, 0.4, k));
-  vSize = vec2(w, h);
-  gl_Position = projectionMatrix * vec4(p, 1.0);
+  vec3 across = vec3(-side * cos(open_), 0.0, sin(open_));
+  vec3 out_ = vec3(side * sin(open_), 0.0, cos(open_));
+  float quarter = h * (0.375 - iSeg.x * 0.25);
+  vec3 home = iHinge.xyz + yaw * (across * w * 0.5 + vec3(0.0, quarter, 0.0));
+  // on the leaf the sheet lies across it; loose, it turns and tumbles
+  float tumble = go * go;
+  vec3 onLeaf = across * (-side) * local.x + vec3(0.0, local.y, 0.0) + out_ * local.z;
+  vec3 nLeaf = across * (-side) * normal_.x + out_ * normal_.z;
+  vec3 loose = spinY(spinX(spinZ(local, (iSeg.y - 0.5) * 2.4 * go), -1.25 * tumble + (iSeg.z - 0.5) * 1.4 * go), (iSeg.z - 0.5) * 2.6 * go + 0.5 * sin(go * 6.0 + iSeg.y * 9.0));
+  vec3 nLoose = spinY(spinX(spinZ(normal_, (iSeg.y - 0.5) * 2.4 * go), -1.25 * tumble + (iSeg.z - 0.5) * 1.4 * go), (iSeg.z - 0.5) * 2.6 * go + 0.5 * sin(go * 6.0 + iSeg.y * 9.0));
+  // off the hinge, a moment's lift, and then its own weight takes it down the nave to the river
+  vec3 front = yaw * out_;
+  vec3 p1 = home + front * (1.6 + iSeg.y) + vec3(0.0, 0.9 * iSeg.z, -0.5);
+  vec3 p3 = vec3((iSeg.y - 0.5) * 9.0 + side, FLOOR + 0.4 + iSeg.z * 0.7, min(home.z, 0.0) - 24.0 - iSeg.z * 16.0);
+  vec3 p2 = vec3(mix(home.x, p3.x, 0.6), home.y * 0.4 + 0.4, mix(home.z, p3.z, 0.55));
+  float u = go * go * (3.0 - 2.0 * go) * 0.35 + go * go * 0.65, v = 1.0 - u;
+  vec3 at = v * v * v * home + 3.0 * v * v * u * p1 + 3.0 * v * u * u * p2 + u * u * u * p3;
+  float free_ = smoothstep(0.0, 0.25, mine);
+  vec3 p = at + yaw * mix(onLeaf, loose, free_);
+  vN = normalize(yaw * mix(nLeaf, nLoose, free_));
+  // none of them ever crowds the lens
+  vec4 heart = modelViewMatrix * vec4(at, 1.0);
+  vec4 seen = modelViewMatrix * vec4(p, 1.0);
+  float near = mix(1.0, smoothstep(4.0, 9.0, -heart.z), free_);
+  seen.xyz = heart.xyz + (seen.xyz - heart.xyz) * near;
+  vP = p;
+  vUv = vec2(position.x + 0.5, aPart < 0.5 ? position.y + 0.5 : (position.y + 0.08) / 0.58);
+  vAt = position.xy;
+  vPaper = iSeg.w;
+  vState = vec3(fold, (1.0 - smoothstep(0.82, 1.0, mine)) * (1.0 - uCalm * smoothstep(0.0, 0.4, k)) * step(0.001, near), aPart);
+  gl_Position = projectionMatrix * seen;
 }`;
 const DOOR_FRAG = /* glsl */`
 precision highp float;
 ${LIGHT}
-varying vec2 vUv;
-varying vec3 vP, vState;
-varying vec2 vSize;
+uniform sampler2D tPaper;
+varying vec2 vUv, vAt;
+varying vec3 vP, vN;
+varying vec3 vState;
+varying float vPaper;
 void main() {
-  vec2 p = (vUv - 0.5) * vSize;
   vec2 px = fwidth(vUv) + 1e-4;
-  float edge = min(min(vUv.x, 1.0 - vUv.x) / px.x, min(vUv.y, 1.0 - vUv.y) / px.y);
-  float rim = 1.0 - smoothstep(1.0, 3.5, edge);
-  float fold = vState.x;
-  // steel with its louvres, turning to manila with its flaps
-  float slats = smoothstep(0.35, 0.8, fract(p.y * 5.0)) * step(abs(vUv.y - 0.3), 0.14) * step(abs(vUv.x - 0.5), 0.34);
-  float inner = 1.0 - smoothstep(0.0, 0.03, abs(max(abs(p.x) - vSize.x * 0.5 + 0.2, abs(p.y) - vSize.y * 0.5 + 0.2)));
-  vec3 steel = lit(vec3(0.055, 0.082, 0.072) * (1.0 + slats * 1.6), vec3(0.0, 0.0, 1.0), vP, 0.5) + vec3(0.02, 0.13, 0.065) * inner + vec3(0.004, 0.02, 0.012);
-  float v = abs(vUv.y - (1.0 - min(vUv.x, 1.0 - vUv.x) * 1.1));
-  float low = abs(vUv.y - min(vUv.x, 1.0 - vUv.x) * 0.9);
-  float flap = max(1.0 - smoothstep(0.008, 0.03, v), (1.0 - smoothstep(0.006, 0.025, low)) * 0.6);
-  vec3 paper = vec3(0.20, 0.135, 0.055) * (0.8 + 0.25 * vUv.y) * (1.0 - flap * 0.6);
-  vec3 col = mix(fogged(steel, vP), paper, fold);
-  col += mix(vec3(0.08, 0.6, 0.27), vec3(0.34, 0.24, 0.1), fold) * rim;
-  gl_FragColor = vec4(col, (1.0 - smoothstep(0.75, 1.0, vState.y)) * (1.0 - vState.z));
+  float edge = 1.0 - smoothstep(0.5, 2.2, min(min(vUv.x, 1.0 - vUv.x) / px.x, (vState.z > 0.5 ? 1.0 : min(vUv.y, 1.0 - vUv.y)) / px.y));
+  // both sides are looked up everywhere, so that the mip level has its neighbours
+  float cell = floor(vPaper * 4.0);
+  vec2 at = clamp(vec2(vAt.x + 0.5, vAt.y + 0.5), 0.005, 0.995);
+  vec3 back = texture2D(tPaper, vec2((cell + at.x) / 4.0, (1.0 + at.y) / 2.0)).rgb;
+  vec3 front = texture2D(tPaper, vec2((cell + at.x) / 4.0, at.y / 2.0)).rgb;
+  bool near = gl_FrontFacing;
+  vec3 paper = near ? back : front;
+  if (vState.z > 0.5) paper = back * (near ? 1.06 : 0.8);
+  if (vState.x < 0.02 && vState.z > 0.5) discard;
+  vec3 n = normalize(vN);
+  vec3 V = normalize(uCam - vP);
+  if (dot(n, V) < 0.0) n = -n;
+  // the warm low light of the world it is going to, and a little of the room it leaves
+  float sun = max(dot(n, normalize(vec3(-0.35, 0.55, 0.75))), 0.0);
+  vec3 warm = paper * (vec3(0.07, 0.085, 0.08) + vec3(0.62, 0.45, 0.28) * sun);
+  warm *= 1.0 - edge * 0.55;
+  // on the door it is painted steel, with its louvres
+  float slats = smoothstep(0.35, 0.8, fract(vUv.y * 5.0)) * step(abs(vUv.x - 0.5), 0.34);
+  vec3 steel = lit(vec3(0.055, 0.082, 0.072) * (1.0 + slats * 1.4), n, vP, 0.5) + vec3(0.006, 0.03, 0.017) + vec3(0.06, 0.4, 0.19) * edge;
+  vec3 col = mix(fogged(steel, vP), warm, smoothstep(0.0, 0.6, vState.x));
+  gl_FragColor = vec4(col, vState.y);
 }`;
+
+// The paper of the next world's envelopes: backs with their flaps above, addressed fronts below.
+function paperAtlas(THREE) {
+  const c = document.createElement('canvas');
+  const W = 256, H = 170;
+  c.width = W * 4;
+  c.height = H * 2;
+  const g = c.getContext('2d');
+  const r = rng(808);
+  const scribble = (x, y, width) => {
+    g.strokeStyle = 'rgba(32,36,70,.72)';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let s = 0; s < width; s += 6) g.lineTo(x + s + r() * 4, y + (r() - 0.5) * 8 * (s % 36 < 28 ? 1 : 0));
+    g.stroke();
+  };
+  ['#e8dec8', '#c6975f', '#d9e0e6', '#eadfc4'].forEach((paper, n) => {
+    const x = n * W;
+    g.fillStyle = paper;
+    g.fillRect(x, 0, W, H);
+    g.strokeStyle = 'rgba(60,40,20,.4)';
+    g.lineWidth = 3;
+    g.beginPath(); g.moveTo(x, H); g.lineTo(x + W * 0.42, H * 0.46); g.lineTo(x + W * 0.58, H * 0.46); g.lineTo(x + W, H); g.stroke();
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + W / 2, H * 0.6); g.lineTo(x + W, 0); g.stroke();
+    g.fillStyle = ['#efe6d2', '#c99d68', '#dbe3ea', '#e4d3b0'][n];
+    g.fillRect(x, H, W, H);
+    if (n === 2) {
+      for (let k = 0; k < 15; k++) {
+        g.fillStyle = k % 2 ? '#b8434a' : '#35558f';
+        g.fillRect(x + k * 18, H, 10, 11);
+        g.fillRect(x + k * 18, H * 2 - 11, 10, 11);
+      }
+    }
+    g.fillStyle = '#f7f0dd';
+    g.fillRect(x + W - 62, H + 20, 44, 52);
+    g.fillStyle = ['#3b6ea8', '#a84a3b', '#4f7d4a', '#8a5aa0'][n];
+    g.fillRect(x + W - 57, H + 25, 34, 42);
+    scribble(x + 70, H + 102, 130);
+    scribble(x + 70, H + 122, 96);
+    scribble(x + 70, H + 142, 110);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+// A sheet (in strips, so that it can bulge) and its closing flap.
+function sheet(THREE) {
+  const body = new THREE.PlaneGeometry(1, 1, 8, 1);
+  const pos = [...body.attributes.position.array], part = new Array(body.attributes.position.count).fill(0), index = [...body.index.array];
+  const base = part.length, n = 8;
+  for (let i = 0; i <= n; i++) {
+    const x = -0.5 + i / n;
+    pos.push(x, 0.5, 0, x, 0.5 - 0.58 * (1 - Math.abs(x) * 2), 0);
+    part.push(1, 1);
+    if (i < n) { const a = base + i * 2; index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+  return g;
+}
 
 // ---------- the tape and its bytes ----------
 const CHAR_ROWS = 8;
@@ -594,11 +713,11 @@ export function tapePath(THREE, portrait, drive) {
   const out = (DRIVE.d / 2 + 0.06) * drive.s;
   const door = [drive.x + s * out, FLOOR + 5.84 * drive.s, drive.z + c * out];
   const v = (x, y, z) => new THREE.Vector3(x, y, z);
-  const head = portrait ? v(-0.3, -0.66, 0.55) : v(-3.05, -0.02, 0.7);
-  const before = portrait ? [v(0, PORTRAIT_LIFT - 0.3, 0), v(1.8, -0.2, 0.4), v(1.15, -0.66, 0.55)] : [v(0, WIDE_LIFT - 0.7, 0), v(-0.3, 0.12, 0.25), v(-1.3, -0.03, 0.62)];
+  const head = portrait ? v(-0.3, -0.66, 0.55) : v(-3.45, -0.02, 0.7);
+  const before = portrait ? [v(0, PORTRAIT_LIFT - 0.3, 0), v(1.8, -0.2, 0.4), v(1.15, -0.66, 0.55)] : [v(-0.2, WIDE_LIFT - 0.8, 0), v(-0.9, 0.08, 0.3), v(-2.0, -0.03, 0.65)];
   const after = portrait
     ? [v(-2.1, -0.66, 0.5), v(-2.75, -0.15, 0.0), v(-2.4, 1.0, -2.0), v(...door)]
-    : [v(-4.0, -0.02, 0.68), v(-4.9, 0.08, 0.35), v(-5.5, 0.9, -0.7), v(...door)];
+    : [v(-4.3, -0.02, 0.68), v(-5.05, 0.08, 0.35), v(-5.5, 0.9, -0.7), v(...door)];
   const curve = new THREE.CatmullRomCurve3([...before, head, ...after], false, 'centripetal');
   const points = curve.getSpacedPoints(240);
   let index = 0, best = Infinity;
@@ -670,6 +789,9 @@ void main() {
   gl_FragColor = vec4(col * vShow.x * uFade, 1.0);
 }`;
 
+// The machines the camera brushes past on its way out: they go down before it gets there.
+const passed = (d) => (d.z > -1 || d.job === OWN || (d.x < 0 && d.z > -17) ? 1 : 0);
+
 export function createArt(THREE, { portrait }) {
   const list = drives(portrait);
   const tall = banks(portrait);
@@ -689,12 +811,12 @@ export function createArt(THREE, { portrait }) {
     solids.push(item);
     return item;
   };
-  const cabinetList = list.map((d) => solid([d.x, FLOOR + (DRIVE.h * d.s) / 2, d.z], [DRIVE.w, DRIVE.h, DRIVE.d], { yaw: d.yaw, type: 0, radius: 0.09, seed: (d.n * 0.137) % 1, big: d.s, early: d.z > -1 || d.job === OWN ? 1 : 0 }));
+  const cabinetList = list.map((d) => solid([d.x, FLOOR + (DRIVE.h * d.s) / 2, d.z], [DRIVE.w, DRIVE.h, DRIVE.d], { yaw: d.yaw, type: 0, radius: 0.09, seed: (d.n * 0.137) % 1, big: d.s, early: passed(d) }));
   const r = rng(77);
   for (const b of tall) solid([b.x, FLOOR + b.h / 2, b.z], [b.w, b.h, b.d], { yaw: b.yaw, type: 1, radius: 0.12, seed: r() });
-  const farWall = solid([0, FLOOR + 13, WALL.z], [46, 26, 1], { type: 2, radius: 0.1, seed: 0.4 });
+  const farWall = solid([0, FLOOR + (portrait ? 17 : 13), WALL.z], [46, portrait ? 34 : 26, 1], { type: 2, radius: 0.1, seed: 0.4 });
   // cable trays that cross the nave overhead, like the ribs of a vault
-  for (let k = 0; k < 7; k++) solid([0, 15.5 + (k % 2) * 0.25, -7 - k * 6.2], [36, 0.3, 0.8], { type: 3, radius: 0.05, seed: r(), early: 2 });
+  for (let k = 0; k < 7; k++) solid([0, 24 + (k % 2) * 0.25, -7 - k * 6.2], [36, 0.3, 0.8], { type: 3, radius: 0.05, seed: r(), early: 2 });
 
   // ---------- your desk: the terminal and the read head on its arm ----------
   // ---------- the cartridge station beside your drive ----------
@@ -703,18 +825,18 @@ export function createArt(THREE, { portrait }) {
   const onStation = (x, y, z) => [st.x + sc * x + ss * z, FLOOR + y, st.z - ss * x + sc * z];
   solid(onStation(0, 1.33, 0), [STATION.w, 2.66, STATION.d], { early: 1, yaw: st.yaw, radius: 0.08 });
   const drive5 = solid(onStation(0, STATION.slot, 0), [STATION.w - 0.1, 0.76, STATION.d - 0.1], { early: 1, yaw: st.yaw, type: 5, radius: 0.07 });
-  // the rack: four cartridges shelved, the top one is the one that goes in
-  const CARTRIDGE = [1.0, 0.23, 1.0];
-  const shelf = STATION.slot + 0.5;
-  const rack = [0, 1, 2, 3].map((k) => solid(onStation(0.36 + (k % 2) * 0.04, shelf + k * 0.25, -0.1), CARTRIDGE, { early: 1, yaw: st.yaw + (k % 3 - 1) * 0.05, type: 4, radius: 0.04 }));
-  for (let k = 0; k < 5; k++) solid(onStation(-0.78 + k * 0.17, shelf + 0.4, -0.35), [0.13, 1.0, 1.0], { early: 1, yaw: st.yaw, type: 4, radius: 0.03 });
+  // the stack on top of the drive: the top one is the one that goes in
+  const CARTRIDGE = [1.3, 0.32, 1.3];
+  const shelf = STATION.slot + 0.55;
+  const rack = [0, 1, 2, 3].map((k) => solid(onStation((k % 2) * 0.07 - 0.03, shelf + k * 0.34, -0.1), CARTRIDGE, { early: 1, yaw: st.yaw + (k % 3 - 1) * 0.06, type: 4, radius: 0.05 }));
   const flying = rack[3];
   const flyingAt = solids.indexOf(flying);
-  // up off the stack, round to the front, down to the slot and in
-  const route = [flying.iPos, onStation(0.3, shelf + 1.35, 0.2), onStation(0, STATION.slot + 0.25, 1.75), onStation(0, STATION.slot - 0.04, 1.35), onStation(0, STATION.slot - 0.04, 0.05)];
+  // up off the stack, round to the front, lined up with the slot and pushed home
+  const route = [[0, flying.iPos], [0.22, onStation(0.5, shelf + 1.7, 0.9)], [0.45, onStation(0.15, STATION.slot + 0.45, 2.5)],
+    [0.62, onStation(0, STATION.slot, 2.0)], [0.82, onStation(0, STATION.slot, 1.45)], [1, onStation(0, STATION.slot, 0.04)]];
 
   const console_ = portrait
-    ? { pos: [0.0, -2.92, 4.2], w: 3.05, h: 2.6, yaw: 0, tilt: -0.2 }
+    ? { pos: [0.0, -3.02, 4.2], w: 3.45, h: 3.05, yaw: 0, tilt: -0.2 }
     : { pos: [-3.05, -2.1, 3.1], w: 4.1, h: 2.36, yaw: 0.22, tilt: -0.14 };
   const [cx, cy, cz] = console_.pos;
   const cyaw = console_.yaw, ct = console_.tilt;
@@ -737,13 +859,16 @@ export function createArt(THREE, { portrait }) {
 
   // ---------- doors: two leaves on each of the machines near you ----------
   const leaves = [];
+  const dice = rng(2008);
   const doored = [0, 10, 1, 6, 11, 2, 7];
   doored.forEach((i, rank) => {
     const d = list[i];
     const c = Math.cos(d.yaw), s = Math.sin(d.yaw), out = (DRIVE.d / 2 + 0.04) * d.s, half = (DRIVE.w / 2 - 0.1) * d.s;
     for (const side of [-1, 1]) {
-      leaves.push({ iHinge: [d.x + c * side * half + s * out, FLOOR + 3.05 * d.s, d.z - s * side * half + c * out, d.yaw],
-        iDoor: [half, 5.1 * d.s, side, (rank + (side > 0 ? 0.5 : 0)) / 7] });
+      for (let q = 0; q < 4; q++) {
+        leaves.push({ iHinge: [d.x + c * side * half + s * out, FLOOR + 3.05 * d.s, d.z - s * side * half + c * out, d.yaw],
+          iDoor: [half, 5.1 * d.s, side, (rank + (side > 0 ? 0.5 : 0)) / 7], iSeg: [q, dice(), dice(), Math.min(0.99, dice())] });
+      }
       cabinetList[i].iData[3] = 1 + rank / 7;
     }
   });
@@ -760,6 +885,10 @@ export function createArt(THREE, { portrait }) {
   const atlas = byteAtlas(THREE);
   textures.push(atlas);
   shared.uGlyphs = { value: atlas };
+  shared.uTop = { value: portrait ? WALL.tall : WALL.top };
+  shared.uRead = { value: 1 };
+  shared.uHush = { value: 1 };
+  shared.uRoom = { value: 1 };
   const cabinets = add(new THREE.Mesh(boxGeo, mat(CABINET_VERT, CABINET_FRAG)), 0);
   const cabinetsMirror = add(new THREE.Mesh(boxGeo, mat(CABINET_VERT, CABINET_FRAG, { side: THREE.DoubleSide }, { uMirror: { value: -1 } })), -3);
 
@@ -768,7 +897,7 @@ export function createArt(THREE, { portrait }) {
   list.forEach((d, i) => {
     const c = Math.cos(d.yaw), s = Math.sin(d.yaw), out = (DRIVE.d / 2 + 0.05) * d.s, x = REEL.x * d.s;
     for (const side of [-1, 1]) {
-      reels.push({ drive: i, side, iAt: [d.x + c * side * x + s * out, FLOOR + REEL.y * d.s, d.z - s * side * x + c * out, d.yaw], iTurn: [0, 0, 0.5, unhinge(d.z)], iHot: 0, iBig: d.s, iEarly: d.z > -1 || d.job === OWN ? 1 : 0 });
+      reels.push({ drive: i, side, iAt: [d.x + c * side * x + s * out, FLOOR + REEL.y * d.s, d.z - s * side * x + c * out, d.yaw], iTurn: [0, 0, 0.5, unhinge(d.z)], iHot: 0, iBig: d.s, iEarly: passed(d) });
     }
   });
   const quad = new THREE.PlaneGeometry(2, 2);
@@ -782,12 +911,42 @@ export function createArt(THREE, { portrait }) {
   const reelMesh = add(new THREE.Mesh(reelGeo, mat(REEL_VERT, REEL_FRAG, { transparent: true })), 1);
   const reelMirror = add(new THREE.Mesh(reelGeo, mat(REEL_VERT, REEL_FRAG, { side: THREE.DoubleSide, transparent: false }, { uMirror: { value: -1 } })), -2);
 
-  const doorPlane = new THREE.PlaneGeometry(1, 1, 1, 1);
-  const doorGeo = new THREE.InstancedBufferGeometry();
-  doorGeo.index = doorPlane.index;
-  doorGeo.setAttribute('position', doorPlane.getAttribute('position'));
-  instanced(THREE, doorGeo, leaves, [['iHinge', 4], ['iDoor', 4]]);
-  const doors = add(new THREE.Mesh(doorGeo, mat(DOOR_VERT, DOOR_FRAG, { side: THREE.DoubleSide, transparent: true }, { uCalm: { value: 0 } })), 3);
+  const doorGeo = sheet(THREE);
+  instanced(THREE, doorGeo, leaves, [['iHinge', 4], ['iDoor', 4], ['iSeg', 4]]);
+  const paper = paperAtlas(THREE);
+  textures.push(paper);
+  const doors = add(new THREE.Mesh(doorGeo, mat(DOOR_VERT, DOOR_FRAG, { side: THREE.DoubleSide, transparent: true }, { uCalm: { value: 0 }, tPaper: { value: paper } })), 3);
+
+  // ---------- what the night's schedule wrote down ----------
+  const record = document.createElement('canvas');
+  record.width = 1024;
+  record.height = 256;
+  const recordTexture = new THREE.CanvasTexture(record);
+  recordTexture.anisotropy = 8;
+  textures.push(recordTexture);
+  const note = add(new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), new THREE.MeshBasicMaterial({ map: recordTexture, transparent: true, depthWrite: false })), 2);
+  // under the request, right of where the card sits; on a tall screen, over it
+  note.scale.setScalar(portrait ? 1 : 0.9);
+  note.position.set(portrait ? 0.4 : 0.45, FLOOR + (portrait ? 29.8 : 5.7), WALL.z + 0.65);
+  let recorded = '';
+  const writeRecord = (lines) => {
+    if (lines.join() === recorded) return;
+    recorded = lines.join();
+    const g = record.getContext('2d');
+    g.clearRect(0, 0, 1024, 256);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    lines.forEach((line, i) => {
+      let size = i ? 76 : 104;
+      const font = () => `700 ${size}px ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace`;
+      g.font = font();
+      const wide = g.measureText(line).width;
+      if (wide > 1000) { size = Math.floor((size * 1000) / wide); g.font = font(); }
+      g.fillStyle = i ? '#7dffa6' : '#ffc04a';
+      g.fillText(line, 8, i ? 190 : 70);
+    });
+    recordTexture.needsUpdate = true;
+  };
 
   // ---------- floor ----------
   const floorGeo = new THREE.PlaneGeometry(90, 100);
@@ -865,7 +1024,10 @@ export function createArt(THREE, { portrait }) {
     solids: solids.length,
 
     // The instant u: machines turn, hang their loops and light up; the tape carries the bytes.
-    update({ u, choice, at, quality, calm, mix, wave, fade }) {
+    update({ u, choice, at, quality, calm, mix, wave, fade, lang, read, hush, room }) {
+      shared.uRoom.value = room;
+      shared.uRead.value = read;
+      shared.uHush.value = hush;
       let busy = 0;
       const data = boxGeo.attributes.iData, loop = boxGeo.attributes.iLoop;
       list.forEach((d, i) => {
@@ -902,15 +1064,19 @@ export function createArt(THREE, { portrait }) {
       });
       // the cartridge goes in as your job starts
       const start = choice === null ? null : startOf(choice, at);
-      const gone = loading(u, start) * (route.length - 1);
-      const leg = Math.min(route.length - 2, Math.floor(gone)), part = smooth(0, 1, gone - leg);
+      const gone = calm ? 0 : loading(u, start);
+      let leg = 0;
+      while (leg < route.length - 2 && gone > route[leg + 1][0]) leg++;
+      const part = clamp((gone - route[leg][0]) / (route[leg + 1][0] - route[leg][0]));
+      // (the last push gathers speed and stops dead: it has weight)
+      const eased = leg === route.length - 2 ? part * part * part : smooth(0, 1, part);
       const pos = boxGeo.attributes.iPos;
-      for (let k = 0; k < 3; k++) pos.array[flyingAt * 3 + k] = lerp(route[leg][k], route[leg + 1][k], calm ? 0 : part);
+      for (let k = 0; k < 3; k++) pos.array[flyingAt * 3 + k] = lerp(route[leg][1][k], route[leg + 1][1][k], eased);
       pos.needsUpdate = true;
-      data.array[solids.indexOf(drive5) * 4 + 2] = start === null ? 0 : smooth(start + 1.0, start + 1.4, u);
+      data.array[solids.indexOf(drive5) * 4 + 2] = start === null ? 0 : smooth(start + THUD - 0.05, start + THUD + 0.1, u);
 
-      // (and the calm version's slow path runs on towards the far wall: it goes first)
-      loop.array[solids.indexOf(farWall) * 4 + 3] = calm ? 1 : 0;
+      // (the far wall goes first: it stands where the camera is heading)
+      loop.array[solids.indexOf(farWall) * 4 + 3] = 1; // the path out runs on towards it
 
       data.needsUpdate = loop.needsUpdate = true;
       reelGeo.attributes.iTurn.needsUpdate = reelGeo.attributes.iHot.needsUpdate = true;
@@ -920,6 +1086,17 @@ export function createArt(THREE, { portrait }) {
       shared.uWake.value = choice === null ? 0 : smooth(startOf(choice, at), startOf(choice, at) + 1.4, u);
       shared.uArrive.value = u;
       shared.uWave.value = wave;
+
+      note.visible = false;
+      if (start !== null) {
+        const runs = schedule(choice, at);
+        const place = runs.findIndex((j) => j.name === OWN) + 1;
+        const time = clockAt(start, choice, at).slice(0, 5);
+        writeRecord(lang === 'en' ? [`${OWN} · STARTED ${time}`, `PRTY ${runs[place - 1].prty} · No. ${place} OF ${runs.length}`]
+          : [`${OWN} · INICIO ${time}`, `PRTY ${runs[place - 1].prty} · ${place}.º DE ${runs.length}`]);
+        note.material.opacity = smooth(start + 1.9, start + 2.6, u) * (1 - smooth(0.2, 0.45, mix));
+        note.visible = note.material.opacity > 0.01;
+      }
 
       // the tape and what is written on it
       const s = tapeAt(u);
@@ -931,7 +1108,7 @@ export function createArt(THREE, { portrait }) {
         const d = path.head + past;
         const inside = d < 0.75 || d > path.length - 0.15;
         let show = 0;
-        if (!inside) show = smooth(0.75, 1.35, d) * smooth(path.head + 4.2, path.head + 2.4, d);
+        if (!inside) show = smooth(1.0, 1.7, d) * smooth(path.head + 4.2, path.head + 2.4, d);
         const where = alongTape(path, d);
         attrs.iPos.array.set(where.p, n * 3);
         attrs.iDir.array.set(where.dir, n * 3);

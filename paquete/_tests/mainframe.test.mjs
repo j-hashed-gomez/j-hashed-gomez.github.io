@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AUTO, CHOICE_FROM, OWN, ASCII, EBCDIC, LINES, BYTE_TIMES, LAST_BYTE, jobsAhead, startOf, schedule, queueAt, clockAt,
-  tapeAt, translated, parity, spin, loopAt, windowsOf, drives, banks, SLOW, RELEASE, RUNNING, WAITING, station, loading, DRIVE,
+  tapeAt, translated, parity, spin, loopAt, windowsOf, drives, banks, SLOW, RELEASE, RUNNING, WAITING, station, loading, DRIVE, startsAt, DEADLINE,
 } from '../scenes/02-mainframe.plan.js';
 import { createSound } from '../scenes/02-mainframe.sound.js';
 import { screenState, SCREEN, layoutOf } from '../scenes/02-mainframe.console.js';
@@ -60,6 +60,18 @@ test('the schedule keeps every dependency, whatever the priority', () => {
     const runs = schedule(choice, 6);
     runs.forEach((j, i) => { if (j.after) assert.ok(runs.slice(0, i).some((k) => k.name === j.after), `${j.name} runs after ${j.after}`); });
   }
+});
+
+test('the schedule says when each job starts, and all of them make the deadline', () => {
+  const held = startsAt(null, 0);
+  assert.equal(held[OWN], undefined, 'no start is promised for a held job');
+  const own = [1, 2, 3].map((choice) => {
+    const starts = startsAt(choice, 6);
+    for (const time of Object.values(starts)) assert.match(time, /^0\d:\d\d$/);
+    for (const time of Object.values(starts)) assert.ok(time < DEADLINE, `${time} is inside the window`);
+    return starts[OWN];
+  });
+  assert.ok(own[0] < own[1] && own[1] < own[2], 'a lower priority starts later');
 });
 
 test('the cartridge goes in as your job starts, and the drives tower over the packet', () => {

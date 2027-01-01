@@ -7,8 +7,8 @@ import { REQUEST, ascii, ebcdic } from '../core/packet.js';
 export const CHOICE_FROM = 5.2; // the console asks
 export const AUTO = 7.4; // and answers itself
 export const PRIORITIES = { 1: 12, 2: 7, 3: 2 }; // choice -> priority in the queue (higher goes first)
-export const REMAINING = 0.5; // what the job already running still needs
-export const TURN = 0.7; // what each job ahead of yours takes
+export const REMAINING = 0.4; // what the job already running still needs
+export const TURN = 0.45; // what each job ahead of yours takes
 export const OWN = 'JOSEGET';
 // The night's batch schedule: each job waits for the one named in "after". Yours depends only on
 // the job that is running, so its priority alone decides where it goes in.
@@ -18,6 +18,8 @@ export const WAITING = [{ name: 'SORTWORK', prty: 10, after: 'BKPNIGHT' }, { nam
 export const AFTER = 'BKPNIGHT';
 // the operator releases the held job a moment after giving it its priority
 export const RELEASE = 0.35;
+export const RATE = 400; // how much faster the operator's clock runs while you wait
+export const DEADLINE = '06:00'; // the night's window closes (all of it is the scene's fiction)
 
 // The initiator takes the highest priority first; yours waits for every job at or above it.
 export const jobsAhead = (choice) => WAITING.filter((j) => j.prty >= PRIORITIES[choice]).length;
@@ -54,10 +56,27 @@ export function clockAt(u, choice, at) {
   if (choice !== null) {
     const chosen = Math.max(at, CHOICE_FROM);
     const waited = clamp(u - chosen, 0, startOf(choice, at) - chosen);
-    seconds += waited * 97;
+    seconds += waited * RATE;
   }
   const s = Math.floor(seconds);
   return [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
+}
+
+// When each job starts, by the operator's clock: estimated while yours is held (the queue
+// without it), and as it really goes once you have given it its priority.
+export function startsAt(choice, at) {
+  const out = {};
+  if (choice === null) {
+    [RUNNING, ...WAITING].forEach((j, k) => { out[j.name] = k ? clockAt(CHOICE_FROM + REMAINING + (k - 1) * TURN, 3, CHOICE_FROM).slice(0, 5) : '02:00'; });
+    return out;
+  }
+  const chosen = Math.max(at, CHOICE_FROM);
+  for (const j of schedule(choice, at)) {
+    out[j.name] = j.from === -Infinity ? '02:00' : j.from === Infinity
+      ? clockAt(startOf(choice, at) + 0.7 + WAITING.findIndex((w) => w.name === j.name) * TURN, choice, chosen).slice(0, 5)
+      : clockAt(j.from, choice, at).slice(0, 5);
+  }
+  return out;
 }
 
 // ---------- the translation ----------
@@ -197,5 +216,7 @@ export function station(drive, portrait) {
   const across = (DRIVE.w * drive.s) / 2 + STATION.w / 2 + 0.15;
   return { x: drive.x + c * across + s * 0.9, z: drive.z - s * across + c * 0.9, yaw: drive.yaw - (portrait ? 0.1 : 0) };
 }
-// Where the cartridge is on its way from the rack into the slot: 0 shelved, 1 swallowed.
-export const loading = (u, start) => (start === null ? 0 : smooth(start - 0.5, start + 1.3, u));
+// The cartridge's way, 0 in the operator's reach to 1 home in the slot: it comes in fast, is
+// lined up, and is pushed in with a thud a little after your job starts.
+export const THUD = 0.6; // seconds after the start
+export const loading = (u, start) => (start === null ? 0 : smooth(start - 0.55, start + THUD, u));

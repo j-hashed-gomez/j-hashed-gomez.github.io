@@ -36,20 +36,23 @@ Palette   Black and phosphor green; a few amber lamps.
 Light     Lamps and tape reels only. Cabinet faces catch a faint rim.
 Shots     0-4 low in the nave, drives several times the cube running out of the frame ·
           4-8 down to your terminal · after your answer, down the rank while the jobs ahead run,
-          then your drive large as a cartridge goes in, over its top to the lamp wall, and back
-          down to your machines to see them come apart. The cube steps aside while yours runs.
+          close on the slot as your cartridge goes in, your drive large, over its top to the lamp
+          wall, which holds still and clear, and back up and away to see the machines come apart.
+          The room goes down while the camera travels. The cube keeps clear of words and buttons.
 Action    Choose the job's priority at the operator console: high, normal or low. The console
-          shows the night's batch schedule, each job with its order and the one it waits for.
+          shows the night's batch schedule, each job with its order, the one it waits for and its
+          start, against a 06:00 deadline.
           There is one initiator: yours waits for none, two or four jobs, each on its own drive,
           while the clock races. The held job is released ($TJ, then $AJ). No answer is wrong.
           Untouched, it answers normal.
 Record    The tape runs out of the cube under a head, byte by byte: ASCII goes in, EBCDIC
           (CP037) comes out, with its nine tracks; the cube changes each byte as it is written,
           and all of it is written before the question. When the job runs, the far wall lights
-          the request, every character over its column of lamps.
+          the request, every character over its column of lamps, and under it the time your job
+          started, its priority and its place in the night.
 Sound     Low hum and reel motors, a tick per byte, keys, relays, one printer burst.
-Becomes   Doors swing off the drives and fold into envelopes past the lens; cabinet panels
-          follow and pour into a river.
+Becomes   Doors swing off the drives, each leaf splitting into quarters that fold into paper
+          envelopes and fly down to the river; cabinet panels follow.
 
 3. 2008 · VALNERA, NETWORKS AND INTERNET SERVICES · 17 s — the river of mail
 Rhythm    Busy flow, abrupt stop at the refusal, relief.
