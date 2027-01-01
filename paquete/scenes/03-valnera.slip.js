@@ -2,7 +2,7 @@
 // are read back from the bytes of the session, never typed here.
 import { clamp, smooth } from '../core/math.js';
 import { lines } from './03-valnera.smtp.js';
-import { outcome } from './03-valnera.plan.js';
+import { outcome, cardAt } from './03-valnera.plan.js';
 
 const CSS = `
 #valnera-slip { position: fixed; left: var(--edge); top: var(--head, 72px); width: min(390px, 38vw); pointer-events: none; z-index: 1;
@@ -25,7 +25,8 @@ const CSS = `
   #valnera-slip { left: 12px; right: 12px; width: auto; font-size: 11px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  #valnera-slip { font-size: 10px; line-height: 1.35; width: min(330px, 40vw); }
+  #valnera-slip { font-size: 9px; line-height: 1.3; width: min(240px, 34vw); padding: 6px 9px 7px; }
+  #valnera-slip h3 { font-size: 8.5px; letter-spacing: .08em; }
 }
 `;
 
@@ -54,6 +55,9 @@ export function printed(u, decision, lang, keep) {
   return rows.slice(-keep);
 }
 
+// Folded to what matters: the request that went in and the server taking it.
+export const folded = (u, decision, lang) => printed(u, decision, lang, Infinity).filter((r) => /^GET |queued/.test(r.text));
+
 export function createSlip() {
   if (typeof document === 'undefined') return null;
   const style = document.createElement('style');
@@ -79,7 +83,10 @@ export function createSlip() {
       box.style.opacity = clamp(opacity).toFixed(3);
       if (opacity <= 0.01) return;
       const small = innerWidth < 600 || innerHeight < 620;
-      const rows = printed(u, decision, lang, small ? 10 : 13);
+      // A phone on its side has room for little: a few lines, and two once the card is up.
+      const short = innerHeight <= 520 && innerWidth > innerHeight;
+      const rows = short && u >= cardAt(outcome(decision))[0] + 0.3 ? folded(u, decision, lang)
+        : printed(u, decision, lang, short ? 6 : small ? 10 : 13);
       const next = `${lang}:${JSON.stringify(rows)}`;
       if (next === key) return;
       key = next;

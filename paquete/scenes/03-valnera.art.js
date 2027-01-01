@@ -1,7 +1,7 @@
 // What stage 3 is drawn with: a sunset, black water, the envelopes, and across the river
 // the bridge of lit arches that is the mail server, with its shutter and its stamp.
 import { clamp, smooth } from '../core/math.js';
-import { T451, GATE_Z, SHUTTER_Z, WATER } from './03-valnera.plan.js';
+import { SPLASH, GATE_Z, SHUTTER_Z, WATER } from './03-valnera.plan.js';
 import { HEAD, LENGTH, SIZE, HOMED } from './03-valnera.river.js';
 import { atlas, notice, refusal, plate } from './03-valnera.paint.js';
 
@@ -14,7 +14,8 @@ const COMMON = /* glsl */`
 #define GATE ${f(GATE_Z)}
 #define WATER ${f(WATER)}
 uniform float uTime, uPresence, uLampI, uDusk, uWarm, uBuild, uPass;
-uniform vec3 uCube, uLamp;
+uniform vec3 uCube, uLamp, uAt;
+uniform float uVeil;
 const vec3 SUN_DIR = normalize(vec3(-0.11, 0.035, -1.0));
 const vec3 SUN = vec3(1.0, 0.45, 0.13);
 const vec3 AMBER = vec3(1.0, 0.52, 0.16);
@@ -61,6 +62,15 @@ vec3 lampLight(vec3 p) {
   vec3 d = vec3(arch, ${f(LAMP_Y)}, GATE + 1.15) - p;
   return lampColor(arch) / (1.0 + dot(d, d) * 0.55);
 }
+// what lies behind the cube is dimmed a little, so that it reads against any light
+float veil(vec3 world) {
+  vec3 ray = world - cameraPosition;
+  float far = length(ray);
+  vec3 c = uCube + uAt - cameraPosition;
+  float along = dot(ray / far, c);
+  float off2 = max(dot(c, c) - along * along, 0.0);
+  return 1.0 - uVeil * smoothstep(along - 0.6, along + 0.9, far) * exp(-off2 / 1.5);
+}
 // the warm light that spreads from your arch once it lets you in
 float welcome(vec3 p) {
   float d = distance(p.xz, vec2(0.0, GATE - 1.0));
@@ -84,7 +94,7 @@ void main() {
   vec3 col = skyColor(d, 1.0);
   // below the horizon, past the water's last metre: the same air the far water melts into
   if (d.y < 0.0) col = mix(col, skyColor(normalize(vec3(d.x, 0.012, d.z)), 0.0) * 0.8, smoothstep(0.0, -0.006, d.y));
-  gl_FragColor = vec4(col, uPresence);
+  gl_FragColor = vec4(col * veil(cameraPosition + d * 1000.0), uPresence);
 }`;
 
 const WORLD_VERT = /* glsl */`
@@ -105,7 +115,30 @@ void main() {
 const WATER_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
-uniform vec3 uAt;
+uniform vec4 uSplash[3];
+vec4 rand4(vec2 id) { return fract(sin(vec4(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(113.5, 271.9)), dot(id, vec2(246.1, 124.6)))) * 43758.5453); }
+// mail seen from far off: small envelopes, each turned its own way, with the crease of its flap
+vec4 mail(vec2 at, float soft) {
+  vec2 cell = at * vec2(1.05, 1.3), id = floor(cell);
+  float edge = soft * 0.55 + 0.01;
+  vec4 sum = vec4(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 n = id + vec2(float(i), float(j));
+    vec4 h = rand4(n);
+    vec2 d = (cell - n - 0.5 - (h.xy - 0.5) * 0.8) / vec2(1.05, 1.3);
+    float a = (h.z - 0.5) * 2.4;
+    d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d;
+    vec2 half_ = vec2(0.47, 0.30) * (0.8 + 0.4 * h.w);
+    vec2 q = abs(d) - half_;
+    float inside = (1.0 - smoothstep(-edge, edge, max(q.x, q.y))) * step(0.08, fract(h.w * 5.0));
+    float kind = fract(h.w * 13.0);
+    vec3 paper = kind < 0.2 ? vec3(0.16, 0.012, 0.016) : kind < 0.55 ? vec3(0.055, 0.062, 0.085) : kind < 0.8 ? vec3(0.15, 0.085, 0.038) : vec3(0.052, 0.032, 0.014);
+    float flap = 1.0 - smoothstep(0.012, 0.03 + edge, abs(d.y - half_.y + (half_.x - abs(d.x)) * 0.75));
+    paper *= (1.0 - 0.45 * flap) * (0.75 + 0.5 * h.x);
+    sum = vec4(mix(sum.rgb, paper, inside), max(sum.a, inside));
+  }
+  return sum;
+}
 varying vec3 vWorld;
 void main() {
   vec3 p = vWorld - uAt;
@@ -146,18 +179,24 @@ void main() {
   if (beyond > 0.0) {
     float mid = p.x - 2.0 * (sin(p.z * 0.07 + 1.3) - sin(GATE * 0.07 + 1.3));
     float bank = 1.0 - smoothstep(9.0, 19.0, abs(mid));
-    vec2 cell = vec2(mid * 0.95, (p.z + uTime * 1.2) * 1.35);
-    vec2 id = floor(cell);
-    float pick = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
-    vec2 g = abs(fract(cell) - 0.5);
-    float soft = clamp(length(fwidth(cell)), 0.0, 1.0);
-    float paper = step(0.45, pick) * (1.0 - smoothstep(0.3, 0.45, max(g.x, g.y)));
-    paper = mix(paper, 0.42, soft); // too small to tell apart: their average
-    float tone = fract(pick * 7.0);
-    vec3 ink = tone < 0.25 ? vec3(0.22, 0.008, 0.012) : tone < 0.6 ? vec3(0.004, 0.002, 0.002) : vec3(0.20, 0.10, 0.028);
+    vec2 at = vec2(mid, p.z + uTime * 1.2);
+    float soft = clamp(length(fwidth(at)), 0.0, 1.0);
+    // near: one by one; too small to tell apart: their average
+    float blur = smoothstep(0.3, 0.75, soft);
+    vec4 near = blur < 1.0 ? mail(at, soft) : vec4(0.0);
+    vec3 ink = mix(near.rgb, vec3(0.05, 0.024, 0.012), blur);
+    float cover = mix(near.a, 0.62, blur);
     // thinner haze than the water's, so the band is still there where the water has melted
-    col = mix(col, haze(ink * (1.0 - uDusk), vWorld, 0.0042), min(paper * 1.5, 1.0) * bank * beyond);
+    col = mix(col, haze(ink * (1.0 - uDusk), vWorld, mix(0.009, 0.0042, blur)), cover * bank * beyond);
   }
+  for (int i = 0; i < 3; i++) {
+    vec4 drop = uSplash[i];
+    if (drop.w <= 0.0) continue;
+    float r = length((p.xz - drop.xy) * vec2(1.0, 1.15));
+    float ring = exp(-pow((r - 0.25 - drop.z * 1.7) * 7.0, 2.0)) + 0.6 * exp(-pow((r - drop.z * 0.9) * 8.0, 2.0));
+    col += vec3(0.42, 0.25, 0.13) * ring * drop.w;
+  }
+  col *= veil(vWorld);
   gl_FragColor = vec4(col, uPresence);
 }`;
 
@@ -166,7 +205,6 @@ precision highp float;
 ${COMMON}
 uniform float uShade;
 varying vec3 vWorld, vN;
-uniform vec3 uAt;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   vec3 p = vWorld - uAt;
@@ -199,7 +237,7 @@ void main() {
   float laid = uBuild * 1.1 - order;
   if (laid < 0.0) discard;
   col += AMBER * 0.35 * (1.0 - smoothstep(0.0, 0.09, laid)) * (1.0 - step(0.999, uBuild));
-  col = haze(col, vWorld, 0.011);
+  col = haze(col, vWorld, 0.011) * veil(vWorld);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -230,7 +268,6 @@ void main() {
 const DOOR_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
-uniform vec3 uAt;
 varying vec3 vWorld;
 void main() {
   vec3 p = vWorld - uAt;
@@ -238,7 +275,7 @@ void main() {
   float r = length(c * vec2(0.8, 1.0));
   float rays = 0.75 + 0.25 * sin(atan(c.x, c.y) * 11.0 + uTime * 0.5) * sin(atan(c.x, c.y) * 5.0 - uTime * 0.3);
   float glow = exp(-r * r * 0.14) * 0.16 + exp(-r * r * 0.8) * 0.04;
-  gl_FragColor = vec4(mix(GOLD, vec3(1.0, 0.86, 0.6), exp(-r * r * 0.4)) * glow * rays * uWarm * uPresence, 1.0);
+  gl_FragColor = vec4(mix(GOLD, vec3(1.0, 0.86, 0.6), exp(-r * r * 0.4)) * glow * rays * uWarm * uPresence * veil(vWorld), 1.0);
 }`;
 
 const SHUTTER_FRAG = /* glsl */`
@@ -246,7 +283,6 @@ precision highp float;
 ${COMMON}
 uniform sampler2D tNotice;
 uniform float uDown, uDelay, uOk;
-uniform vec3 uAt;
 varying vec3 vWorld;
 void main() {
   vec3 p = vWorld - uAt;
@@ -412,9 +448,10 @@ void main() {
       vGlow = aTint.a;
       vLayer = mix(vLayer, 0.25, e1);
     } else {
-      // the rest goes under
-      p.y -= e1 * (1.0 + chance);
-      size *= 1.0 - smoothstep(0.1, 0.8, k1);
+      // the rest goes under; on a tall screen much later, so the river still fills the foot of it
+      float gone = mix(k1, smoothstep(0.62, 0.9, uOut), uTall);
+      p.y -= gone * (1.0 + chance);
+      size *= 1.0 - smoothstep(0.1, 0.8, gone);
     }
     // nothing in the lens while it flies
     float away = distance((modelMatrix * vec4(p, 1.0)).xyz, cameraPosition);
@@ -451,7 +488,7 @@ const ENV_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 uniform sampler2D tAtlas;
-uniform vec3 uAt, uNextKey, uNextRim, uNextFog;
+uniform vec3 uNextKey, uNextRim, uNextFog;
 uniform float uTall, uOut;
 varying vec3 vN, vWorld, vLocal, vSize, vTint;
 varying vec2 vUv;
@@ -491,6 +528,8 @@ void main() {
   // paper rushing past close to the lens stays dim, for the same reason
   col *= 1.0 - uTall * smoothstep(0.0, 0.2, uOut) * (0.08 + 0.42 * (1.0 - smoothstep(6.0, 30.0, dist)));
   col *= 1.0 - (1.0 - uTall) * 0.35 * smoothstep(0.0, 0.2, uOut) * (1.0 - smoothstep(5.0, 18.0, dist));
+  // in flight the paper takes some of the colour of the air behind it: less to flicker
+  col = mix(col, skyColor(normalize(vec3(-v.x, 0.012, -v.z)), 0.0) * 0.5, mix(0.35, 0.5, uTall) * smoothstep(0.0, 0.08, uOut) * (1.0 - smoothstep(0.45, 0.8, uOut)) * (1.0 - vUnit));
 
   if (vUnit > 0.0) {
     // as the next world draws its boxes, so that the hand-over shows no seam
@@ -507,6 +546,9 @@ void main() {
     box = mix(box, uNextFog, 1.0 - exp(-pow(dist * 0.034, 1.6)));
     col = mix(col, box, vUnit);
   }
+#ifndef HERO
+  col *= veil(vWorld);
+#endif
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -521,7 +563,7 @@ export function createArt(THREE, { set, home }) {
   };
   const shared = {
     uTime: { value: 0 }, uPresence: { value: 0 }, uLampI: { value: 1 }, uCube: { value: new THREE.Vector3() },
-    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 }, uWarm: { value: 0 }, uBuild: { value: 1 }, uPass: { value: 0 },
+    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 }, uWarm: { value: 0 }, uBuild: { value: 1 }, uPass: { value: 0 }, uVeil: { value: 0 },
   };
   const over = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   const material = (vertexShader, fragmentShader, uniforms = {}, extra = {}) =>
@@ -540,7 +582,8 @@ export function createArt(THREE, { set, home }) {
   const plane = new THREE.PlaneGeometry(5000, 5000);
   plane.rotateX(-Math.PI / 2);
   plane.translate(0, WATER - 0.55, -60);
-  const water = mesh(plane, material(WORLD_VERT, WATER_FRAG, {}, { ...over }), -1);
+  const splash = [0, 1, 2].map(() => new THREE.Vector4());
+  const water = mesh(plane, material(WORLD_VERT, WATER_FRAG, { uSplash: { value: splash } }, { ...over }), -1);
 
   // ---------- the bridge ----------
   const wall = new THREE.Shape();
@@ -663,10 +706,10 @@ export function createArt(THREE, { set, home }) {
   const envelopes = mesh(geo, envMat);
 
   // the junk that tries your shutter and never comes back
-  const strays = [[14, T451 + 0.45, -1.2], [17, T451 + 0.75, 1.3], [12, T451 + 1.1, 0.2]].map(([cell, hit, x]) => {
+  const strays = [[14, -1.2], [17, 1.3], [12, 0.2]].map(([cell, x]) => {
     const mat = material(ENV_VERT, ENV_FRAG, { tAtlas, ...next, uLook: { value: new THREE.Vector4(cell, 2, 1.35, 0) } }, { defines: { HERO: 1 } });
     const m = mesh(box, mat);
-    return { m, hit, x };
+    return { m, x };
   });
 
   let lang = null;
@@ -692,6 +735,7 @@ export function createArt(THREE, { set, home }) {
       shared.uTime.value = s.time;
       shared.uPresence.value = s.presence;
       shared.uCube.value.fromArray(s.cube);
+      shared.uVeil.value = s.veil;
       shared.uAt.value.fromArray(s.anchor);
       // your lantern: amber, red at the refusal, green once it lets you in
       tone.copy(lampAmber).lerp(lampRed, s.red).lerp(lampGreen, s.green);
@@ -737,17 +781,22 @@ export function createArt(THREE, { set, home }) {
         st.visible = since >= 0 && s.down > 0.02 && lift < 3.4 && s.warm < 0.4;
         if (!st.visible) return;
         const slam = s.calm ? 1 : 1 + 1.5 * Math.pow(1 - clamp(since / 0.14), 2);
-        st.scale.setScalar(slam);
-        st.position.set(i ? -1.1 : 0.8, (i ? -0.3 : 2.2) + lift, SHUTTER_Z + 0.05 + i * 0.02);
+        // on a short screen the stamp is smaller and lower, clear of the header
+        st.scale.setScalar(slam * (s.short ? 0.74 : 1));
+        st.position.set(i ? -1.1 : 0.8, (i ? -0.3 : s.short ? 1.85 : 2.2) + lift, SHUTTER_Z + 0.05 + i * 0.02);
         st.rotation.z = i ? 0.17 : -0.13;
         st.material.uniforms.uOpacity.value = clamp(since / 0.08) * (1 - smooth(0.3, 0.8, lift));
       });
 
-      for (const { m, hit, x } of strays) {
-        const t = s.u - hit;
-        m.visible = !s.calm && t > -0.9 && t < 1.7 && s.presence > 0;
-        if (!m.visible) continue;
+      // the three of them take turns, as long as junk keeps coming
+      strays.forEach(({ m, x }, j) => {
+        const hit = s.junk.filter((h, n) => n % 3 === j && h - 0.9 <= s.u).pop();
+        const t = hit === undefined ? 9 : s.u - hit;
+        m.visible = !s.calm && t < SPLASH + 0.25 && s.presence > 0;
+        const ring = t - SPLASH;
         const z = SHUTTER_Z + 0.35;
+        splash[j].set(x * (1 + SPLASH * 0.5), z + 2.0 * SPLASH, ring, !s.calm && ring > 0 && ring < 0.9 ? Math.min(ring * 8, 1) * (1 - ring / 0.9) : 0);
+        if (!m.visible) return;
         if (t < 0) {
           const k = 1 + t / 0.9;
           m.position.set(x * (1.5 - 0.5 * k), WATER + 0.2 + k * k * 1.9, z + (1 - k) * 8);
@@ -757,7 +806,7 @@ export function createArt(THREE, { set, home }) {
           m.position.set(x * (1 + t * 0.5), WATER + 2.1 + 2.0 * t - 3.6 * t * t, z + 2.0 * t);
           m.rotation.set(1.4 - t * 3.6, x * 0.5 - t * 1.7, t * 2.6);
         }
-      }
+      });
     },
     dispose() {
       for (const t of textures) t.dispose();

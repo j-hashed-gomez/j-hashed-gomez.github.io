@@ -1,7 +1,7 @@
 // The sound of stage 3, all synthesised: paper on water, a dry stamp and a shutter for the
 // refusal, a warm chord when the letter is taken in, and the riffle of them filing away.
 // Everything is an event that fires as the scene's clock passes it.
-import { T451, outcome } from './03-valnera.plan.js';
+import { T451, outcome, junkHits } from './03-valnera.plan.js';
 
 export function events(decision) {
   const plan = outcome(decision);
@@ -17,7 +17,7 @@ export function events(decision) {
   }
   add(T451 - 0.05, 'shutter');
   add(T451 + 0.18, 'stamp', 1);
-  for (const late of [0.45, 0.75, 1.1]) add(T451 + late, 'junk', T451 + late);
+  for (const hit of junkHits(plan)) add(hit, 'junk', hit);
   for (const refused of plan.early) add(refused, 'stamp', 0.8);
   for (let k = 1; k <= 6; k++) add(T451 + k * 0.13, 'tick', 900 + k * 60);
   add(plan.retry, 'knock');

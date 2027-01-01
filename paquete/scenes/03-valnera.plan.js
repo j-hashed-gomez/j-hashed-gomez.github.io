@@ -26,13 +26,15 @@ export function outcome(decision) {
 }
 
 // May the visitor try again at second u?
-export const again = (decision, u) => decision.by === 'visitor' && u < AUTO && u >= decision.at + 0.9 && outcome(decision).retry === AUTO;
+// A refusal needs a moment to be answered; once the clock is full, nothing makes a press wait.
+export const again = (decision, u) => decision.by === 'visitor' && u < AUTO && (u >= WINDOW ? u > decision.at : u >= decision.at + 0.9)
+  && outcome(decision).retry === AUTO;
 
 // When the job card is up: it follows the acceptance.
 export const cardAt = (plan) => [plan.retry + 1.0, 16.8];
 
 // How warm the evening turns once the letter is taken in.
-export const warmth = (u, plan) => smooth(plan.retry + 0.3, plan.retry + 2.0, u) * (1 - smooth(13.6, 16.2, u));
+export const warmth = (u, plan) => smooth(plan.retry + 0.3, plan.retry + 2.0, u) * (1 - smooth(12.2, 13.8, u));
 
 const io = (k) => k * k * (3 - 2 * k);
 const out = (k) => 1 - Math.pow(1 - k, 3);
@@ -83,6 +85,15 @@ export const diverted = (u, plan) => smooth(T451 - 0.2, T451 + 1.3, u) * (1 - sm
 export const delay = (u) => (u < T451 ? 0 : span(u, T451 + 0.1, WINDOW));
 
 export const departure = (u) => clamp((u - LEAVES) / 5.1);
+
+// Junk does not wait: one after another tries the shutter while it is down, and sinks.
+export const JUNK_EVERY = 0.72;
+export function junkHits(plan) {
+  const hits = [];
+  for (let at = T451 + 0.45; at < plan.retry - 0.2; at += JUNK_EVERY) hits.push(at);
+  return hits;
+}
+export const SPLASH = 1.1; // from the shutter to the water
 
 // The camera of this scene: [time, eye, aim, fov].
 export const SHOTS = {

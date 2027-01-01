@@ -8,10 +8,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { packetAt, checksum } from '../core/packet.js';
 import { STRINGS } from '../core/i18n.js';
 import { readParams } from '../core/params.js';
-import { T451, ACT_FROM, WINDOW, AUTO, CARD, outcome, again, ride, shutter, diverted, delay, departure } from '../scenes/03-valnera.plan.js';
+import { T451, ACT_FROM, WINDOW, AUTO, CARD, outcome, again, junkHits, ride, shutter, diverted, delay, departure } from '../scenes/03-valnera.plan.js';
 import { session, lines } from '../scenes/03-valnera.smtp.js';
 import { envelopes, poseAt, racks, homes, riverForm, COUNT, HOMED } from '../scenes/03-valnera.river.js';
-import { printed } from '../scenes/03-valnera.slip.js';
+import { printed, folded } from '../scenes/03-valnera.slip.js';
 import { events, createSound } from '../scenes/03-valnera.sound.js';
 import { CARD_FROM } from '../core/ui.js';
 
@@ -34,6 +34,9 @@ test('one refusal then acceptance; a retry that is too early is refused again', 
   assert.deepEqual(outcome(hand(ACT_FROM - 0.5)), { early: [], retry: AUTO });
   assert.equal(outcome({ ...hand(8), tries: [6.2, 8] }).retry, 8);
   assert.ok(again(hand(6.2), 7.2) && !again(hand(6.2), 6.5) && !again(hand(8), 9) && !again(hand(6.2), AUTO));
+  // with the clock full, a press right after an early one counts
+  assert.ok(again(hand(7.1), 7.5) && !again(hand(6.3), 6.9));
+  assert.ok(junkHits(outcome(null)).length > 5 && junkHits(outcome(hand(8))).every((h) => h < 8));
   assert.equal(outcome(null).retry, AUTO);
   // the refusal is said at its instant, whatever the branch
   for (const d of Object.values(BRANCHES)) assert.ok(Math.abs(lines(d).find((l) => l.text.startsWith('451')).u - T451) < 1e-9);
@@ -89,6 +92,7 @@ test('the slip prints the bytes as they are said', () => {
   assert.equal(printed(T451, null, 'es', 10).at(-1).kind, 'no');
   assert.ok(printed(12, hand(6.2), 'en', 40).some((r) => r.kind === 'gap' && r.text.includes('too soon')));
   assert.equal(printed(12, null, 'es', 6).length, 6);
+  assert.deepEqual(folded(14, null, 'es').map((r) => r.text), ['GET /jose HTTP/1.1', '250 2.0.0 Ok: queued as 7A1E0086']);
   // the slip shows the bytes as they are: the whole 451 and the message with its request
   const all = printed(16, null, 'en', 40).map((r) => r.text);
   assert.ok(all.includes('451 4.7.1 Greylisting in action, please come back later'));

@@ -8,7 +8,7 @@ import { STARTS } from '../core/timeline.js';
 import { ascii, hex } from '../core/packet.js';
 import { lerp, smooth, monotone } from '../core/math.js';
 import {
-  T451, ACT_FROM, WINDOW, AUTO, LEAVES, outcome, again, cardAt, warmth, ride, shutter, diverted, delay, departure, SHOTS,
+  T451, ACT_FROM, WINDOW, AUTO, LEAVES, outcome, again, cardAt, warmth, junkHits, ride, shutter, diverted, delay, departure, SHOTS,
 } from './03-valnera.plan.js';
 import { session } from './03-valnera.smtp.js';
 import { envelopes, poseAt, racks, homes, riverForm, COUNT, HOMED } from './03-valnera.river.js';
@@ -92,6 +92,8 @@ export default function createScene(ctx) {
     const tan = Math.tan((v[6] * Math.PI) / 360);
     rig.rotateY(-Math.atan(shot.x * tan * camera.aspect));
     rig.rotateX(Math.atan(shot.y * tan));
+    // on a short wide screen, a little lower in the frame: the stamp clears the header
+    if (!tall && typeof innerHeight === 'number' && innerHeight <= 520) rig.rotateX(0.045 * smooth(4, 6, u) * (1 - smooth(11, 13, u)));
 
     camera.position.lerp(rig.position, weight);
     camera.quaternion.copy(plain.quaternion).slerp(rig.quaternion, weight).multiply(glance);
@@ -127,6 +129,8 @@ export default function createScene(ctx) {
       const plan = outcome(decision);
       last = { u, decision };
       art.speak(frame.lang);
+      // a phone on its side
+      const short = camera.aspect > 1 && typeof innerHeight === 'number' && innerHeight <= 520;
       direct(frame, plan);
 
       const offset = ride(u, plan, calm);
@@ -146,6 +150,8 @@ export default function createScene(ctx) {
         red: smooth(T451, T451 + 0.12, u) * (1 - smooth(plan.retry + 0.35, plan.retry + 1.0, u)),
         green: smooth(plan.retry + 0.4, plan.retry + 1.2, u),
         warm: warmth(u, plan),
+        veil: 0.6 * smooth(plan.retry + 0.2, plan.retry + 1.2, u) * (1 - smooth(14.4, 16.2, u)),
+        junk: junkHits(plan),
         dim: 0.45 * smooth(plan.retry + 0.4, plan.retry + 1.4, u),
         stamps: [u >= T451 + 0.16 ? T451 + 0.16 : null, plan.early.filter((e) => e + 0.2 <= u).map((e) => e + 0.2).pop() ?? null],
         out,
@@ -154,6 +160,7 @@ export default function createScene(ctx) {
         departTime: (t - u + LEAVES) * rate,
         rate,
         tall: camera.aspect < 1,
+        short,
         count: LEVELS[quality],
         arrive: smooth(HANDOVER - 0.8, HANDOVER, u),
         envelopes: u > HANDOVER - 0.8,
