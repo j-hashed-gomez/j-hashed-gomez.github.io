@@ -8,8 +8,8 @@ import { pointAt, stageCoord, shotAt } from '../core/path.js';
 import { clamp, lerp, smooth, ease, monotone } from '../core/math.js';
 import { WORLDS } from './worlds.js';
 import { ROAD, GROUND, baseAt, frameAt, knotsOf, KNOT_TEXT, LOOP } from './10-arrival.path.js';
-import { createArt } from './10-arrival.art.js';
-import { createSheet, sheetRect, usable, TEXT } from './10-arrival.sheet.js';
+import { createArt, SCALE } from './10-arrival.art.js';
+import { createSheet, sheetRect, usable } from './10-arrival.sheet.js';
 import { createSound } from './10-arrival.sound.js';
 import { responseFrames } from './10-arrival.response.js';
 import { ERA_COLORS } from './worlds.js';
@@ -23,11 +23,12 @@ export const CUE_FROM = 10.5;
 export const AUTO = 13.6;
 export const ANSWER = 2.1; // how long the answer takes to run from 1986 to here
 export const OPENS = 1.9; // and how long after the action the response starts to unfold
-export const BACK = 5.6; // seconds of the way back to 1986
-const CARD = [2.6, 6];
+export const BACK = 8.4; // seconds of the way back to 1986
+export const BACK_CALM = 1.8; // with less movement: the first picture just comes up
+export const CARD = [2.2, 9]; // the job card: whole for more than five seconds
 
 // How far back along the line the light has reached (9 = the last stop, below 0 = all of it).
-const front = monotone([[2.2, 10.2], [3.4, 9.0], [4.2, 8.1], [5, 6.9], [6.5, 5.0], [8, 3.0], [9.2, 1.3], [10.4, -0.5], [11.2, -1.2]]);
+const front = monotone([[1.6, 9.8], [2.4, 8.1], [3.4, 6.7], [4.4, 5.4], [5.6, 4.0], [7, 2.6], [8.4, 1.2], [9.6, -0.4], [10.4, -1.2]]);
 export const frontAt = (u, calm = false) => (calm ? lerp(10.4, -1.2, smooth(1.1, 6.5, u)) : front(u));
 
 // Where the answer is on the line, `since` seconds after the action (s: 0 = 1986, 9 = here).
@@ -73,6 +74,7 @@ export default function createScene(ctx) {
   let sheet = null;
   let history = {};
   let now = { u: 0, front: 10, answer: null, rewind: 0 };
+  let less = false; // whether the last frame asked for less movement
   let answered = null; // the response frames, in the language on screen
   let inHand = null;
 
@@ -123,7 +125,8 @@ export default function createScene(ctx) {
     const sh = sheetRect(room);
     // the closing sentence has a strip of its own over the far end: always on a tall screen,
     // and once the sheet is out on the others
-    const strip = (room.height >= room.width * 0.95 ? smooth(9.6, 10.8, u) : unfolded) * (room.height <= 560 ? 40 : 58);
+    // (on a tall screen the sheet takes the sentence with it)
+    const strip = smooth(9.4, 10.4, u) * (room.height <= 560 ? 40 : 56) * (sh.side === 'below' ? 1 - unfolded : 1);
     full.y += strip; full.h -= strip; rect.y += strip; rect.h -= strip;
     if (unfolded > 0) {
       const beside = sh.side === 'below'
@@ -143,27 +146,53 @@ export default function createScene(ctx) {
     const out = smooth(2.6, 9.5, u);
     const narrow = room.height >= room.width * 0.95;
     // beside the sheet the free room is squarer: look down more, so the road fills it
-    // Over the sheet of a tall screen the room is wide and low: swing round until the road
-    // lies across it, 1986 on the left. Beside the sheet of a wide one, look almost straight down.
+    // Over the sheet of a tall screen the road lies from corner to corner and ends just above
+    // it. Beside the sheet of a wide one, look almost straight down.
     const across = sh.side === 'below';
     const swung = calm ? 0.04 : lerp(narrow ? 0.34 : 0.55, narrow ? 0 : 0.02, smooth(2.5, 10, u)) + Math.sin((u + after) * 0.11) * 0.025 * smooth(9, 12, u);
-    const az = lerp(swung, across ? -1.08 : 0, unfolded);
-    const el = lerp(calm ? (narrow ? 0.86 : 0.7) : lerp(0.4, narrow ? 0.88 : 0.68, out), across ? 1.0 : 1.08, unfolded);
+    const az = lerp(swung, across ? -0.72 : 0, unfolded);
+    const el = lerp(calm ? (narrow ? 0.86 : 0.7) : lerp(0.4, narrow ? 0.88 : 0.68, out), across ? 1.12 : 1.08, unfolded);
     const fov = narrow ? 44 : 36;
     return { ...frameUp(subjects(reached), { az, el, fov, rect, height: room.height }), fov, rect };
   }
 
-  // The way back: along the road, looking towards 1986, and into its tunnel.
-  function wayBack(p) {
-    const k = ease(p);
-    // high over the road, coming down at the mouth of the first tunnel without going through it
-    const s = lerp(9.25, 0.6, k);
-    const ahead = baseAt(Math.max(0, s - lerp(0.9, 0.5, k)), tall);
-    const here = baseAt(s, tall);
-    const high = lerp(13, 8, smooth(0.45, 1, p)) + Math.sin(Math.PI * k) * 44;
-    const position = [here[0], GROUND + high, here[2]];
-    const target = [ahead[0], GROUND + lerp(2, 8, smooth(0.65, 1, p)), ahead[2]];
-    return { position, target, fov: lerp(44, 50, k) };
+  // The way back ends in a window at the far end of the 1986 tunnel, exactly as wide and high
+  // as the screen when the camera stops: what it shows is the real first picture of the piece.
+  function windowOf(aspect) {
+    const [W, K] = SCALE(tall);
+    const f = frameAt(0, tall);
+    const h = Math.min(11, 15 / aspect);
+    const along = -21 * W * K;
+    return {
+      h, u: f.u,
+      at: [f.p[0] + f.u[0] * along, GROUND + 6.5 * K, f.p[2] + f.u[2] * along],
+      near: h / (2 * Math.tan((50 * D2R) / 2)), // where the camera stops in front of it
+    };
+  }
+
+  // High over the road past every era, newest first, then level into the tunnel.
+  function wayBack(p, aspect) {
+    // an even pace, eased only at its ends: no stretch is rushed
+  const q = clamp(p / 0.74);
+  const s = lerp(9.3, 1.3, lerp(q, ease(q), 0.45));
+    const here = frameAt(s, tall), ahead = baseAt(Math.max(0, s - 0.75), tall);
+    const aside = tall ? 6 : 13, high = tall ? 60 : 32;
+    const over = {
+      position: [here.p[0] + here.v[0] * aside, GROUND + high, here.p[2] + here.v[2] * aside],
+      target: [ahead[0], GROUND + 3, ahead[2]],
+    };
+    const win = windowOf(aspect);
+    const far = lerp(68, win.near, ease(clamp((p - 0.6) / 0.4)));
+    // high until the mouth of the tunnel, over what stands beyond it, and only then down to its axis
+    const [W, K] = SCALE(tall);
+    const mouth = 37 * W * K;
+    const level = {
+      position: [win.at[0] + win.u[0] * far, lerp(win.at[1], GROUND + (tall ? 46 : 32), smooth(mouth * 0.96, mouth * 1.25, far)), win.at[2] + win.u[2] * far],
+      target: win.at,
+    };
+    const m = smooth(0.52, 0.8, p);
+    const mix = (key) => over[key].map((v, n) => lerp(v, level[key][n], m));
+    return { position: mix('position'), target: mix('target'), fov: lerp(46, 50, m), s };
   }
 
   function direct(frame, u, opts) {
@@ -179,8 +208,8 @@ export default function createScene(ctx) {
     let dx = W / 2 - (mine.rect.x + mine.rect.w / 2), dy = H / 2 - (mine.rect.y + mine.rect.h / 2);
 
     if (opts.rewind > 0) {
-      const back = wayBack(opts.rewind);
-      const k = smooth(0, 0.3, opts.rewind);
+      const back = wayBack(opts.rewind, W / H);
+      const k = smooth(0, 0.22, opts.rewind);
       position = position.map((v, n) => lerp(v, back.position[n] + anchor[n], k));
       target = target.map((v, n) => lerp(v, back.target[n] + anchor[n], k));
       fov = lerp(fov, back.fov, k);
@@ -218,41 +247,50 @@ export default function createScene(ctx) {
     return vec.z > 1 ? null : [(vec.x * 0.5 + 0.5) * room.width, (0.5 - vec.y * 0.5) * room.height];
   };
 
+  // The names along the line, the most important first: every year, then what the visitor did.
   function labels(camera, room, { u, reached, knots, lang, fade, unfolded }) {
     const list = [];
+    const small = room.width < 900 || room.height < 600;
     const add = (entry, p) => {
       const at = project(camera, p, room);
-      if (at && at[0] > -40 && at[0] < room.width + 40 && at[1] > room.top - 30 && at[1] < room.bottom + 30) list.push({ ...entry, x: at[0], y: at[1] });
+      if (at) list.push({ ...entry, x: at[0], y: at[1] });
     };
-    // the closing sentence, at the end of the line where it all began
-    const start = frameAt(0, tall);
-    const closing = { key: 'root', root: true, opacity: smooth(10.5, 11.6, u) * fade };
-    if (tall || unfolded > 0.5) {
-      // it keeps the strip left for it: over the start of the road
-      const sh = sheetRect(room);
-      const x = tall ? room.width / 2 : (sh.x + sh.w + room.width) / 2;
-      list.push({ ...closing, strip: true, x, y: room.top });
-    } else add(closing, [start.p[0] - 8, GROUND, start.p[2] + 24]);
+    for (const i of [9, 0, 8, 7, 6, 5, 4, 3, 2, 1]) {
+      const f = frameAt(i, tall);
+      // each name lies on the ground in front of what it names
+      const b = tall ? 11 : i === 9 ? 14 : i === 8 ? 10 : 14;
+      add({ key: `era-${i}`, cls: small || unfolded > 0.5 ? 'era plain' : 'era', required: true, title: String(STAGES[i].year), sub: STAGES[i].place,
+        color: i === 9 ? '#dbe9ff' : `#${ERA_COLORS[i]}`, opacity: smooth(i + 0.9, i + 0.1, reached) * smooth(2.4, 3.2, u) * fade },
+      [f.p[0] + f.v[0] * b, GROUND + (tall ? 0 : 0.2), f.p[2] + f.v[2] * b]);
+    }
     for (const knot of knots) {
       const p = baseAt(knot.s, tall);
       add({ key: `knot-${knot.id}`, cls: 'knot', title: KNOT_TEXT[knot.id](knot.value)[lang], color: `#${ERA_COLORS[knot.era]}`,
-        opacity: smooth(knot.era + 0.4, knot.era - 0.4, reached) * smooth(8.5, 9.6, u) * fade * (1 - unfolded) }, [p[0], ROAD + LOOP * 2 + 0.6, p[2]]);
-    }
-    for (const i of [9, 0, 5, 7, 2, 4, 6, 8, 1, 3]) {
-      const f = frameAt(i, tall);
-      // each name lies on the ground in front of what it names
-      const high = tall ? 0 : 0.2;
-      const b = tall ? 11 : i === 9 ? 14 : i === 8 ? 10 : 14;
-      add({ key: `era-${i}`, cls: 'era', title: String(STAGES[i].year), sub: unfolded > 0.5 ? null : STAGES[i].place, color: i === 9 ? '#dbe9ff' : `#${ERA_COLORS[i]}`,
-        opacity: smooth(i + 0.5, i - 0.3, reached) * smooth(3.4, 4.6, u) * fade }, [f.p[0] + f.v[0] * b, GROUND + high, f.p[2] + f.v[2] * b]);
+        opacity: smooth(knot.era + 0.4, knot.era - 0.4, reached) * smooth(8.5, 9.6, u) * fade }, [p[0], ROAD + LOOP * 2 + 0.6, p[2]]);
     }
     return list;
+  }
+
+  // On the way back the era under the eye is named, large, one at a time.
+  function passing(room, rewind, calm) {
+    if (calm || rewind <= 0) return [];
+    const { s } = wayBack(rewind, room.width / room.height);
+    const i = clamp(Math.round(s - 0.35), 0, 9);
+    const gap = Math.abs(s - 0.35 - i);
+    return [{ key: 'way', cls: 'way', required: true, title: String(STAGES[i].year), sub: STAGES[i].place, color: i === 9 ? '#dbe9ff' : `#${ERA_COLORS[i]}`,
+      x: room.width / 2, y: room.bottom - (room.height <= 560 ? 40 : 90), opacity: smooth(0.52, 0.4, gap) * smooth(0.08, 0.18, rewind) * (1 - smooth(0.7, 0.8, rewind)) }];
+  }
+
+  // The job card, where the engine has laid it.
+  function cardBox(shown) {
+    const node = shown > 0.01 && document.getElementById('card');
+    return node && node.offsetWidth ? { x: node.offsetLeft, y: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight } : null;
   }
 
   return {
     look,
     // the way back to 1986 is this scene's own
-    back: BACK,
+    get back() { return less ? BACK_CALM : BACK; },
     cue: { id: 'unfold', hint: 'unfold', from: CUE_FROM, auto: AUTO, quiet: true },
 
     async load() {
@@ -272,6 +310,7 @@ export default function createScene(ctx) {
       const { t, u, calm, camera, lang } = frame;
       const after = frame.after ?? 0;
       history = frame.history ?? {};
+      less = !!calm;
       const knots = knotsOf(history);
       dress(knots);
       const onStage = u >= TAKE;
@@ -279,7 +318,9 @@ export default function createScene(ctx) {
       const since = decision ? u + after - decision.at : null;
       const rewind = clamp(frame.rewind ?? (history.back10 ? history.back10.value / 100 : 0));
       const unfold = since === null ? 0 : smooth(OPENS, OPENS + 1.4, since);
-      const unfolded = unfold * (1 - smooth(0, 0.15, rewind));
+      // with less movement the camera stays where it is while the first picture comes up
+      const travelled = calm ? 0 : rewind;
+      const unfolded = unfold * (1 - smooth(0, 0.15, travelled));
       const card = smooth(CARD[0] - 1, CARD[0], u) * (1 - smooth(CARD[1], CARD[1] + 1.2, u));
       const room = usable();
       const reached = frontAt(u + after, calm);
@@ -298,8 +339,8 @@ export default function createScene(ctx) {
       // in the calm version only the framing moves: when the card leaves and the sheet comes out
       const travel = calm ? Math.max(Math.sin(Math.PI * clamp((u - CARD[1]) / 1.2)), smooth(1.9, 2.1, u) * (1 - smooth(3.9, 4.6, u)))
         : smooth(1.9, 2.3, u) * (1 - smooth(8.6, 10.6, u));
-      U.shared.uMoving.value = Math.max(travel, rewind > 0 ? smooth(0, 0.15, rewind) : 0, reframing);
-      U.shared.uDusk.value = smooth(0, 0.2, rewind);
+      U.shared.uMoving.value = Math.max(travel, 0.55 * smooth(0, 0.15, travelled), reframing);
+      U.shared.uDusk.value = smooth(0, 0.2, travelled);
       U.shared.uFront.value = reached;
       U.shared.uPulse.value = since === null || calm ? -5 : answerAt(since);
       U.shared.uHaze.value.set(`#${look.haze}`);
@@ -322,35 +363,58 @@ export default function createScene(ctx) {
         own.uShow.value = smooth(STIR, STIR + 1.1, u);
         own.uAnswered.value = since === null ? 0 : smooth(ANSWER - 0.3, ANSWER + 0.6, since);
         own.uBack.value = anchor[1] + GROUND;
-        own.uWidth.value = lerp(0.24, tall ? 0.5 : 0.46, smooth(3, 9, u)) * (1 - 0.4 * rewind);
+        own.uWidth.value = lerp(0.24, tall ? 0.5 : 0.46, smooth(3, 9, u)) * (1 - 0.4 * travelled);
       }
 
       let nudge = null;
       let scale = 1;
+      let portal = null;
       if (onStage) {
-        direct(frame, u, { calm, room, unfolded, card, rewind, after });
+        direct(frame, u, { calm, room, unfolded, card, rewind: travelled, after });
         // the packet grows into a beacon as the view pulls away, and stands on its road
         scale = calm ? lerp(1, tall ? 3 : 4, smooth(2, 5, u)) : lerp(1, tall ? 3 : 4, smooth(4, 9.5, u));
         // the answer arrives: one swell, no flash
         if (since !== null && !calm && since > ANSWER) scale *= 1 + 0.22 * Math.exp(-(since - ANSWER) * 3) * smooth(ANSWER, ANSWER + 0.15, since);
         let cube = [CUBE_HOME[0], (scale - 1) * 1.25, CUBE_HOME[2]];
-        if (rewind > 0) {
-          const back = wayBack(rewind);
+        if (travelled > 0) {
+          const back = wayBack(travelled, room.width / room.height);
           const dir = back.target.map((v, n) => v - back.position[n]);
           const len = Math.hypot(...dir) || 1;
-          const ahead = back.position.map((v, n) => v + (dir[n] / len) * (tall ? 26 : 15));
-          const k = smooth(0, 0.3, rewind);
+          const ahead = back.position.map((v, n) => v + (dir[n] / len) * (tall ? 30 : 18));
+          const k = smooth(0, 0.22, travelled);
           cube = cube.map((v, n) => lerp(v, ahead[n], k));
-          scale = lerp(scale, 1, k);
+          // it goes ahead into the window; the first picture has its own
+          scale = lerp(scale, 1, k) * (1 - smooth(0.6, 0.74, travelled));
         }
         const home = pointAt(stageCoord(t));
         // it eases from where the path has it to its place at the end of the road
         const settle = smooth(STIR, 3.9, u);
         nudge = cube.map((v, n) => (v + anchor[n] - home[n]) * settle);
         camera.updateMatrixWorld();
-        const fade = 1 - smooth(0, 0.12, rewind);
+
+        if (rewind > 0 && calm) portal = { x: room.width / 2, y: room.height / 2, scale: 1, opacity: ease(rewind) };
+        else if (rewind > 0) {
+          const win = windowOf(room.width / room.height);
+          const at = project(camera, win.at, room);
+          vec.set(win.at[0] + anchor[0], win.at[1] + anchor[1], win.at[2] + anchor[2]).applyMatrix4(camera.matrixWorldInverse);
+          if (at && vec.z < 0) portal = { x: at[0], y: at[1], scale: win.near / -vec.z, opacity: smooth(0.72, 0.82, rewind) };
+        }
+
+        const fade = 1 - smooth(0, 0.12, travelled);
+        const gone = calm ? 1 - smooth(0, 0.4, rewind) : 1;
         const hinting = since === null && u >= CUE_FROM && u < AUTO;
-        sheet.update({ lang, unfold: unfolded, room, hinting, labels: labels(camera, room, { u: u + after, reached, knots, lang, fade, unfolded }) });
+        const sh = sheetRect(room);
+        const free = sh.side === 'left' ? lerp(0, sh.x + sh.w, unfolded) : 0;
+        const end = project(camera, [0, ROAD, 0], room);
+        sheet.update({
+          lang, unfold: unfolded, fade: gone, room, hinting,
+          end: end && { x: end[0], y: end[1] },
+          card: cardBox(card),
+          // the sentence that closes it all has a strip of its own over the far end
+          cause: { x: (free + room.width) / 2, width: Math.min(room.width - free - 20, 520),
+            opacity: smooth(10.2, 11.2, u) * fade * gone * (sh.side === 'below' ? 1 - smooth(0, 0.3, unfolded) : 1) },
+          labels: [...labels(camera, room, { u: u + after, reached, knots, lang, fade: fade * gone, unfolded }), ...passing(room, rewind, calm)],
+        });
       } else {
         sheet.hide();
       }
@@ -361,6 +425,7 @@ export default function createScene(ctx) {
         cube: nudge,
         scale,
         card: CARD,
+        portal,
         // this scene frames its own closing view
         staged: onStage,
         matter: !onStage,

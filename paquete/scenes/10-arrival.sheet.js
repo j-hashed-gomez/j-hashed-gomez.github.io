@@ -1,8 +1,12 @@
-// Stage 10, the words: the response that unfolds (status, headers and the CV as its body,
-// with the three things to do next), the names along the line and the closing sentence.
+// Stage 10, the words: the response that grows out of the end of the line (status, headers
+// and the CV as its body, with the three things to do next), the names along the line and the
+// closing sentence.
 // Everything shown derives from the values given each frame.
 import { httpResponse } from './10-arrival.response.js';
 import { READY, downloadCapture } from './10-arrival.capture.js';
+import { place } from './10-arrival.labels.js';
+import { ERA_COLORS } from './worlds.js';
+import { clamp, smooth } from '../core/math.js';
 
 export const TEXT = {
   es: { see: 'Ver CV', get: 'Descargar jose.pcap', soon: 'pronto', again: 'Repetir', label: 'Respuesta HTTP con el CV',
@@ -17,11 +21,22 @@ const CSS = `
   text-shadow: 0 0 10px #000, 0 0 3px #000, 0 1px 2px #000; }
 #arrival .tag small { display: block; font-weight: 400; font-size: 10.5px; color: var(--dim); }
 #arrival .knot { font-weight: 400; font-size: 11.5px; padding: 2px 7px; border: 1px solid currentColor; border-radius: 3px; background: rgba(2,5,14,.72); }
-#arrival .root { white-space: normal; width: max-content; max-width: min(340px, 74vw); font: 500 16px/1.4 var(--sans); color: var(--ink); text-align: left;
-  border-left: 2px solid #ff3a44; padding: 4px 0 4px 10px; background: linear-gradient(90deg, rgba(2,4,12,.78), rgba(2,4,12,.35)); }
-#response { position: absolute; display: flex; flex-direction: column; pointer-events: auto; border: 1px solid rgba(190,215,255,.28); border-radius: 10px;
-  background: rgba(3, 7, 20, .9); box-shadow: 0 18px 60px rgba(0,0,0,.5); overflow: hidden; }
-#response header { padding: 12px 18px 9px; font: 12px/1.5 var(--mono); color: var(--dim); border-bottom: 1px solid rgba(255,255,255,.13); }
+#arrival .root { white-space: normal; width: max-content; font: 500 16px/1.35 var(--sans); color: var(--ink); text-align: left;
+  border-left: 2px solid #ff3a44; padding: 3px 0 3px 10px; background: linear-gradient(90deg, rgba(2,4,12,.78), rgba(2,4,12,.35)); }
+#arrival .era.plain small { display: none; }
+#arrival .way { font-size: 38px; line-height: 1.1; padding: 4px 18px 6px; border-radius: 4px; background: rgba(2,5,14,.74); }
+#arrival .way small { font-size: 15px; color: var(--ink); }
+#arrival .lead, #arrival .tether { position: absolute; left: 0; top: 0; height: 1px; transform-origin: 0 50%; }
+#arrival .tether { height: 2px; background: linear-gradient(90deg, #dbe9ff, #8fc4ff); box-shadow: 0 0 8px 1px rgba(143,196,255,.8); }
+/* a slab of the same night as the road, with the road's own colours down the side facing it */
+#response { position: absolute; display: flex; flex-direction: column; pointer-events: auto; border: 1px solid rgba(160,200,255,.2); border-radius: 4px;
+  background: linear-gradient(180deg, rgba(8,16,40,.86), rgba(2,5,15,.9)); overflow: hidden; color-scheme: dark; }
+#response .edge { position: absolute; pointer-events: none; }
+#response.left .edge { right: 0; top: 0; bottom: 0; width: 3px; --to: to bottom; }
+#response.below .edge { left: 0; right: 0; top: 0; height: 3px; --to: to right; }
+#response .body { scrollbar-width: thin; scrollbar-color: rgba(143,196,255,.35) transparent; }
+#response .cause { margin: 0 12px 6px; padding: 2px 0 2px 9px; border-left: 2px solid #ff3a44; font: 500 12.5px/1.35 var(--sans); color: var(--ink); }
+#response header { padding: 12px 18px 9px; flex: none; font: 12px/1.5 var(--mono); color: var(--dim); border-bottom: 1px solid rgba(255,255,255,.13); }
 #response header strong { display: block; color: #7dffa8; font-size: 16px; }
 #response header span { display: block; overflow-wrap: anywhere; }
 #response .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 18px 18px; font: 13px/1.45 var(--sans); overflow-wrap: break-word; }
@@ -35,7 +50,7 @@ const CSS = `
 #response .body .job { font-weight: 650; }
 #response .body .company, #response .body .stack { color: var(--dim); font-size: 12px; }
 #response .body .bullet { padding-left: 1.2ch; text-indent: -1.2ch; }
-#response .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.13); }
+#response .actions { display: flex; flex: none; gap: 8px; margin: 0; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.13); }
 #response .actions > * { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 #response .actions button[aria-disabled="true"] { color: var(--faint); cursor: default; }
 #response .actions em { margin-left: 6px; font: normal 10px var(--mono); text-transform: uppercase; }
@@ -45,12 +60,24 @@ const CSS = `
 #response.small .body { padding: 8px 12px; font-size: 12px; }
 #response.small .body .name { font-size: 17px; }
 #response.small .actions { padding: 6px 8px; gap: 6px; }
+#response.narrow .actions > * { padding: 0 5px; font-size: 11.5px; }
+#response.narrow .actions em { margin-left: 4px; font-size: 9px; }
 #response.small .actions > * { min-height: 34px; padding: 0 8px; font-size: 12px; }
 @media (max-width: 640px) {
   #arrival .tag { font-size: 11px; }
   #arrival .tag small { font-size: 9px; }
   #arrival .knot { font-size: 10px; padding: 1px 5px; }
   #arrival .root { font-size: 13.5px; }
+  #response.below header { padding-top: 5px; padding-bottom: 5px; font-size: 9.5px; }
+  #response.below .cause { margin-bottom: 2px; font-size: 11px; letter-spacing: -.005em; }
+}
+@media (max-height: 560px) {
+  #arrival .tag { font-size: 11.5px; }
+  #arrival .root { font-size: 12.5px; }
+  #arrival .way { font-size: 28px; }
+  #arrival .way small { font-size: 12px; }
+  #arrival .knot { font-size: 10px; padding: 0 4px; }
+  #response.small header { font-size: 9.5px; line-height: 1.3; padding-top: 4px; padding-bottom: 4px; }
 }
 body.hex-open #arrival { display: none; }
 `;
@@ -78,7 +105,7 @@ export function usable() {
 // The sheet's place: beside the line on wide screens, under it on tall ones.
 export function sheetRect({ width, height, top, bottom }) {
   if (height >= width * 0.95) {
-    const h = Math.round((bottom - top) * 0.54);
+    const h = Math.round((bottom - top) * 0.5);
     return { x: 8, y: bottom - h, w: width - 16, h, side: 'below', small: width < 640 };
   }
   if (height <= 560) return { x: 8, y: top, w: Math.round(width * 0.52), h: bottom - top, side: 'left', small: true };
@@ -112,13 +139,17 @@ export function createSheet({ data, history }) {
   // the engine's own replay control does the going back
   again.addEventListener('click', () => document.getElementById('btn-again')?.click());
   actions.append(see, get, again);
-  response.append(header, body, actions);
+  const edge = el('i', 'edge');
+  const cause = el('p', 'cause');
+  response.append(header, body, cause, actions, edge);
+  const tether = el('i', 'tether');
   const rootLine = el('p', 'tag root');
-  root.append(tags, rootLine, response);
+  root.append(tags, tether, rootLine, response);
   document.head.append(style);
   document.body.insertBefore(root, document.getElementById('hex'));
   show(response, 0);
   show(rootLine, 0);
+  show(tether, 0);
 
   function write(next) {
     if (next === lang) return;
@@ -130,66 +161,114 @@ export function createSheet({ data, history }) {
     body.scrollTop = 0;
     body.setAttribute('aria-label', t.label);
     see.textContent = t.see;
-    get.replaceChildren(document.createTextNode(t.get), ...(READY ? [] : [el('em', null, t.soon)]));
     again.textContent = t.again;
     rootLine.textContent = t.root;
+    cause.textContent = t.root;
+    shortened = null;
+  }
+
+  // on a narrow sheet the three things to do stay on one row
+  let shortened = null;
+  function download(narrow) {
+    if (narrow === shortened) return;
+    shortened = narrow;
+    get.replaceChildren(document.createTextNode(narrow ? 'jose.pcap' : TEXT[lang].get), ...(READY ? [] : [el('em', null, TEXT[lang].soon)]));
   }
 
   const pool = new Map();
   const tag = (key, cls) => {
-    let node = pool.get(key);
-    if (!node) {
-      node = el('p', `tag ${cls}`);
-      pool.set(key, node);
-      tags.append(node);
+    let entry = pool.get(key);
+    if (!entry) {
+      entry = { node: el('p'), lead: el('i', 'lead') };
+      pool.set(key, entry);
+      tags.append(entry.lead, entry.node);
     }
-    return node;
+    entry.node.className = `tag ${cls}`;
+    return entry;
+  };
+  const hideTag = (entry) => { show(entry.node, 0); show(entry.lead, 0); };
+
+  // a straight stroke from a to b
+  const stroke = (node, a, b) => {
+    node.style.width = `${Math.hypot(b.x - a.x, b.y - a.y).toFixed(1)}px`;
+    node.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px) rotate(${Math.atan2(b.y - a.y, b.x - a.x).toFixed(4)}rad)`;
   };
 
-  return {
-    // unfold: 0..1 of the sheet; labels: [{ key, cls, title, sub, color, x, y, opacity, root }]
-    update({ lang: next, unfold, room, hinting, labels }) {
-      write(next);
-      const rect = sheetRect(room);
-      Object.assign(response.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
-      response.classList.toggle('small', rect.small);
-      show(response, Math.min(1, unfold * 2.2));
-      // it unfolds from the side that faces the line
-      const rest = ((1 - unfold) * 100).toFixed(1);
-      response.style.clipPath = unfold >= 1 ? 'none' : rect.side === 'below' ? `inset(${rest}% 0 0 0)` : `inset(0 0 ${rest}% 0)`;
+  // The panel: first a thread of light runs from the end of the line, then the response
+  // grows from where it lands.
+  function panel({ unfold, fade, room, end, strip }) {
+    const rect = sheetRect(room);
+    const below = rect.side === 'below';
+    Object.assign(response.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+    for (const [name, on] of [['small', rect.small], ['below', below], ['left', !below], ['narrow', rect.w < 420]]) response.classList.toggle(name, on);
+    cause.style.display = below ? 'block' : 'none';
+    edge.style.background = `linear-gradient(${below ? 'to right' : 'to bottom'}, ${ERA_COLORS.map((c) => `#${c}`).join()})`;
+    download(rect.w < 420);
+    const foot = below
+      ? { x: clamp(end?.x ?? rect.x + rect.w / 2, rect.x + 24, rect.x + rect.w - 24), y: rect.y }
+      : { x: rect.x + rect.w, y: clamp(end?.y ?? rect.y + rect.h / 2, rect.y + 24, rect.y + rect.h - 24) };
+    const grown = smooth(0.2, 1, unfold);
+    response.style.transformOrigin = `${(foot.x - rect.x).toFixed(1)}px ${(foot.y - rect.y).toFixed(1)}px`;
+    response.style.transform = grown >= 1 ? 'none' : `scale(${(0.03 + 0.97 * grown).toFixed(4)})`;
+    show(response, smooth(0.2, 0.34, unfold) * fade);
+    const reach = smooth(0, 0.22, unfold);
+    if (end) stroke(tether, end, { x: end.x + (foot.x - end.x) * reach, y: end.y + (foot.y - end.y) * reach });
+    // once the panel is out the thread stays, quieter
+    show(tether, end ? smooth(0, 0.05, unfold) * (1 - 0.5 * smooth(0.85, 1, unfold)) * fade : 0);
+    return grown > 0 ? rect : null;
+  }
 
-      // the names never cover one another, the sheet, or leave the picture
-      const taken = [];
-      if (unfold > 0.01) taken.push({ x: rect.x, y: rect.y, w: rect.w, h: rect.h });
-      if (hinting) taken.push({ x: room.width / 2 - 150, y: room.bottom - 48, w: 300, h: 48 });
-      const seen = new Set();
-      for (const label of labels) {
-        const node = label.root ? rootLine : tag(label.key, label.cls);
-        seen.add(node);
-        if (!label.root) {
-          const key = `${label.title}|${label.sub ?? ''}`;
-          if (node.dataset.text !== key) {
-            node.dataset.text = key;
-            node.replaceChildren(document.createTextNode(label.title), ...(label.sub ? [el('small', null, label.sub)] : []));
-          }
-          node.style.color = label.color;
-        }
-        if (label.opacity < 0.01) { show(node, 0); continue; }
-        const w = node.offsetWidth, h = node.offsetHeight;
-        const inside = (x, y) => ({ x: Math.max(6, Math.min(room.width - w - 6, x)), y: Math.max(room.top, Math.min(room.bottom - h, y)), w, h });
-        const tries = label.strip ? [[-w / 2, 0]] : label.root
-          ? [[-w / 2, -h / 2], [-w / 2, 30], [-w / 2, -h - 30], [-12, -h - 60]]
-          : [[-w / 2, -h], [-w / 2, 6], [12, -h / 2], [-w - 12, -h / 2]];
-        const free = tries.map(([dx, dy]) => inside(label.x + dx, label.y + dy))
-          .find((a) => taken.every((b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y));
-        if (!free) { show(node, 0); continue; }
-        taken.push(free);
-        node.style.transform = `translate(${free.x.toFixed(1)}px, ${free.y.toFixed(1)}px)`;
-        show(node, label.opacity);
+  return {
+    // unfold: 0..1 of the sheet; end: where the line ends on screen; strip: the room left at
+    // the top for the closing sentence; labels: [{ key, cls, title, sub, color, x, y, opacity,
+    // required }], the most important first; cause: { opacity, x, width }
+    update({ lang: next, unfold, fade = 1, room, hinting, end, cause: closing, card, labels }) {
+      write(next);
+      const rect = panel({ unfold, fade, room, end });
+
+      const blocked = [];
+      if (rect) blocked.push(rect);
+      if (hinting) blocked.push({ x: room.width / 2 - 150, y: room.bottom - 48, w: 300, h: 48 });
+      if (card) blocked.push(card);
+      rootLine.style.maxWidth = `${Math.floor(closing.width)}px`;
+      if (closing.opacity >= 0.01) {
+        const w = rootLine.offsetWidth, h = rootLine.offsetHeight;
+        const box = { x: clamp(closing.x - w / 2, 6, room.width - w - 6), y: room.top, w, h };
+        blocked.push(box);
+        rootLine.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
       }
-      for (const node of [...pool.values(), rootLine]) if (!seen.has(node)) show(node, 0);
+      show(rootLine, closing.opacity);
+
+      const seen = new Set();
+      const shown = [];
+      for (const label of labels) {
+        const entry = tag(label.key, label.cls);
+        seen.add(entry);
+        const key = `${label.title}|${label.sub ?? ''}`;
+        if (entry.node.dataset.text !== key) {
+          entry.node.dataset.text = key;
+          entry.node.replaceChildren(document.createTextNode(label.title), ...(label.sub ? [el('small', null, label.sub)] : []));
+        }
+        entry.node.style.color = label.color;
+        if (label.opacity < 0.01) { hideTag(entry); continue; }
+        shown.push({ ...label, entry, w: entry.node.offsetWidth, h: entry.node.offsetHeight });
+      }
+      const places = place(shown, blocked, { x0: 4, y0: room.top, x1: room.width - 4, y1: room.bottom });
+      shown.forEach(({ entry, x, y, w, h, opacity, color }, i) => {
+        const at = places[i];
+        if (!at) { hideTag(entry); return; }
+        entry.node.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+        show(entry.node, opacity);
+        // one that had to move away is tied back to what it names
+        if (at.away > 14) {
+          entry.lead.style.background = color;
+          stroke(entry.lead, { x, y }, { x: clamp(x, at.x, at.x + w), y: clamp(y, at.y, at.y + h) });
+          show(entry.lead, opacity * 0.55);
+        } else show(entry.lead, 0);
+      });
+      for (const entry of pool.values()) if (!seen.has(entry)) hideTag(entry);
     },
-    hide() { show(response, 0); show(rootLine, 0); for (const node of pool.values()) show(node, 0); },
+    hide() { show(response, 0); show(rootLine, 0); show(tether, 0); for (const entry of pool.values()) hideTag(entry); },
     dispose() { root.remove(); style.remove(); },
   };
 }

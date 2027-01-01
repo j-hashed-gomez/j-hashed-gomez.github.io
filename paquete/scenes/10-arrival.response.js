@@ -4,8 +4,8 @@
 import { ADDR, REQUEST, ethernetFrame, ascii } from '../core/packet.js';
 
 const HEAD = {
-  es: { path: 'TRAYECTORIA', jobs: 'EXPERIENCIA', about: 'SOBRE MÍ', certs: 'CERTIFICACIONES', train: 'FORMACIÓN', lang: 'IDIOMAS', skills: 'COMPETENCIAS', remote: 'Remoto', hours: 'h' },
-  en: { path: 'CAREER', jobs: 'EXPERIENCE', about: 'ABOUT', certs: 'CERTIFICATIONS', train: 'TRAINING', lang: 'LANGUAGES', skills: 'SKILLS', remote: 'Remote', hours: 'h' },
+  es: { path: 'TRAYECTORIA', jobs: 'EXPERIENCIA', about: 'SOBRE MÍ', projects: 'PROYECTOS', decisions: 'Decisiones técnicas', certs: 'CERTIFICACIONES', train: 'FORMACIÓN', lang: 'IDIOMAS', skills: 'COMPETENCIAS', remote: 'Remoto', hours: 'h' },
+  en: { path: 'CAREER', jobs: 'EXPERIENCE', about: 'ABOUT', projects: 'PROJECTS', decisions: 'Technical decisions', certs: 'CERTIFICATIONS', train: 'TRAINING', lang: 'LANGUAGES', skills: 'SKILLS', remote: 'Remote', hours: 'h' },
 };
 
 // The body as [kind, text] lines; the kind only chooses how a line looks on screen.
@@ -29,6 +29,19 @@ export function cvLines(data, lang) {
     add('text', job.description[lang]);
     for (const b of job.bullets?.[lang] ?? []) add('bullet', `- ${b}`);
     add('stack', job.stack.join(', '));
+  });
+  // as the published CV shows them
+  if (data.projects?.length) section(h.projects);
+  (data.projects ?? []).forEach((p, i) => {
+    if (i) add('gap', '');
+    add('job', p.title[lang]);
+    if (p.status) add('company', p.status[lang]);
+    add('text', p.description[lang]);
+    for (const b of p.bullets?.[lang] ?? []) add('bullet', `- ${b}`);
+    if (p.decisions?.[lang]?.length) add('text', `${h.decisions}:`);
+    for (const d of p.decisions?.[lang] ?? []) add('bullet', `- ${d}`);
+    add('stack', p.stack.join(', '));
+    if (p.link) add('meta', p.link);
   });
   section(h.about);
   for (const p of data.about[lang]) add('text', p);

@@ -6,7 +6,8 @@ import path from 'node:path';
 import { httpResponse, responseFrames, MSS } from '../scenes/10-arrival.response.js';
 import { knotsOf, thread, frameAt, controls } from '../scenes/10-arrival.path.js';
 import { monuments } from '../scenes/10-arrival.art.js';
-import { frameUp, frontAt, answerAt, ANSWER, AUTO, CUE_FROM, OPENS, BACK } from '../scenes/10-arrival.js';
+import { place } from '../scenes/10-arrival.labels.js';
+import { frameUp, frontAt, answerAt, CARD, ANSWER, AUTO, CUE_FROM, OPENS, BACK } from '../scenes/10-arrival.js';
 import { READY, downloadCapture } from '../scenes/10-arrival.capture.js';
 import { checksum, packetAt } from '../core/packet.js';
 import { STAGES } from '../core/timeline.js';
@@ -29,6 +30,8 @@ test('the response is a true one: its headers describe its body, which is the wh
       assert.ok(r.body.includes(job.title[lang]), job.title[lang]);
       assert.ok(r.body.includes(job.company), job.company);
     }
+    // and every project the published CV shows
+    for (const p of data.projects) assert.ok(r.body.includes(p.title[lang]) && r.body.includes(p.description[lang]), p.id);
   }
 });
 
@@ -121,4 +124,25 @@ test('the timing leaves time to act, and the answer ends where you are', () => {
 test('the capture is left for phase 6', () => {
   assert.equal(READY, false);
   assert.equal(downloadCapture({}), false);
+});
+
+test('every year finds a place on a crowded small screen, clear of words and controls', () => {
+  const area = { x0: 4, y0: 60, x1: 386, y1: 780 };
+  const blocked = [{ x: 8, y: 470, w: 374, h: 310 }, { x: 20, y: 60, w: 350, h: 44 }];
+  const years = Array.from({ length: 10 }, (_, i) => ({ x: 190 + (i % 2) * 8, y: 200 + i * 6, w: 34, h: 16, required: true }));
+  const places = place(years, blocked, area);
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const boxes = places.map((p, i) => ({ ...p, w: years[i].w, h: years[i].h }));
+  for (const [i, a] of boxes.entries()) {
+    assert.ok(a.x >= area.x0 && a.x + a.w <= area.x1 && a.y >= area.y0 && a.y + a.h <= area.y1);
+    for (const o of blocked) assert.ok(!hit(a, o), `year ${i} under the words`);
+    for (const b of boxes.slice(0, i)) assert.ok(!hit(a, b), `year ${i} over another`);
+  }
+  assert.deepEqual(places, place(years, blocked, area));
+});
+
+test('the job card is whole for at least five seconds and gone before you can act', () => {
+  // the engine fades it in over 0.8 s and out over 0.6 s (core/ui.js)
+  assert.ok((CARD[1] - 0.6) - (CARD[0] + 0.8) >= 5);
+  assert.ok(CARD[1] < CUE_FROM);
 });

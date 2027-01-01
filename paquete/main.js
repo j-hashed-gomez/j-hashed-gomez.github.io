@@ -225,6 +225,9 @@ function start() {
       const at = locate(state.t);
       // a scene with a way back of its own takes it; otherwise the journey glides back
       const length = !frozen && !state.rewind ? stages.scene(at.i)?.back : 0;
+      // a jump or a step still under way would bring the visitor back to the end
+      state.seek = null;
+      state.pending = 0;
       if (length) { state.rewind = { age: 0, length }; stages.ensure(0); }
       else if (!state.rewind) { state.decisions = {}; glideTo(0); }
     },
@@ -358,11 +361,17 @@ function start() {
   }
 
   function draw() {
+    if (!peeking) {
+      if (!state.rewind) dropStill();
+      else if (stages.scene(0) && !(still?.width === canvas.width && still.height === canvas.height && still.dataset.lang === lang)) takeStill();
+    }
     const at = locate(state.t);
     const { i, u, from, to, mix } = at;
 
     const wanted = new Set([from, to, i]);
     if (state.rewind) wanted.add(0);
+    // looking ahead at the start must not let go of what is on screen
+    if (peeking) for (const j of stages.held()) wanted.add(j);
     if (i + 1 < STAGES.length) wanted.add(i + 1);
     stages.keep(wanted);
 
@@ -400,6 +409,7 @@ function start() {
     let squash = null;
     let shrink = 1;
     let staged = false;
+    let portal = null;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -415,6 +425,7 @@ function start() {
       if (out?.card) at.card = out.card;
       if (j === i) shrink = out?.scale ?? 1;
       if (j === i) staged = out?.staged === true;
+      if (j === i) portal = out?.portal ?? null;
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
@@ -501,32 +512,66 @@ function start() {
     });
     audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u });
     // a scene with sounds of its own plays them on the same output
-    stages.call(i, 'sound', audio.graph());
+    if (!peeking) {
+      stages.call(i, 'sound', audio.graph());
+      placeStill(portal);
+      lastWord(i);
+    }
   }
 
-  // Back at the start: the last picture of the way back stays on top and thins away over
-  // the first one, so that there is no cut.
-  function home() {
+  // Whatever happens to the last scene, the answer is shown.
+  let plain = null;
+  function lastWord(i) {
+    const needed = i === STAGES.length - 1 && stages.failed(i);
+    if (!needed && !plain) return;
+    plain ??= import('./scenes/10-arrival.plain.js');
+    plain.then((m) => (needed ? m.showPlain(data, lang) : m.hidePlain())).catch((error) => console.error(error));
+  }
+
+  // The way back ends on the real first picture: it is drawn and copied in one go, never shown,
+  // and the scene places the copy in its window. At full size it is pixel for pixel what the
+  // start draws next, so there is no cut and no dissolve.
+  let still = null;
+  let peeking = false;
+  function takeStill() {
+    const kept = { t: state.t, rewind: state.rewind, decisions: state.decisions, after: state.after };
+    Object.assign(state, { t: 0, rewind: null, decisions: {}, after: 0 });
+    peeking = true;
     draw();
-    const still = document.createElement('canvas');
+    peeking = false;
+    still ??= document.createElement('canvas');
     still.width = canvas.width;
     still.height = canvas.height;
     still.getContext('2d').drawImage(canvas, 0, 0);
+    still.dataset.lang = lang;
     still.setAttribute('aria-hidden', 'true');
-    still.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity 1.4s ease';
+    still.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
     canvas.after(still);
-    requestAnimationFrame(() => requestAnimationFrame(() => { still.style.opacity = '0'; }));
-    setTimeout(() => still.remove(), 1600);
-    state.decisions = {};
-    state.t = 0;
-    state.after = 0;
-    state.rewind = null;
-    state.landed = 0;
+    Object.assign(state, kept);
+  }
+  function dropStill() {
+    still?.remove();
+    still = null;
+  }
+  // portal: { x, y (screen centre of the window), scale (1 = the whole screen), opacity }
+  function placeStill(portal) {
+    if (!still) return;
+    still.style.opacity = String(portal?.opacity ?? 0);
+    if (portal) still.style.transform = portal.scale === 1 ? 'none'
+      : `translate(${(portal.x - innerWidth / 2).toFixed(2)}px, ${(portal.y - innerHeight / 2).toFixed(2)}px) scale(${portal.scale.toFixed(5)})`;
+  }
+
+  function home() {
+    Object.assign(state, { decisions: {}, t: 0, after: 0, rewind: null, seek: null, pending: 0, landed: 0 });
+    draw();
+    // the words of the opening come up over the picture already there
+    document.getElementById('intro')?.animate([{ opacity: 0 }, {}], 900);
   }
 
   // ---------- loop ----------
   let last = null;
   let running = true;
+  let settled = false;
   function tick(now) {
     if (!running) return;
     requestAnimationFrame(tick);
@@ -568,8 +613,12 @@ function start() {
       document.body.classList.remove('booting');
       // Ready once what is on screen is really there.
       const at = locate(state.t);
-      if ([at.from, at.to].every((j) => stages.scene(j) || stages.failed(j))) document.body.dataset.ready = String(at.t.toFixed(2));
-      else dirty = true;
+      if ([at.from, at.to].every((j) => stages.scene(j) || stages.failed(j))) {
+        // words are laid out against what the draw before left on screen: a frozen instant
+        // is drawn once more, so that it does not depend on how the load went
+        if (frozen && !settled) { settled = true; dirty = true; }
+        else document.body.dataset.ready = String(at.t.toFixed(2));
+      } else dirty = true;
     } catch (error) {
       console.error(error);
       running = false;
@@ -599,6 +648,7 @@ function start() {
     back(k) {
       const length = stages.scene(STAGES.length - 1)?.back ?? 1;
       state.rewind = k === null ? null : { age: k * length, length };
+      if (k !== null) stages.ensure(0);
       draw();
     },
     get t() { return state.t; },

@@ -23,13 +23,15 @@ const mulQuat = (a, b) => [
 ];
 
 // Every box of the monuments: { era, p, s, q, c, emit, kind, delay }.
+// [how much narrower, how much larger than drawn] everything stands
+export const SCALE = (tall) => [tall ? 0.74 : 1, tall ? 1.12 : 1.28];
+
 export function monuments(tall, bytes, knots = []) {
   const list = [];
   const r = rng(1010);
   // how much narrower each stretch has to be where the road winds tightly, and how much
   // larger than drawn everything stands, so that it reads from far away
-  const W = tall ? 0.74 : 1;
-  const K = tall ? 1.12 : 1.28;
+  const [W, K] = SCALE(tall);
 
   const builder = (era) => {
     const fr = frameAt(era, tall);
@@ -376,13 +378,13 @@ void main() {
   vShow = 1.0;
   if (aFrom.w > 0.5 && (uCalm < 0.5 || uLay < 0.6)) {
     // it was part of the line received: first it lies down along the road, then it stands
-    float l = uCalm > 0.5 ? 0.0 : ease(clamp((uLay - fract(delay * 7.31) * 0.45) / 0.95, 0.0, 1.0));
+    float l = uCalm > 0.5 ? 0.0 : ease(clamp((uLay - fract(delay * 7.31) * 0.15) / 0.8, 0.0, 1.0));
     float a = aLay.w * 0.5;
     vec3 from = mix(aFrom.xyz, aLay.xyz, l);
     vec3 size = mix(aFrom.w - 1.0 < uLimit ? aFromS.xyz : vec3(0.0), vec3(1.5, 0.1, 0.1), l);
     vec4 fq = normalize(mix(aFromQ, vec4(0.0, sin(a), 0.0, cos(a)), l));
     p = mix(from, p, e);
-    if (uCalm < 0.5) p.y += sin(e * 3.14159) * (3.0 + 4.0 * fract(delay * 3.7));
+    if (uCalm < 0.5) p.y += sin(e * 3.14159) * (0.5 + 0.8 * fract(delay * 3.7));
     s = mix(size, s, e);
     q = normalize(mix(fq, dot(fq, q) < 0.0 ? -q : q, e));
     // the old line goes quiet before it moves, so that nothing bright sweeps the picture
@@ -528,7 +530,10 @@ void main() {
   }
   col += base * lit * (0.5 + 0.5 * still);
   // and everything stays a step lower while the view travels
-  col *= (1.0 - 0.22 * uMoving * (1.0 - vForm)) * (1.0 - 0.8 * uDusk);
+  col *= 1.0 - 0.22 * uMoving * (1.0 - vForm);
+  // on the way back each stretch is lit in its own colour, so that the eras can be told apart
+  // (what shines by itself, the loading stripes above all, is turned down: it passes close)
+  col = kind == ${LIGHT} ? col * (1.0 - 0.45 * uDusk) : col + (base * 0.18 + tint * 0.05) * uDusk;
 
   // the answer running the road from 1986 to you lights each era as it passes
   float near = exp(-pow((vEra - uPulse) * 2.2, 2.0));
@@ -586,7 +591,7 @@ void main() {
   float ahead = 1.0 - smoothstep(9.05, 10.55, vS);
   vec3 col = c * core * (mix(0.07, 0.95, lit) + packet * lit * 1.5 * (1.0 - uMoving) + uAnswered * 0.35 * lit);
   col += vec3(1.0, 0.98, 0.95) * answer * 2.6 * lit;
-  col *= (uMirror > 0.5 ? uShine : 1.0) * (1.0 - 0.38 * uMoving) * (1.0 - 0.75 * uDusk);
+  col *= (uMirror > 0.5 ? uShine : 1.0) * (1.0 - 0.38 * uMoving) * (1.0 - 0.25 * uDusk);
   col *= vS > 9.0 ? ahead * (0.35 + 0.65 * step(0.45, fract(vD * 0.22 - uTime * 0.1))) : 1.0;
   if (uMirror > 0.5) col *= 0.3 * exp(-max(0.0, uBack - vW.y) / 6.0);
   gl_FragColor = vec4(col, uShow);
