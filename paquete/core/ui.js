@@ -12,7 +12,7 @@ export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
 // One that lasts longer than its stage stays on while the next world lands.
 const CARD_UNTIL = { 2: 16.8, 3: 15.6, 4: 18.4, 7: 10 };
 // Seconds a card takes to come and to go, where it is not the usual.
-const CARD_FADE = { 4: 0.4 };
+const CARD_FADE = { 4: 0.4, 6: 0.4 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {

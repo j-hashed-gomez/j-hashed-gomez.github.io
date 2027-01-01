@@ -25,7 +25,9 @@ export const ANSWER = 2.1; // how long the answer takes to run from 1986 to here
 export const OPENS = 1.9; // and how long after the action the response starts to unfold
 export const BACK = 9.6; // seconds of the way back to 1986
 export const BACK_CALM = 1.8; // with less movement: the first picture just comes up
-export const CARD = [2.2, 9]; // the job card: whole for more than five seconds
+// the job card: whole for more than five seconds; its room is asked for once the scene frames
+// its own shot, not before
+export const CARD = [2.6, 9.1];
 
 // How far back along the line the light has reached (9 = the last stop, below 0 = all of it).
 const front = monotone([[2.1, 10.4], [2.7, 9.0], [3.4, 7.0], [4.4, 5.4], [5.6, 4.0], [7, 2.6], [8.4, 1.2], [9.6, -0.4], [10.4, -1.2]]);
