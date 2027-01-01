@@ -566,10 +566,11 @@ function start() {
         return [(projector.x * 0.5 + 0.5) * size.width, (0.5 - projector.y * 0.5) * size.height];
       },
     });
-    audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u, ownTape: scene?.ownTape });
+    // (the still of the opening is drawn without a sound: the journey has not moved)
+    if (!peeking) audio.update({ t: at.t, from, to, mix: from === to ? 0 : mix, stage: i, u, ownTape: scene?.ownTape, decision });
     // a scene with sounds of its own plays them on the same output
     if (!peeking) {
-      stages.call(i, 'sound', audio.graph());
+      stages.call(i, 'sound', audio.graph(i));
       placeStill(portal);
       lastWord(i);
     }
