@@ -39,7 +39,16 @@ HOST=<loopback address> cv-build-2/render/all.sh <empty work dir> [branch with a
 
 One scene alone: `ONLY="atos" HOST=… cv-build-2/render/all.sh <empty work dir>`, with the names of `render/clips.mjs` (`tape` is 1986, `atos` 2016, `monolith` 2019; `ibm`, `mail`, `atos` and `redhat` have words in them, so each also has an `-en` clip). `MAIN=<commit>` pins the journey it draws.
 
-It copies the journey (`MAIN`: `origin/feature/paquete-phase-7` while it is ahead of `main`, otherwise `origin/main`), lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 32 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. About 25 minutes. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
+It copies the journey (`MAIN`: `origin/feature/paquete-phase-7` while it is ahead of `main`, otherwise `origin/main`), lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 32 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. About 25 minutes. `render/pages.mjs` then makes the PDFs and the cards of shared links from the built page.
+
+## The card of a pasted address
+
+`/`, `/es/`, `resume.html` and (through `journey.patch`) `paquete.html` carry their Open Graph and
+Twitter tags in the HTML. The pictures are `assets/card-{en,es,journey}-v1.jpg`, 1200×630, drawn by
+`render/pages.mjs` from the footage; the words sit inside the middle square. Chats keep a picture
+by its address, so a new picture needs a new `CARD` version in `build.mjs` (and in the tags of
+`resume.html` and `journey.patch`; the tests say if one is left behind). Robots run no script, so
+whoever pastes `/` gets the English card.
 
 ## Languages
 

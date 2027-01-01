@@ -51,3 +51,8 @@ pictures of the same thing. The door to the whole journey (`at=0`) hands over th
 `?clean=1` hides everything but the canvas and gives the camera the whole frame. The camera hooks
 the footage needs (`window.__sway`, `__orbit`, `__crack`) are not part of this patch: they are in
 `render/hooks.patch`, which `render/all.sh` applies to a throwaway copy only.
+
+## The journey's own card
+
+`paquete.html` gets Open Graph and Twitter tags (title, description, `assets/card-journey-v1.jpg`),
+so that its address pasted in a chat shows what it is. It stays `noindex, nofollow`.

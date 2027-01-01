@@ -21,6 +21,27 @@ export function readData(file = here('../resume-data.js')) {
 
 const SITE = 'https://joseluis.gomezmarin.es';
 
+// The card a pasted address shows. Change the version with the picture: chats and networks keep
+// the old one by its address.
+export const CARD = 'v1';
+export const cardFile = (name) => `assets/card-${name}-${CARD}.jpg`;
+const SHARE = {
+  en: { url: `${SITE}/`, locale: 'en_GB', other: 'es_ES', description: 'Senior DevOps Engineer. Looking for senior leadership', alt: 'Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, under a glowing cube of bytes' },
+  es: { url: `${SITE}/es/`, locale: 'es_ES', other: 'en_GB', description: 'Senior DevOps Engineer. Busco liderazgo senior', alt: 'Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, bajo un cubo de bytes encendido' },
+};
+export function cardTags(lang) {
+  const c = SHARE[lang];
+  const title = 'Jose Luis Gómez Marín — DevOps · SRE · Tech Lead';
+  const image = `${SITE}/${cardFile(lang)}`;
+  return [
+    ['og:type', 'profile'], ['og:site_name', 'Jose Luis Gómez Marín'], ['og:title', title], ['og:description', c.description], ['og:url', c.url],
+    ['og:image', image], ['og:image:type', 'image/jpeg'], ['og:image:width', '1200'], ['og:image:height', '630'], ['og:image:alt', c.alt],
+    ['og:locale', c.locale], ['og:locale:alternate', c.other],
+  ].map(([k, v]) => `<meta property="${k}" content="${v}">`).concat([
+    ['twitter:card', 'summary_large_image'], ['twitter:title', title], ['twitter:description', c.description], ['twitter:image', image], ['twitter:image:alt', c.alt],
+  ].map(([k, v]) => `<meta name="${k}" content="${v}">`)).join('\n');
+}
+
 // What the journey needs to know about each job. `clip` is its moving fragment and `at` the
 // instant of paquete.html that fragment starts on (its poster). The recent jobs take a whole
 // screen, the older ones about 60% of one; two break the pattern (`flip`, `bleed`).
@@ -184,23 +205,12 @@ ${[...data.experience].reverse().map((j, i) => {
 <meta charset="utf-8">
 ${language(lang)}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+${cardTags(lang)}
 ${AT_ROOT ? '' : '<meta name="robots" content="noindex, nofollow">\n'}<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#04060D">
 <title>${s.title}</title>
 <meta name="description" content="${esc(s.meta)}">
 <link rel="canonical" href="${SITE}/${lang === 'es' ? 'es/' : ''}">
-<meta property="og:type" content="profile">
-<meta property="og:title" content="${s.title}">
-<meta property="og:description" content="${esc(s.meta)}">
-<meta property="og:url" content="${SITE}/${lang === 'es' ? 'es/' : ''}">
-<meta property="og:image" content="${SITE}/assets/og-${lang}.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:locale" content="${lang === 'es' ? 'es_ES' : 'en_GB'}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${s.title}">
-<meta name="twitter:description" content="${esc(s.meta)}">
-<meta name="twitter:image" content="${SITE}/assets/og-${lang}.jpg">
 <script type="application/ld+json">${JSON.stringify(person(data, lang)).replace(/</g, '\\u003c')}</script>
 <link rel="icon" type="image/svg+xml" href="${up}favicon.svg">
 <link rel="alternate" hreflang="en" href="${SITE}/">

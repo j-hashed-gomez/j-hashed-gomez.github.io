@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { page, readData, OUTPUTS, OUT } from '../build.mjs';
+import { page, readData, cardTags, cardFile, OUTPUTS, OUT } from '../build.mjs';
 
 const root = (p) => fileURLToPath(new URL(p, OUT));
 const data = readData();
@@ -46,7 +46,8 @@ test('every fragment has both shapes, both codecs and a poster, under 500 KB eac
 });
 
 test('no file in assets/ that nothing asks for', () => {
-  const text = ['index.html', 'es/index.html', 'assets/page.css', 'assets/page.js'].map((f) => readFileSync(root(f), 'utf8')).join('\n');
+  const text = ['index.html', 'es/index.html', 'assets/page.css', 'assets/page.js'].map((f) => readFileSync(root(f), 'utf8'))
+    .concat(readFileSync(new URL('../journey/journey.patch', import.meta.url), 'utf8')).join('\n');
   const clips = [...new Set([...text.matchAll(/data-clip="([\w-]+)"/g)].map((m) => m[1]))];
   // the videos are named by the script, from the clip and the shape of the screen
   const videos = clips.flatMap((c) => ['d', 'p'].flatMap((s) => [`${c}-${s}.av1.mp4`, `${c}-${s}.mp4`]));
