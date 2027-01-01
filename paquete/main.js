@@ -6,7 +6,7 @@ import { pickLanguage, STRINGS } from './core/i18n.js';
 import { STAGES, TOTAL, IN, landing, locate } from './core/timeline.js';
 import { ANCHORS, pointAt, journeyPoint, stageCoord, shotAt, revealAt } from './core/path.js';
 import { freeArea, fit } from './core/layout.js';
-import { packetAt } from './core/packet.js';
+import { packetAt, framesAt } from './core/packet.js';
 import { createMatter } from './core/matter.js';
 import { makeForm } from './core/form.js';
 import { createCube } from './core/cube.js';
@@ -387,9 +387,13 @@ function start() {
     let open = 0;
     let unfold = 0;
     let nudge = null;
+    let shrink = 1;
     let showMatter = true;
     const rewritten = {}; // bytes a scene is still rewriting in the cube
     let squash = null;
+    let split = 0;
+    let scan = null;
+    let sealed = 0;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -398,15 +402,18 @@ function start() {
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
+        decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
+      if (j === i) shrink = out?.scale ?? 1;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      // the one being left may keep the shared matter hidden until it is in place
-      if (j === from && from !== to && out?.matter === false) showMatter = false;
+      if (j === i) shrink = out?.scale ?? 1;
+      if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       if (out?.bytes) rewritten[j] = out.bytes;
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; at.card = out.card; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; split = out.split ?? 0; scan = out.scan ?? null; sealed = out.sealed ?? 0; at.card = out.card; }
+      // the scene on screen, or one still handing over, may draw the matter itself
+      if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -418,7 +425,7 @@ function start() {
     cube.group.position.set(home[0], home[1] + Math.sin(time * 0.8) * 0.08, home[2]);
     if (nudge) cube.group.position.x += nudge[0], cube.group.position.y += nudge[1], cube.group.position.z += nudge[2];
     // Seen from far away it stays a bright point at the end of the line.
-    cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25));
+    cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25) * shrink);
     const accent = hexOf(lookA.accent, lookB.accent, k);
     const mu = matter.uniforms;
     blend(lookA.key, lookB.key, k, mu.uKey.value);
@@ -439,7 +446,7 @@ function start() {
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
-      background: post.background, width, height, portrait, camera });
+      background: post.background, width, height, portrait, camera, split, scan, sealed });
     // a scene may flatten the cube against what it hits (width, height)
     if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
@@ -563,7 +570,9 @@ function start() {
     get held() { return stages.held(); },
     get memory() { return { ...renderer.info.memory }; },
     get level() { return level; },
-    packet: () => packetAt(locate(state.t).i, choices()),
+    // the packet in hand, and every frame sent at a stage (a retransmission keeps both)
+    packet: () => stages.call(locate(state.t).i, 'packet') ?? packetAt(locate(state.t).i, choices()),
+    frames: (stage = locate(state.t).i) => framesAt(stage, choices()),
   };
 
   const first = locate(state.t);

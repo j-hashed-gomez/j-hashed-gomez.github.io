@@ -36,9 +36,13 @@ export const STRINGS = {
     answer: 'La respuesta a tu petición',
     seeCv: 'Ver CV',
     again: 'Repetir',
+    vlanHint: 'Elige por qué VLAN entra tu trama · Espacio: la 20',
+    vlanHintTouch: 'Toca la VLAN por la que entra tu trama',
     noGl: 'Este viaje necesita WebGL 2 y este navegador no lo tiene disponible.',
     lost: 'El navegador ha perdido el contexto gráfico.',
     stage: 'Etapa',
+    portHint: 'Elige puerto: 23 o 443 · Espacio: 443',
+    portHintTouch: 'Toca un puerto: 23 o 443',
   },
   en: {
     title: 'GET /jose · the journey of a request',
@@ -69,9 +73,13 @@ export const STRINGS = {
     answer: 'The answer to your request',
     seeCv: 'View CV',
     again: 'Replay',
+    vlanHint: 'Pick the VLAN your frame goes in by · Space: 20',
+    vlanHintTouch: 'Tap the VLAN your frame goes in by',
     noGl: 'This journey needs WebGL 2 and this browser does not have it available.',
     lost: 'The browser lost the graphics context.',
     stage: 'Stage',
+    portHint: 'Pick a port: 23 or 443 · Space: 443',
+    portHintTouch: 'Tap a port: 23 or 443',
   },
 };
 
