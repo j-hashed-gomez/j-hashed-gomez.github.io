@@ -103,7 +103,9 @@ function start() {
       group.position.fromArray(ANCHORS[i]);
       group.visible = false;
       world.add(group);
-      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical };
+      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical,
+        // a scene with several choices of its own hands the chosen one to the engine
+        act: (value) => { if (locate(state.t).i === i) on.act(value); } };
     },
     release(ctx) {
       ctx.group.traverse((o) => {
@@ -166,7 +168,7 @@ function start() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport') out[name] = d.value;
+      if (name === 'vlan' || name === 'dport' || name === 'replica') out[name] = d.value;
     }
     return out;
   }
@@ -187,16 +189,18 @@ function start() {
     },
     step(seconds) { glideTo((state.seek?.to ?? state.t) + seconds); },
     jump(i) { glideTo(landing(i)); },
-    act() {
+    // value: what a scene's own buttons chose; otherwise the cue's.
+    act(value) {
       const at = locate(state.t);
       const action = actionNow;
       // The response only unfolds once the journey is in view.
-      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' ? action.from : Math.min(action.from, 1))) return;
+      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' || action.strict ? action.from : Math.min(action.from, 1))) return;
       const current = decisionFor(at.i, action, at.u);
       // Acting again once it has closed opens it again.
       if (current && at.u < current.at + (action.hold ?? Infinity)) return;
-      state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u };
-      stages.call(at.i, 'action', action.value ?? 1, at.u);
+      const chosen = value ?? action.value ?? 1;
+      state.decisions[keyOf(at.i, action)] = { value: chosen, at: at.u };
+      stages.call(at.i, 'action', chosen, at.u);
       if (!action.quiet) audio.act(); // the scene may have its own answer
       dirty = true;
     },
@@ -389,14 +393,14 @@ function start() {
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
+        decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       // the one being left may keep the shared matter hidden until it is in place
       if (j === from && from !== to && out?.matter === false) showMatter = false;
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; at.card = out.card; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -417,8 +421,10 @@ function start() {
     blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
-    const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+    // a scene may say which of its packets is in hand (a retransmission, say)
+    const bytesOf = (j) => stages.call(j, 'packet') ?? packetAt(j, chosen);
+    const packet = bytesOf(heading);
+    cube.update({ from: bytesOf(from), to: bytesOf(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
