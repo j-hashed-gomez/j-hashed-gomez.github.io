@@ -51,6 +51,10 @@ export function ethernetFrame({ payload, vlan = null, ttl = 64, src = ADDR.clien
   return { eth, ip, tcp, payload };
 }
 
+// What the trunk of stage 4's switch carries. A frame tagged with any other VLAN is
+// dropped at that port, and only one of these gets any further.
+export const TRUNK_VLANS = [10, 20];
+
 // A ZX Spectrum tape block: flag byte 0xFF, data, XOR parity of both.
 export function tapeBlock(data) {
   const body = [0xff, ...data];
@@ -63,6 +67,20 @@ export const DEFAULTS = { vlan: 20, dport: 443, prio: 2 }; // prio: 1 high, 2 no
 // fails, the tape is rewound and the block is sent again.
 export const TAPE_WINDOW = [42, 78];
 export const tapeLoads = (volume) => (volume >= TAPE_WINDOW[0] && volume <= TAPE_WINDOW[1] ? 1 : 2);
+
+// The request as stage 5 sends it to port 443: one TLS 1.3 application data record, that is
+// the header 17 03 03 and the length, then REQUEST plus its content type (0x17) under
+// AES-128-GCM with the header as additional data, and the tag. The key and nonce are fixed
+// demonstration values (no handshake is modelled), so the record is carried as a constant;
+// _tests/atos.test.mjs decrypts it and encrypts it again.
+export const TLS_KEY = 'paquete-demo-key';
+export const TLS_NONCE = 'demo-nonce-1';
+export const TLS_RECORD = (
+  '17030300720a8b15906ecd3a43c259e426dab1dd5a72d69dcf5a359d6a5d753c'
+  + 'f4cb64b93e23dc1cbbe16afb87ae41bf962916520ed28b5f7fa1a65717e48a3d'
+  + 'd7a1769ab3eb0f58a2c2e1549b70378b21f16056ac6ce2a0e96107ada1250230'
+  + '925793d0e887255d5446cc2d776e138ebd38137e949783'
+).match(/../g).map((x) => parseInt(x, 16));
 
 // What the packet is at a given stage (0..9), with the visitor's decisions applied.
 // Returns { encoding, bytes, layers: [{ name, start, length }], note: {es,en} }.
@@ -97,17 +115,91 @@ export function packetAt(stage, decisions = {}) {
       { es: 'la misma petición en EBCDIC (CP037)', en: 'the same request in EBCDIC (CP037)' });
     return { ...packet, job: { prio } };
   }
-  const vlan = stage === 3 || stage === 4 ? (decisions.vlan ?? DEFAULTS.vlan) : null;
+  // Stage 3 is the frame as sent (vlan: null is the frame before the switch tags it); past
+  // the switch only a carried VLAN exists, and a dropped frame has been sent once more.
+  const asked = decisions.vlan === undefined ? DEFAULTS.vlan : decisions.vlan;
+  const refused = asked !== null && !TRUNK_VLANS.includes(asked);
+  const vlan = stage === 3 ? asked : stage === 4 ? (refused ? DEFAULTS.vlan : asked) : null;
+  // Every frame sent has an id of its own, and what follows carries the last good one:
+  // one more for the frame resent at stage 3, one more for the request sent again after
+  // stage 5's reset ('retried' at stage 5 itself).
+  const resent = stage >= 3 && (decisions.resent === true || (stage > 3 && refused));
+  const retried = stage === 4 ? decisions.retried === true : stage > 4 && decisions.dport === 23;
   const smtp = stage === 2;
   const payload = ascii(smtp ? 'RCPT TO:<jose@example.net>\r\n' : REQUEST);
   // TTL drops one hop per era from stage 3 on.
   const ttl = 64 - Math.max(0, stage - 2);
   const dport = smtp ? 25 : stage === 4 ? (decisions.dport ?? DEFAULTS.dport) : 80;
-  const f = ethernetFrame({ payload, vlan, ttl, dport });
+  const f = ethernetFrame({ payload, vlan, ttl, dport, id: 1986 + Number(resent) + Number(retried) });
   return build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
   });
+}
+
+// Every frame put on the wire at a stage, in the order sent: what a capture would hold.
+// A VLAN the trunk does not carry leaves two at stage 3, the dropped one and the good one.
+export function framesAt(stage, decisions = {}) {
+  const { vlan } = decisions;
+  if (stage === 3 && vlan !== undefined && vlan !== null && !TRUNK_VLANS.includes(vlan)) {
+    return [packetAt(3, { ...decisions, resent: false }), packetAt(3, { ...decisions, vlan: DEFAULTS.vlan, resent: true })];
+  }
+  // Stage 5 puts the request on the wire sealed; one sent to port 23 goes in the clear, is
+  // reset, and goes again to 443. The capture behind the balancer is the next stages'.
+  if (stage === 4) {
+    if (decisions.dport === 23) {
+      const sent = packetAt(4, { ...decisions, retried: false });
+      return [sent, resetFor(sent), sealed(packetAt(4, { ...decisions, dport: 443, retried: true }))];
+    }
+    return [sealed(packetAt(4, { ...decisions, dport: 443 }))];
+  }
+  return [packetAt(stage, decisions)];
+}
+
+// The same frame with its HTTP replaced by the TLS record that carries it: new lengths and
+// new checksums, everything else as it was.
+export function sealed(clear) {
+  const of = (name) => {
+    const l = clear.layers.find((x) => x.name === name);
+    return clear.bytes.slice(l.start, l.start + l.length);
+  };
+  const eth = of('Ethernet'), ip = of('IPv4'), tcp = of('TCP');
+  const word = (b, i) => (b[i] << 8) | b[i + 1];
+  const dword = (b, i) => ((word(b, i) << 16) | word(b, i + 2)) >>> 0;
+  const f = ethernetFrame({ payload: TLS_RECORD, ttl: ip[8], id: word(ip, 4), sport: word(tcp, 0), dport: word(tcp, 2),
+    seq: dword(tcp, 4), ack: dword(tcp, 8), flags: tcp[13], vlan: eth.length > 14 ? word(eth, 14) & 0x0fff : null });
+  const layers = [];
+  const bytes = [];
+  for (const [name, b] of [['Ethernet', eth], ['IPv4', f.ip], ['TCP', f.tcp], ['TLS', f.payload]]) {
+    layers.push({ name, start: bytes.length, length: b.length });
+    bytes.push(...b);
+  }
+  return { encoding: 'ip', bytes, layers, note: { es: `${clear.note.es} · TLS 1.3`, en: `${clear.note.en} · TLS 1.3` } };
+}
+
+// The answer a perimeter firewall that rejects (rather than drops) gives to a segment with
+// ACK set: a bare TCP RST whose sequence number is the one acknowledged (RFC 793), sent in
+// the server's name back the way the segment came.
+export function resetFor(sent) {
+  const at = (name) => sent.layers.find((l) => l.name === name);
+  const bytes = (name) => sent.bytes.slice(at(name).start, at(name).start + at(name).length);
+  const eth = bytes('Ethernet'), tcp = bytes('TCP');
+  const word = (i) => (tcp[i] << 8) | tcp[i + 1];
+  const ack = ((word(8) << 16) | word(10)) >>> 0;
+  const f = ethernetFrame({ payload: [], src: ADDR.server, dst: ADDR.client, sport: word(2), dport: word(0),
+    seq: ack, ack: 0, flags: 0x04, id: 0, vlan: eth.length > 14 ? ((eth[14] & 0x0f) << 8) | eth[15] : null });
+  f.tcp.splice(14, 2, 0, 0); // a reset offers no window
+  f.tcp.splice(16, 2, 0, 0);
+  f.tcp.splice(16, 2, ...u16(checksum([...ADDR.server, ...ADDR.client, 0, 6, ...u16(f.tcp.length), ...f.tcp])));
+  f.eth.splice(0, 12, ...ADDR.clientMac, ...ADDR.gatewayMac);
+  const layers = [];
+  const out = [];
+  for (const [name, b] of [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp]]) {
+    layers.push({ name, start: out.length, length: b.length });
+    out.push(...b);
+  }
+  const port = word(2);
+  return { encoding: 'ip', bytes: out, layers, note: { es: `TCP RST · el puerto ${port} rechaza la conexión`, en: `TCP RST · port ${port} refuses the connection` } };
 }
 
 export const hex = (b) => b.toString(16).padStart(2, '0');

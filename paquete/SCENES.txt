@@ -31,21 +31,26 @@ The object you return (all members optional)
                              then keeps every attempt in decision.tries (in the URL, repeat
                              the key: d=retry3:1@6,retry3:1@8)
                        auto  seconds when it happens by itself (Infinity: only by hand)
-                       hint  'open', 'unfold', 'strike' or 'retry' (texts in core/i18n.js), or null for none
+                       aside  on a narrow screen on its side, a high hint goes to the left
+                       hint  'open', 'unfold', 'strike', 'retry' or 'vlan' (texts in core/i18n.js),
+                             or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
   matter(side)       this world's form (core/form.js). side is 'in' (what it receives) or 'out'
                      (what it hands over); a scene may return the same form for both
   enter()            it has just come on screen
   update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
-                     matter: false, squash: [width, height], bytes: [...], card: [from, until] }:
-                     cube moves the protagonist from its place, squash flattens it on screen,
-                     matter:false hides the shared matter while the scene draws its own, bytes are
-                     the values the cube shows meanwhile (as many as the packet has) while the
-                     scene rewrites them, card moves the job card (seconds into the stage).
-                     matter:false is honoured from the current stage and also from the one being
-                     left, for as long as the transition lasts. A box that is identical in the two
-                     forms of a boundary stays where it is (core/matter.js)
+                     matter: false, scale: 1, squash: [width, height], split: 0..1,
+                     scan: [y, strength], sealed: 0..1, bytes: [...], card: [from, until] }:
+                     sealed makes the glass dark and opaque, its bytes brighter; cube moves the
+                     protagonist from its place, scale shrinks it, squash flattens it on screen,
+                     split parts its shell in two, scan lights it where a plane of light at world
+                     height y crosses it, bytes are the values the cube shows meanwhile (as many
+                     as the packet has) while the scene rewrites them, card moves the job card
+                     (seconds into the stage), matter:false hides the shared matter while the
+                     scene draws its own. matter:false is honoured from the current stage and also
+                     from the one being left, for as long as the transition lasts. A box that is
+                     identical in the two forms of a boundary stays where it is (core/matter.js)
                      It may also return light: the vector it lights its world from the packet
                      with; the engine moves it along when it has to move the cube
   packet()           after update, optional: the packet in hand, if not packetAt(stage)
@@ -60,6 +65,7 @@ frame
   t, u, dur          time in the piece, seconds into this stage (below 0 while arriving), length
   mix                0..1 during a transition
   decision           null, or { value, at, by: 'visitor' | 'auto', tries? }
+  choices            what the visitor has chosen so far ({ volume, prio, vlan, dport }), in any stage
   lang, calm, camera (a scene may move it, if it gives it back before the boundaries)
   quality, height    0..2, and the height in pixels of the render target
 
@@ -75,6 +81,15 @@ Matter
   turn), then form.finish(). Coordinates are relative to the anchor. motion picks a GPU
   animation (MOTION in core/form.js). The engine turns each form into the next, with a
   different movement at every boundary (core/matter.js).
+
+Handover from stage 5 to stage 6 (the beams become the stone)
+  The seams with the stages around are unchanged: stage 5's wall at t=70 for stage 4, and the
+  stone stage 6 hands on from t=92. Between them:
+  85.0-87.7  stage 5's balancer sinks away (later after a late choice) and its card has gone by
+             86.3; stage 6's rods stand where the inner beams stood, thicken and cool (85.3-87.1)
+  88.6       every column lands at once: one shake, dust, and the rim light answers
+  On a tall screen both stages draw the packet in from the right edge while the camera comes in
+  (keepIn in 05-atos.plan.js); the offset is gone by 91.8.
 
 Handover from stage 6 to stage 7 (the services become the image layers)
   Stage 6 draws the layers itself and returns matter:false until they are laid, so stage 7 gets

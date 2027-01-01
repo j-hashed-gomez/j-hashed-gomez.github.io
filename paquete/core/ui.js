@@ -7,9 +7,12 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 11.2, 11.4, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
+export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
 // Stages whose card leaves early; in the others it stays until the world changes.
-const CARD_UNTIL = { 2: 16.8, 7: 10 };
+// One that lasts longer than its stage stays on while the next world lands.
+const CARD_UNTIL = { 2: 16.8, 3: 15.6, 4: 18.4, 7: 10 };
+// Seconds a card takes to come and to go, where it is not the usual.
+const CARD_FADE = { 4: 0.4 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -23,6 +26,26 @@ const show = (node, opacity) => {
   node.style.opacity = o.toFixed(3);
   node.style.visibility = o ? 'visible' : 'hidden';
 };
+
+// Which card is due `u` seconds into stage `i`, and how far it has come: v seen, k with
+// room held for it. One still on from the stage before keeps its own clock.
+export function cardAt(i, u, moved) {
+  const before = STAGES[i - 1]?.dur;
+  if (CARD_UNTIL[i - 1] > before && u < CARD_UNTIL[i - 1] + 0.9 - before) {
+    i -= 1;
+    u += before;
+    moved = undefined;
+  }
+  // The last stage keeps its second half for the response, so its card comes early.
+  const from = moved?.[0] ?? CARD_FROM[i];
+  const until = moved?.[1] ?? (i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? STAGES[i].dur - OUT + 1.4);
+  const fade = CARD_FADE[i];
+  return {
+    i,
+    v: smooth(from, from + (fade ?? 0.8), u) * (1 - smooth(until - (fade ?? 0.6), until, u)),
+    k: smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)),
+  };
+}
 
 export function createUI({ data, on, touch }) {
   let lang = 'en';
@@ -112,7 +135,7 @@ export function createUI({ data, on, touch }) {
 
   function hexView(packet) {
     const width = innerWidth < 600 ? 8 : 16;
-    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}`;
+    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}:${packet.unknown ?? ''}`;
     if (key === hexKey) return;
     hexKey = key;
     const colorAt = (i) => layerColor(packet, packet.layers.findIndex((l) => i >= l.start && i < l.start + l.length));
@@ -128,12 +151,14 @@ export function createUI({ data, on, touch }) {
       row.append(el('b', '', line.offset.toString(16).padStart(4, '0')));
       const bytes = el('span');
       line.bytes.forEach((b, k) => {
-        const cell = el('i', '', hex(b));
+        // a byte not decided yet (a port still to be chosen) is shown as such
+        const cell = el('i', '', packet.unknown?.includes(line.offset + k) ? '??' : hex(b));
         cell.style.color = colorAt(line.offset + k);
         bytes.append(cell);
       });
       // The text column is the ASCII reading of each byte, as in any hex dump, whatever the encoding.
-      row.append(bytes, el('em', '', line.text));
+      const text = Array.from(line.text, (c, k) => (packet.unknown?.includes(line.offset + k) ? '?' : c)).join('');
+      row.append(bytes, el('em', '', text));
       return row;
     }));
   }
@@ -186,19 +211,14 @@ export function createUI({ data, on, touch }) {
   // When each block of words is on screen (v), and when room is held for it (k).
   // Room is made before the words appear and given back after they have gone.
   function timing(at, failed) {
-    const { t, i, u, dur } = at;
-    // The last stage keeps its second half for the response, so its card comes early.
+    const { t } = at;
     // a scene may move its card with what happens in it (frame.card = [from, until])
-    const from = at.card?.[0] ?? CARD_FROM[i];
-    const until = at.card?.[1] ?? (i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4);
-    const has = !failed && card(i);
+    const when = cardAt(at.i, at.u, at.card);
+    const has = !failed && card(when.i);
     return {
       // the headline and its line go first; the controls and the notice stay on as a strip
       intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(5.8, 6.4, t) },
-      card: {
-        v: has ? smooth(from, from + 0.8, u) * (1 - smooth(until - 0.6, until, u)) : 0,
-        k: has ? smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)) : 0,
-      },
+      card: { v: has ? when.v : 0, k: has ? when.k : 0 },
     };
   }
 
@@ -214,6 +234,7 @@ export function createUI({ data, on, touch }) {
     const end = Math.min(action.auto, start + 4.6, next);
     const clear = 1 - timing(at, false).intro.strip;
     $('hint').classList.toggle('high', !!action.high);
+    $('hint').classList.toggle('aside', !!action.aside);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
