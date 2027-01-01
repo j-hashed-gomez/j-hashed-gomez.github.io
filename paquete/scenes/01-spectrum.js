@@ -8,7 +8,6 @@ import { clamp, lerp, smooth, ease } from '../core/math.js';
 import { HINT_FROM, METER_FROM, AUTO, AUTO_LEVEL, HOLD, stateAt, sweep, waveAt } from './01-spectrum.tape.js';
 import { createArt, pixelForm, SPEED, Z0, tube } from './01-spectrum.art.js';
 import { createSound } from './01-spectrum.sound.js';
-import { keepInFrame } from './01-02.handover.js';
 
 const look = { bg: '000000', haze: '05030a', key: 'ffffff', rim: '5a7890', accent: '3fe8ff', density: 0.03 };
 const LEAVE = 15.4; // the pixels start to go
@@ -231,12 +230,9 @@ export default function createScene(ctx) {
       const back = 1 - smooth(LEAVE + 1.6, LEAVE + 3.2, u);
       // and goes ahead of the camera to where the next stage will take it
       const taken = pointAt(stageCoord(ctx.dur));
-      let cube = shot.cube.map((v, i) => lerp(v * back, taken[i] - home[i], follow));
-      const engine = shotAt(t, { calm, portrait, aspect: camera.aspect });
-      const kept = keepInFrame(camera, home.map((v, i) => v + cube[i]), engine, t);
-      cube = cube.map((v, i) => v + kept[i]);
+      const cube = shot.cube.map((v, i) => lerp(v * back, taken[i] - home[i], follow));
       U.uPacket.value.set(home[0] + cube[0], home[1] + cube[1], home[2] + cube[2]);
-      return { open: 0, cube, matter: frame.mix > 0 };
+      return { open: 0, cube, matter: frame.mix > 0, light: U.uPacket.value };
     },
 
     sound(graph) { sound?.play(graph, now.u, now.state); },

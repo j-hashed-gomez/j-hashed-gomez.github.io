@@ -16,6 +16,7 @@ import { createStages } from './core/stages.js';
 import { createAudio } from './core/audio.js';
 import { createInput } from './core/input.js';
 import { createUI } from './core/ui.js';
+import { keepInFrame } from './scenes/01-02.handover.js';
 import { clamp, lerp, ease, rng, smooth } from './core/math.js';
 import { LOOKS, ERA_COLORS } from './scenes/worlds.js';
 
@@ -394,6 +395,7 @@ function start() {
     let split = 0;
     let scan = null;
     let sealed = 0;
+    const lights = []; // where scenes light their world from the packet
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -409,6 +411,7 @@ function start() {
       if (j === i) shrink = out?.scale ?? 1;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       if (out?.bytes) rewritten[j] = out.bytes;
+      if (out?.light) lights.push(out.light);
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; split = out.split ?? 0; scan = out.scan ?? null; sealed = out.sealed ?? 0; at.card = out.card; }
       // the scene on screen, or one still handing over, may draw the matter itself
       if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
@@ -448,6 +451,10 @@ function start() {
     // a scene may flatten the cube against what it hits (width, height)
     if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
+    // from 1986 to 2006 the cube is kept in the frame, and what it lights moves with it
+    const kept = keepInFrame(camera, cube.group.position.toArray(), at.t);
+    cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
+    for (const light of lights) light.x += kept[0], light.y += kept[1], light.z += kept[2];
 
     mu.uGrammar.value = from;
     mu.uCube.value.copy(cube.group.position);
