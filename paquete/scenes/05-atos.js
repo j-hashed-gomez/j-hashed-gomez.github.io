@@ -284,7 +284,7 @@ export default function createScene(ctx) {
   }
 
   // how far down the balancer has gone
-  const sunk = (u, plan) => { const k = smooth(sinkFrom(plan), sinkFrom(plan) + 0.9, u); return 7 * k * k; };
+  const sunk = (u, plan) => { const k = smooth(sinkFrom(plan), sinkFrom(plan) + 0.8, u); return 7 * k * k; };
   const scratch = new THREE.Vector3();
 
   // how far from the cube's centre, in its radii, a slip keeps: nearer, the glass bends it in
@@ -343,8 +343,8 @@ export default function createScene(ctx) {
       const grow = lerp(0.85, 1.12, calm ? 1 : smooth(plan.times.wall, plan.times.back, tau));
       if (!tall) {
         // on a wide screen the packet lands on the left: the answer stands on the right
-        const size = props.answer.measure(line * grow, W * 0.37);
-        put(props.answer, W * 0.76, H * 0.47, size);
+        const size = props.answer.measure(line * grow, W * 0.34);
+        put(props.answer, W * 0.78, H * 0.47, size);
       } else {
         // on a tall one, between the gates' signs and the cube, so both ports can be read
         const [, ry] = screen(...hud.rest.p);

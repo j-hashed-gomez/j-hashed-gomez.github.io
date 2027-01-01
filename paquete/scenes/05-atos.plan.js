@@ -109,7 +109,8 @@ export function cubePose(u, plan, tall, calm, home) {
   if (plan) {
     const T = plan.times, tau = u - plan.at;
     const mouth = [G, -1.2, BALANCER_Z + 1.3];
-    const out = [G, -1.0, -9.4];
+    // (it rises as it leaves, off the balancer's name)
+    const out = [G, -0.4, -9.4];
     const travel = (from, t0, t1) => {
       const k = ramp(t0, t1, tau);
       const q = mix3(from, mouth, k);
@@ -155,7 +156,7 @@ export function cubePose(u, plan, tall, calm, home) {
 
 // When the balancer and its servers go down through the floor, out of the way of the stones:
 // once it has broken the seal.
-export const sinkFrom = (plan) => Math.max(SOLIDIFY + 0.6, plan ? plan.at + plan.times.open + 0.35 : 0);
+export const sinkFrom = (plan) => Math.max(SOLIDIFY + 0.6, plan ? plan.at + plan.times.open + 0.1 : 0);
 
 // On a tall screen the stage 6 camera comes in with the packet's place near its right edge:
 // how far, in world units along the camera's right, to draw it back in. camera is up to date.
