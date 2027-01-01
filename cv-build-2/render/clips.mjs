@@ -1,18 +1,23 @@
-// Every fragment. a and b are instants of paquete.html: the loop opens on a (its poster),
-// reaches b half way and comes back. d and p are the desktop and phone frames.
+// Every fragment. Time only goes forward: the scene runs from a to b once, the camera goes from
+// `from` to `to` and comes to rest, and the page holds the last frame. The poster is frame 0.
 export const FPS = 24;
 const job = { d: [900, 900], p: [780, 600] };
+const short = { d: [960, 640], p: [780, 480] };
+const still = [0, 0, 0, 0, 0];
 export const CLIPS = {
-  route:     { a: 171.6, b: 173.4, len: 4, sway: [1.5, 0, 2], d: [1152, 886], p: [780, 660] },
-  arrival:   { a: 171.6, b: 173.6, len: 4, base: [50, -35, -90], basep: [50, -35, -84], sway: [4, 0, 6], ...job },
-  fleet:     { a: 155.6, b: 153.8, len: 4, sway: [1.2, 0, 1.2], ...job },
-  city:      { a: 130.6, b: 132.2, len: 5, sway: [0.8, 0, 0], ...job },
-  redhat:    { a: 118.2, b: 115.6, len: 4.5, sway: [0.6, 0, 0], ...job },
-  mono:      { a: 97.5, b: 96.9, len: 4, sway: [0.8, 0, 0], ...job },
-  atos:      { a: 80,    b: 82.2,  len: 4, sway: [0.9, 0, 0.5], ...job },
-  ambar:     { a: 55.2,  b: 57,    len: 4, sway: [0.5, 0, 0], ...job },
-  ibm:       { a: 29.3,  b: 29.42, len: 4, sway: [0.6, 0, 0], ...job },
-  mail:      { a: 44,    b: 42.6,  len: 5, sway: [0.5, 0, 0], ...job },
-  'mail-en': { a: 44,    b: 42.6,  len: 5, sway: [0.5, 0, 0], lang: 'en', ...job },
-  tape:      { a: 3.5,   b: 2.6,   len: 5, d: [1600, 600], p: [780, 600] },
+  // the journey's own last frame (words hidden, camera where the words leave it), cropped on a phone
+  route:     { a: 177.5, b: 180, len: 5, finale: true, d: [1440, 900], p: [390, 844], crop: [0, 70, 390, 330], dprp: 2 },
+  arrival:   { a: 171.6, b: 174.2, len: 6, from: [52, -35, -86, 0, 0], to: [48, -35, -94, 0, 0], fromp: [52, -35, -80, 0, 0], top: [48, -35, -88, 0, 0], ...job },
+  fleet:     { a: 153.8, b: 156, len: 6, from: [-1.4, 0, 1.6, 0, 0], to: still, ...job },
+  city:      { a: 130.5, b: 132.0, len: 6, from: [-1, 0, 1, 0, 0], to: still, ...job },
+  redhat:    { a: 113.5, b: 114, len: 6, orbit: [-0.3, 0.12, 12], ...job },
+  monolith:  { a: 91, b: 93.2, len: 6, crack: { grow: 0.3, width: 0.07, heat: 1.1 }, from: [0, 0, 3, 0.3, 0], to: [0, 0, -2, 0.3, 0], fromp: [0, 0, 3, 0, 0], top: [0, 0, -2, 0, 0], d: [1280, 720], p: [600, 1150] },
+  atos:      { a: 80, b: 82.2, len: 5, from: [-1, 0, 1, 0, 0], to: still, ...short },
+  ambar:     { a: 55.2, b: 57, len: 5, from: [0, 0, 1, 0, 0], to: still, ...short },
+  ibm:       { a: 29.3, b: 29.9, len: 5, from: [-0.8, 0, 0.6, 0, 0], to: still, ...short },
+  mail:      { a: 42.6, b: 44.4, len: 5, from: [-0.6, 0, 0.6, 0, 0], to: still, ...short },
+  'mail-en': { a: 42.6, b: 44.4, len: 5, from: [-0.6, 0, 0.6, 0, 0], to: still, lang: 'en', ...short },
+  tape:      { a: 2.4, b: 3.5, len: 5, d: [1600, 600], p: [780, 600] },
+  // the closing picture: the packet riding the braided line out into the dark
+  last:      { a: 161, b: 161, len: 1 / FPS, still: true, d: [1600, 680], p: [700, 1300] },
 };

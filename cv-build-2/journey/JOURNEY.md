@@ -1,7 +1,7 @@
 # What the journey (`paquete.html`, `paquete/`) needs
 
 Nothing here is applied: the journey is not edited in this branch. `journey.patch` is the exact
-change, made against `8eefdbf`. From the repository root:
+change, made against `main` at `d3db440`. From the repository root:
 
     git apply cv-build-2/journey/journey.patch
 
@@ -25,8 +25,12 @@ Same panel (`#0b1020`, border `#252d45`, radius 10), same three fonts, same stat
 declare `@view-transition { navigation: auto }` (not under reduced motion), so that a browser with
 cross-document view transitions turns one into the other. Others just navigate.
 
-Left different on purpose: the response keeps its real `Content-Length` and `Connection: close`,
-and its body is the whole CV as text; the page says `Connection: keep-alive` and shows the summary.
+Both show the status line alone: the patch hides the other headers on screen (the response and the
+capture keep them). Left different on purpose: the response's body is the whole CV as text, the
+page's is the summary, so the two cross-fade over the same rectangle.
+
+A browser may refuse a transition (for instance when the journey is left while loading). The page
+catches that; the patch adds no script for it.
 
 ## 2. Back to the job of the era
 
@@ -36,6 +40,6 @@ and its body is the whole CV as text; the page says `Connection: keep-alive` and
 
 ## 3. Clean mode, for rendering
 
-`?clean=1` hides everything but the canvas and gives the camera the whole frame. `window.__sway =
-[x, y, z, yaw, pitch]` moves the camera from where the scene put it; `render/loops.mjs` uses it.
-`render/` needs both.
+`?clean=1` hides everything but the canvas and gives the camera the whole frame. The camera hooks
+the footage needs (`window.__sway`, `__orbit`, `__crack`) are not part of this patch: they are in
+`render/hooks.patch`, which `render/all.sh` applies to a throwaway copy only.

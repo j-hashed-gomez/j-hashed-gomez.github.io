@@ -1,0 +1,41 @@
+diff --git a/paquete/main.js b/paquete/main.js
+index a01f893..dae1317 100644
+--- a/paquete/main.js
++++ b/paquete/main.js
+@@ -524,6 +524,24 @@ function start() {
+     cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
+     for (const light of lights) light.x += kept[0], light.y += kept[1], light.z += kept[2];
+ 
++    // hooks for the renderer of the CV page's loops (cv-build-2/render): never in the journey
++    if (window.__orbit) {
++      // turn about a point straight ahead, that far away
++      const [angle, far] = window.__orbit;
++      const at = camera.getWorldDirection(camera.position.clone()).multiplyScalar(far).add(camera.position);
++      const arm = camera.position.clone().sub(at);
++      const c = Math.cos(angle), s = Math.sin(angle);
++      camera.position.set(at.x + arm.x * c + arm.z * s, camera.position.y, at.z - arm.x * s + arm.z * c);
++      camera.lookAt(at);
++      camera.updateMatrixWorld();
++    }
++    if (window.__sway) {
++      const [dx, dy, dz, yaw = 0, pitch = 0] = window.__sway;
++      camera.translateX(dx); camera.translateY(dy); camera.translateZ(dz);
++      camera.rotateY(yaw); camera.rotateX(pitch);
++      camera.updateMatrixWorld();
++    }
++
+     mu.uGrammar.value = from;
+     mu.uCube.value.copy(cube.group.position);
+     mu.uResY.value = height;
+diff --git a/paquete/scenes/06-monolith.js b/paquete/scenes/06-monolith.js
+index e3740cb..bb1e2e1 100644
+--- a/paquete/scenes/06-monolith.js
++++ b/paquete/scenes/06-monolith.js
+@@ -271,6 +271,7 @@ export default function createScene(ctx) {
+       // asked early, the stone answers with a hairline of light where it will be hit
+       const heard = early !== null && tau < FIRST ? smooth(early, early + 0.35, u) : 0;
+       if (heard > 0) Object.assign(crack, { grow: 0.085 * heard, width: 0.07, heat: heard * 1.1 });
++      if (window.__crack) Object.assign(crack, window.__crack);
+       U.uTime.value = time;
+       U.uGrow.value = crack.grow;
+       U.uWidth.value = crack.width;

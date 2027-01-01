@@ -18,7 +18,7 @@ def flashes(sig, ok):
     return ev
 for f in sys.argv[1:]:
     a = frames(f); n = len(a)
-    loop = np.concatenate([a,a[:FPS]])
+    loop = a
     L = lin(loop); Y = L@np.array([.2126,.7152,.0722],np.float32)
     ev = flashes(Y, (np.minimum(Y, np.roll(Y,1,0))<0.8))
     red = ((L[...,0]/(L.sum(-1)+1e-6))>=0.8).astype(np.float32)*np.maximum(0,(L[...,0]-L[...,1]-L[...,2]))
@@ -33,5 +33,5 @@ for f in sys.argv[1:]:
             win = ii[a_:,b_:]-ii[:-a_,b_:]-ii[a_:,:-b_]+ii[:-a_,:-b_]
             best = max(best, win.max()/(a_*b_))
         return best
-    d = np.abs(np.diff(a,axis=0)).mean((1,2,3)); seam = np.abs(a[0]-a[-1]).mean()
-    print(f'{os.path.basename(f):22s} frames {n} step median {np.median(d)*255:.2f} max {d.max()*255:.2f} seam {seam*255:.2f} | worst 10-degree window over 3 flashes/s: general {worst(ev)*100:.1f}% red {worst(evr)*100:.1f}%')
+    d = np.abs(np.diff(a,axis=0)).mean((1,2,3))
+    print(f'{os.path.basename(f):22s} frames {n} step median {np.median(d)*255:.2f} max {d.max()*255:.2f} | worst 10-degree window over 3 flashes/s: general {worst(ev)*100:.1f}% red {worst(evr)*100:.1f}%')

@@ -1,5 +1,5 @@
 diff --git a/paquete/core/ui.js b/paquete/core/ui.js
-index a19fa87..61166c4 100644
+index b4ee3a2..ef05d19 100644
 --- a/paquete/core/ui.js
 +++ b/paquete/core/ui.js
 @@ -243,8 +243,17 @@ export function createUI({ data, on, touch }) {
@@ -32,27 +32,23 @@ index a19fa87..61166c4 100644
        $('where-place').textContent = stage.place;
  
        const when = timing(at, failed);
-diff --git a/paquete/main.js b/paquete/main.js
-index 8e45292..0c650f2 100644
---- a/paquete/main.js
-+++ b/paquete/main.js
-@@ -494,6 +494,14 @@ function start() {
-     cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
-     for (const light of lights) light.x += kept[0], light.y += kept[1], light.z += kept[2];
- 
-+    // a camera offset the renderer of loops may set
-+    if (window.__sway) {
-+      const [dx, dy, dz, yaw = 0, pitch = 0] = window.__sway;
-+      camera.translateX(dx); camera.translateY(dy); camera.translateZ(dz);
-+      camera.rotateY(yaw); camera.rotateX(pitch);
-+      camera.updateMatrixWorld();
-+    }
+diff --git a/paquete/paquete.css b/paquete/paquete.css
+index 4c07bd5..a410134 100644
+--- a/paquete/paquete.css
++++ b/paquete/paquete.css
+@@ -182,3 +182,10 @@ body.frozen * { transition: none !important; animation: none !important; }
+   #finale-jobs { margin-top: 6px; padding-top: 5px; font-size: 10.5px; gap: 0 12px; }
+   #finale-jobs .what-title { display: none; }
+ }
 +
-     mu.uGrammar.value = from;
-     mu.uCube.value.copy(cube.group.position);
-     mu.uResY.value = height;
++/* the sheet turns into the CV page's sheet, and back. It has to be here, in a stylesheet that
++   is there before the first frame: a browser asks for the opt-in before any script has run. */
++@media screen and (prefers-reduced-motion: no-preference) {
++  @view-transition { navigation: auto; }
++  #response { view-transition-name: sheet; }
++}
 diff --git a/paquete/scenes/10-arrival.sheet.js b/paquete/scenes/10-arrival.sheet.js
-index fb1b5b6..786d81b 100644
+index fb1b5b6..81a6518 100644
 --- a/paquete/scenes/10-arrival.sheet.js
 +++ b/paquete/scenes/10-arrival.sheet.js
 @@ -16,6 +16,9 @@ export const TEXT = {
@@ -65,12 +61,14 @@ index fb1b5b6..786d81b 100644
  #arrival { position: fixed; inset: 0; pointer-events: none; }
  #arrival .tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 13px var(--mono); line-height: 1.25; text-align: center;
    text-shadow: 0 0 10px #000, 0 0 3px #000, 0 1px 2px #000; }
-@@ -63,6 +66,19 @@ const CSS = `
+@@ -63,6 +66,20 @@ const CSS = `
  #response.narrow .actions > * { padding: 0 5px; font-size: 11.5px; }
  #response.narrow .actions em { margin-left: 4px; font-size: 9px; }
  #response.small .actions > * { min-height: 34px; padding: 0 8px; font-size: 12px; }
 +/* the CV page's sheet: same ground, line, type and place */
-+#response { background: #0b1020; border: 1px solid #252d45; border-radius: 10px; view-transition-name: sheet; font-family: CvText, var(--sans); }
++#response { background: #0b1020; border: 1px solid #252d45; border-radius: 10px; font-family: CvText, var(--sans); }
++/* the screen shows the status line alone; the headers stay in the response and in the capture */
++#response header span, #response.small header span { display: none; }
 +#response header { padding: 14px 26px 12px; font: 12px/1.5 CvMono, var(--mono); color: #a9b3c7; border-bottom-color: #252d45; }
 +#response header strong { font: 400 20px CvMono, var(--mono); color: #edf1fa; margin-bottom: 4px; }
 +#response header strong b { font-weight: 400; color: #7dffa8; }
@@ -81,11 +79,10 @@ index fb1b5b6..786d81b 100644
 +#response.below .body { padding: 10px 16px; }
 +#response.below .body .name { font-size: clamp(30px, 9.4vw, 54px); letter-spacing: -.02em; }
 +#response.below .body .role { font-size: 17px; margin-top: 4px; }
-+@media screen and (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
  @media (max-width: 640px) {
    #arrival .tag { font-size: 11px; }
    #arrival .tag small { font-size: 9px; }
-@@ -105,12 +121,14 @@ export function usable() {
+@@ -105,12 +122,14 @@ export function usable() {
  // The sheet's place: beside the line on wide screens, under it on tall ones.
  export function sheetRect({ width, height, top, bottom }) {
    if (height >= width * 0.95) {
@@ -104,7 +101,7 @@ index fb1b5b6..786d81b 100644
  }
  
  export function createSheet({ data, history }) {
-@@ -125,7 +143,7 @@ export function createSheet({ data, history }) {
+@@ -125,7 +144,7 @@ export function createSheet({ data, history }) {
    body.tabIndex = 0;
    const actions = el('p', 'actions');
    const see = el('a');
@@ -113,7 +110,7 @@ index fb1b5b6..786d81b 100644
    see.style.cssText = 'display:inline-flex;align-items:center;background:var(--ink);color:#04070f;border:1px solid var(--ink);border-radius:6px;font-weight:600;text-decoration:none';
    const get = el('button');
    const again = el('button');
-@@ -156,7 +174,10 @@ export function createSheet({ data, history }) {
+@@ -156,7 +175,10 @@ export function createSheet({ data, history }) {
      lang = next;
      const t = TEXT[lang];
      const answer = httpResponse(data, lang);
@@ -125,7 +122,7 @@ index fb1b5b6..786d81b 100644
      body.replaceChildren(...answer.lines.map(([kind, text]) => el('p', kind, text)));
      body.scrollTop = 0;
      body.setAttribute('aria-label', t.label);
-@@ -203,6 +224,7 @@ export function createSheet({ data, history }) {
+@@ -203,6 +225,7 @@ export function createSheet({ data, history }) {
      for (const [name, on] of [['small', rect.small], ['below', below], ['left', !below], ['narrow', rect.w < 420]]) response.classList.toggle(name, on);
      cause.style.display = below ? 'block' : 'none';
      edge.style.background = `linear-gradient(${below ? 'to right' : 'to bottom'}, ${ERA_COLORS.map((c) => `#${c}`).join()})`;

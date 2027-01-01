@@ -1,5 +1,5 @@
-# encode.py <clip-d|clip-p>... : frames/<clip>/*.jpg -> media/<clip>.{av1.mp4,mp4,webp}
-# The loop is already closed; nothing is blended. Dark clips are lifted as a whole, so that
+# python encode.py <clip-d|clip-p>... : frames/<clip>/*.jpg -> media/<clip>.{av1.mp4,mp4,webp}
+# Nothing is blended or looped: a fragment plays once. Dark clips are lifted as a whole, so that
 # the poster (frame 0) and the video are the same picture.
 import sys, os, subprocess, glob, math
 from PIL import Image
@@ -10,7 +10,8 @@ FPS = 24
 OUT = 'media'
 AV1_LIMIT, H264_LIMIT = 400_000, 485_000
 MEDIAN = 0.157          # luma the middle pixel of a poster should reach
-FIXED = {'route': (1.35, 1.1), 'arrival': (1.35, 1.1)}   # gamma, gain
+FIXED = {'route': (1.35, 1.1), 'arrival': (1.35, 1.1), 'redhat': (1.3, 1.05)}   # gamma, gain
+QUALITY = {'route': 52, 'arrival': 50, 'fleet': 48}      # posters the first view pays for
 os.makedirs(OUT, exist_ok=True)
 
 def run(args):
@@ -34,10 +35,14 @@ for d in sys.argv[1:]:
         gamma = max(1.0, math.log(m) / math.log(MEDIAN)) if m < MEDIAN else 1.0
         gamma = min(gamma * (1.03 if gamma > 1 else 1), 1.7)
     lut = [min(255, round(255 * min(1, v / 255 * gain) ** (1 / gamma))) for v in range(256)] * 3
+    if n == 1:
+        first.save(f'{OUT}/{d}.webp', quality=72, method=6)
+        print(d, 'still', os.path.getsize(f'{OUT}/{d}.webp'), flush=True)
+        continue
     graded = f'frames/{d}/graded'; os.makedirs(graded, exist_ok=True)
     for i, f in enumerate(frames):
         Image.open(f).convert('RGB').point(lut).save(f'{graded}/{i:04d}.png', compress_level=1)
-    Image.open(f'{graded}/0000.png').save(f'{OUT}/{d}.webp', quality=66, method=6)
+    Image.open(f'{graded}/0000.png').save(f'{OUT}/{d}.webp', quality=QUALITY.get(name, 66), method=6)
     src = ['-framerate', str(FPS), '-i', f'{graded}/%04d.png', '-frames:v', str(n)]
     vf = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709',
           '-color_primaries', 'bt709', '-color_trc', 'bt709', '-an', '-movflags', '+faststart']

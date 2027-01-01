@@ -4,15 +4,13 @@ The journey's `200 OK` sheet never closes: it is the page. Still in its own fold
 
 ## Open it
 
-The page enters `../paquete.html`, and the finished journey (`8eefdbf`) is on `feature/paquete-scene-cloudblue`, not yet on `main`. To see both together:
+The page enters `../paquete.html`. Serve the journey of `main` and this folder together, from any static server:
 
 ```sh
-rm -rf /tmp/cv2 && mkdir /tmp/cv2
-git archive 8eefdbf | tar -x -C /tmp/cv2
-git archive origin/feature/cv-build-2 cv-build-2 | tar -x -C /tmp/cv2
-python3 -m http.server 8000 --bind 127.0.0.1 -d /tmp/cv2
-# http://127.0.0.1:8000/cv-build-2/      English
-# http://127.0.0.1:8000/cv-build-2/es/   Spanish
+mkdir cv-preview
+git archive origin/main | tar -x -C cv-preview
+git archive origin/feature/cv-build-2 cv-build-2 | tar -x -C cv-preview
+python3 -m http.server -d cv-preview          # then open /cv-build-2/ and /cv-build-2/es/
 ```
 
 ## Files
@@ -20,29 +18,35 @@ python3 -m http.server 8000 --bind 127.0.0.1 -d /tmp/cv2
 | | |
 |---|---|
 | `build.mjs` | writes `index.html` and `es/index.html` from `../resume-data.js` |
-| `test/drift.test.mjs` | `node --test cv-build-2/test/drift.test.mjs` |
+| `test/` | the pages are up to date with the data; nothing committed names a local address |
 | `assets/` | stylesheet, script, fonts (OFL), fragments, posters, PDFs |
 | `resume.html` | what the site's `resume.html` would become |
 | `render/` | how the fragments were made |
 | `journey/` | what the journey has to change, as a patch and in words |
 
-The PDFs are the page printed with Chromium (`Page.printToPDF`, CSS page size). The drift test does not cover them: print again after changing the data.
+The PDFs are the page printed with Chromium (`render/pages.mjs`). The tests do not compare them with the data: print again after changing it.
 
 ## Footage
 
-Every job moves. A loop has no cut and no dissolve: the scene's clock goes from one instant to another and back along `(1 - cos)/2` while the camera sways on a sine of the same period, so the frame after the last is the first. The instants are in `render/clips.mjs`, and again in `CLOCK` in `assets/page.js` so that entering the journey starts where the visitor was looking.
+Nothing runs backwards and nothing loops: each fragment plays once, the scene forwards and the camera to a rest, and holds its last frame, which then breathes. Every fragment has a poster (its first frame), which is on screen before, during and after. The instants are in `render/clips.mjs`, and again in `CLOCK` in `assets/page.js` so that entering the journey starts where the visitor was looking.
 
-To render, outside the repository: serve a copy of the journey with `journey/journey.patch` applied on `127.0.0.1:8000` (or set `PORT`), copy `render/*` next to an empty `frames/`, then
+To draw everything again, for instance when the scenes in polish are merged:
 
-    node loops.mjs d route arrival fleet city redhat mono atos ambar ibm mail mail-en tape   # and p
-    python encode.py route-d route-p ...        # ffmpeg from imageio-ffmpeg, Pillow, numpy
-    python motion.py media/*.mp4                # seam and flash estimate
+```sh
+HOST=<loopback address> cv-build-2/render/all.sh <empty work dir> [branch with a newer scene ...]
+```
 
-`encode.py` lifts dark clips as a whole and writes AV1, an H.264 fallback (each under 500 KB) and the poster, which is frame 0.
+It copies the journey of `main`, lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 26 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
 
 ## The change of era
 
-When a job arrives, its line draws across with the cube at its head, the digits of the year that differ roll over from the job read before, and its scene opens from the same side: 0.6 s, no scroll taken, no word hidden. Not under reduced motion, without script or in print.
+When a job arrives, its line draws across, the digits of the year that differ roll over from the job read before, and an edge of the era's light crosses the scene, which is already there. 0.6 s, no scroll taken, no word hidden. Not under reduced motion, without script or in print.
+
+## Tests
+
+```sh
+node --test cv-build-2/test/*.test.mjs
+```
 
 ## What the journey would have to change
 

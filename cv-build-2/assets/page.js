@@ -2,13 +2,14 @@
 'use strict';
 (() => {
   const body = document.body;
+  document.documentElement.classList.add('js');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const phone = matchMedia('(max-width: 760px)');
   const saving = () => !!navigator.connection?.saveData;
-  // Each fragment goes from one instant of the journey to another and back, once per loop:
-  // [first instant, far instant, seconds of the loop] (see render/clips.mjs)
-  const CLOCK = { route: [171.6, 173.4, 4], arrival: [171.6, 173.6, 4], fleet: [155.6, 153.8, 4], city: [130.6, 132.2, 5], redhat: [118.2, 115.6, 4.5],
-    mono: [97.5, 96.9, 4], atos: [80, 82.2, 4], ambar: [55.2, 57, 4], mail: [44, 42.6, 5], ibm: [29.3, 29.42, 4], tape: [3.5, 2.6, 5] };
+  // Each fragment runs once, forwards, and holds its last frame:
+  // [first instant, last instant, seconds] (see render/clips.mjs)
+  const CLOCK = { route: [177.5, 180, 5], arrival: [171.6, 174.2, 6], fleet: [153.8, 156, 6], city: [130.5, 132, 6], redhat: [113.5, 114, 6],
+    monolith: [91, 93.2, 6], atos: [80, 82.2, 5], ambar: [55.2, 57, 5], ibm: [29.3, 29.9, 5], mail: [42.6, 44.4, 5], tape: [2.4, 3.5, 5] };
   const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
   const H264 = 'video/mp4; codecs="avc1.640028"';
 
@@ -17,7 +18,9 @@
   const button = document.getElementById('motion');
   const can = document.createElement('video').canPlayType;
   const supported = !!(can && (document.createElement('video').canPlayType(AV1) || document.createElement('video').canPlayType(H264)));
+  const KEEP = 'cv-paused';
   let paused = false;
+  try { paused = localStorage.getItem(KEEP) === '1'; } catch { /* private mode */ }
   let playing = null;
   const allowed = () => supported && !still.matches && !saving();
   const shape = () => (phone.matches ? 'p' : 'd');
@@ -27,7 +30,7 @@
     if (video && video.dataset.shape === shape()) return video;
     video?.remove();
     video = document.createElement('video');
-    Object.assign(video, { muted: true, loop: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
+    Object.assign(video, { muted: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
     video.setAttribute('aria-hidden', 'true');
     video.setAttribute('tabindex', '-1');
     video.dataset.shape = shape();
@@ -40,6 +43,7 @@
     // shown only once it has a picture: the poster stays underneath, so there is never a blank
     video.style.visibility = 'hidden';
     video.addEventListener('playing', () => { video.style.visibility = ''; });
+    video.addEventListener('ended', () => video.classList.add('held'));
     const picture = figure.querySelector('picture');
     picture.after(video);
     return video;
@@ -64,11 +68,38 @@
       playing?.querySelector('video')?.pause();
       playing = best;
     }
+    // Only the current video is fetched. One left behind stays while it can still be seen (its
+    // last picture does not jump back to the first) and goes once it is out of sight.
+    for (const video of document.querySelectorAll('[data-clip] video')) {
+      const f = video.closest('[data-clip]');
+      if (f !== best && (seen(f) === 0 || !whole(video))) video.remove();
+    }
     if (best) {
       const video = videoOf(best);
-      if (video.paused) video.play().catch(() => {});
+      if (video.paused && !video.ended) video.play().catch(() => {});
     }
   }
+  const whole = (video) => video.buffered.length > 0 && video.buffered.end(video.buffered.length - 1) >= video.duration - 0.1;
+
+  // The next two posters are asked for before they are needed, so no scene arrives black.
+  const pictures = [...document.querySelectorAll('[data-clip]:not(.route), .last')];
+  let ahead = false;
+  function fetchAhead() {
+    if (!ahead) return;
+    const from = pictures.findIndex((f) => f.getBoundingClientRect().bottom > 0);
+    if (from < 0) return;
+    // the one on screen, if there is one, and the two that follow it (and the one just left)
+    const shown = pictures[from].getBoundingClientRect().top < innerHeight / 2;
+    for (const f of pictures.slice(Math.max(0, from - 1), from + (shown ? 3 : 2))) {
+      f.classList.add('near');
+      const img = f.querySelector('img');
+      if (img.loading === 'lazy') img.loading = 'eager';
+    }
+  }
+  // once the first screen is complete, or the moment the visitor moves, whichever comes first
+  const start = () => { if (ahead) return; ahead = true; fetchAhead(); };
+  for (const type of ['scroll', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(type, start, { once: true, passive: true });
+  addEventListener('load', () => setTimeout(start, 1200));
 
   function motion() {
     button.hidden = !allowed();
@@ -79,6 +110,7 @@
   }
   button.addEventListener('click', () => {
     paused = !paused;
+    try { localStorage.setItem(KEEP, paused ? '1' : '0'); } catch { /* private mode */ }
     for (const v of document.querySelectorAll('[data-clip] video')) v.pause();
     motion();
   });
@@ -107,9 +139,25 @@
   const thread = document.querySelector('.thread');
   const day = document.querySelector('.day');
   let here = null;
+  let spot = null; // the part of the page being read, for the other language
+  const parts = [...document.querySelectorAll('.job, .root, .day section, .last')];
+  const stations = [...document.querySelectorAll('.stations a')];
+  const trace = document.querySelector('.trace');
+  // each year once in the order of the keyboard: the list on the sheet where it shows, else the map
+  const once = () => { for (const a of stations) a.tabIndex = trace.offsetParent ? -1 : 0; };
+  addEventListener('resize', once);
+  once();
   function place() {
     const middle = innerHeight * 0.5;
     const now = jobs.find((s) => { const r = s.getBoundingClientRect(); return r.top <= middle && r.bottom > middle; });
+    // the part whose top was passed last; of two side by side, the first
+    let passed = -Infinity;
+    spot = null;
+    for (const s of parts) {
+      const { top } = s.getBoundingClientRect();
+      if (top <= innerHeight * 0.3 && top > passed + 1) { passed = top; spot = s.id || null; }
+    }
+    body.classList.toggle('past', scrollY > innerHeight * 0.6);
     // after 1986 comes daylight, which is not an era
     const id = now?.id ?? (day.getBoundingClientRect().top > middle ? ticks.at(-1).hash.slice(1) : null);
     if (id !== here) {
@@ -120,7 +168,8 @@
       }
     }
     const inJob = now?.classList.contains('job');
-    thread.classList.toggle('on', !!inJob);
+    thread.classList.toggle('on', !!inJob && !now.classList.contains('bleed'));
+    thread.classList.toggle('flip', !!now?.classList.contains('flip'));
     if (inJob) {
       thread.style.setProperty('--era', now.style.getPropertyValue('--era'));
       const first = jobs[0].getBoundingClientRect().top;
@@ -133,14 +182,14 @@
   const later = () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; place(); choose(); });
+    requestAnimationFrame(() => { queued = false; place(); choose(); fetchAhead(); });
   };
   addEventListener('scroll', later, { passive: true });
   addEventListener('resize', later);
 
   // The other language opens at the same job.
   const other = document.getElementById('lang');
-  other.addEventListener('click', () => { if (here && scrollY > innerHeight / 2) other.hash = here; });
+  other.addEventListener('click', () => { if (spot && scrollY > innerHeight / 2) other.hash = spot; });
 
   // ---------- into the journey, and back ----------
   const KEY = 'cv-left';
@@ -153,7 +202,7 @@
     // the door starts the story from the beginning
     if (link.dataset.at === '0' || !clock || !video || video.style.visibility) return null;
     const [from, to, length] = clock;
-    return +(from + (to - from) * (1 - Math.cos((2 * Math.PI * video.currentTime) / length)) / 2).toFixed(1);
+    return +(from + (to - from) * (1 - (1 - Math.min(1, video.currentTime / length)) ** 1.6)).toFixed(1);
   }
 
   // A copy of what the figure shows, as a still that can be moved about.
@@ -194,17 +243,23 @@
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a.enter');
     if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const section = link.closest('section');
+    const section = link.closest('section') ?? link.closest('figure');
     const figure = link.closest('.sheet') ? document.querySelector('.route') : clipFigure(link);
     const url = new URL(link.href);
     const at = instant(link, figure);
     if (at !== null) url.searchParams.set('at', at);
     // so that Back, or a return from the journey, comes to this job
     try { sessionStorage.setItem(KEY, section.id); } catch { /* private mode */ }
-    history.replaceState(null, '', section.id === 'top' ? location.pathname : `#${section.id}`);
+    history.replaceState(null, '', !section.id || section.id === 'top' ? location.pathname : `#${section.id}`);
     event.preventDefault();
     if (still.matches || !figure) { location.assign(url); return; }
     move(figure, box(figure.getBoundingClientRect()), screen(), () => location.assign(url));
+  });
+
+  addEventListener('pageswap', (event) => {
+    for (const p of [event.viewTransition?.ready, event.viewTransition?.finished, event.viewTransition?.updateCallbackDone]) p?.catch(() => {});
+    const url = event.activation?.entry?.url;
+    if (url && new URL(url).pathname.endsWith('paquete.html')) event.viewTransition?.skipTransition();
   });
 
   // Coming back: the journey folds into the job it was entered from, and the words slide onto it.
@@ -233,6 +288,9 @@
   form.hidden = false;
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    // spaces are not a name or a message
+    const blank = [...form.querySelectorAll('input, textarea')].find((field) => !field.value.trim());
+    if (blank) { blank.value = ''; blank.reportValidity(); return; }
     const send = form.querySelector('button');
     send.disabled = true;
     state.textContent = body.dataset.sending;
