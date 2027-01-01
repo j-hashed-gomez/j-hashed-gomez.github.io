@@ -10,7 +10,7 @@ Where it is taken
   last scene, acknowledgements and close.
   The earlier history cannot be seen from there, so it is not pretended to be: each point where
   the journey put frames on a wire is another interface of the same file, dated in its year
-  (mail server, switch port, perimeter, and the replicas and destinations once joined), as
+  (mail server, switch port, perimeter, replicas and destinations), as
   mergecap would join them. What never was a frame (tape, EBCDIC, the blow, the layers) is a
   comment on the GET, with its bytes where it had them.
 
@@ -28,5 +28,8 @@ Checking it
   node --test paquete/_tests/*.test.mjs
   nice -n 10 node paquete/_tests/capture-tshark.mjs 1000      (needs tshark)
 
-Joining stages 8 and 9
-  capture/join.js: import their capture() and set city and fleet. Nothing else.
+What the scenes did not draw, and an expert would ask about
+  2016  The screen shows the sealed request. The TLS handshake before it is reconstructed
+        (capture/tls.js) with made-up keys and filler, and its first frame says so.
+  2011  A dropped VLAN: the connection's handshake is on VLAN 20 because it was opened before
+        the port moved; its SYN says so.

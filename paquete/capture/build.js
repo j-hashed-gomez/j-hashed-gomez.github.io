@@ -4,6 +4,7 @@
 import { packetAt, framesAt, ascii, REQUEST, ADDR, DEFAULTS, TRUNK_VLANS } from '../core/packet.js';
 import { segment, parse, FIN, SYN, ACK } from './frame.js';
 import { complete } from './complete.js';
+import { tlsHandshake } from './tls.js';
 import { pcapng } from './pcapng.js';
 import { WORDS, ROOT_CAUSE } from './words.js';
 import join from './join.js';
@@ -58,7 +59,7 @@ function trunkTap(choices, words) {
     bytes: p.bytes,
     comment: !refused ? words.tagged(asked) : n === 0 ? words.dropped(asked) : words.resent,
   }));
-  return complete(frames, { serverTtl: replyTtl(parse(frames[0].bytes).ttl) });
+  return complete(frames, { serverTtl: replyTtl(parse(frames[0].bytes).ttl), synComment: () => (refused ? words.opened(asked) : undefined) });
 }
 
 function wallTap(choices, words) {
@@ -69,7 +70,8 @@ function wallTap(choices, words) {
     bytes: p.bytes,
     comment: refused && n === 0 ? words.telnet : n === sent.length - 1 ? words.sealed : undefined,
   }));
-  return complete(frames, { serverTtl: replyTtl(parse(frames[0].bytes).ttl) });
+  const opening = (port) => (port === 443 ? tlsHandshake().map((m) => ({ ...m, comment: m.hello ? words.handshake : undefined })) : []);
+  return complete(frames, { serverTtl: replyTtl(parse(frames[0].bytes).ttl), opening });
 }
 
 function sceneTap(capture, decision, when) {
@@ -78,6 +80,9 @@ function sceneTap(capture, decision, when) {
     .map((f, n) => ({ ts: when + Math.round(f.at * 1e6) + n * 5, bytes: f.bytes }));
   return complete(frames, { serverTtl: 64 });
 }
+
+// the layers the packet's own record holds: the ones really tried, not every click
+const layersOf = (history) => (history.place7 ? packetAt(6, { place: history.place7 }).image.picks.join('') : '') || null;
 
 function story(history, words) {
   const choices = choicesOf(history);
@@ -88,7 +93,7 @@ function story(history, words) {
     words.tape(tape.record.volume, tape.record.loads, tape.bytes),
     words.ebcdic(mainframe.job.prio, !!history.prio2, mainframe.bytes),
     words.strike(!!history.strike6),
-    words.layers(history.place7 ? String(history.place7.value) : null),
+    words.layers(layersOf(history)),
     words.replica(valueOf(history, 'replica8')),
     words.share(valueOf(history, 'share9')),
   ].join('\n');

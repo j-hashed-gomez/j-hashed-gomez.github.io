@@ -6,6 +6,8 @@ import { buildCapture, taps, choicesOf } from '../capture/build.js';
 import { complete } from '../capture/complete.js';
 import { segment, parse, SYN, ACK, PSH, FIN, RST } from '../capture/frame.js';
 import { ROOT_CAUSE } from '../capture/words.js';
+import { capture as city } from '../scenes/08-city.wire.js';
+import { capture as fleet } from '../scenes/09-fleet.wire.js';
 import join from '../capture/join.js';
 import { packetAt, framesAt, ethernetFrame, checksum, ascii, ADDR, REQUEST } from '../core/packet.js';
 import { session } from '../scenes/03-valnera.smtp.js';
@@ -70,6 +72,8 @@ test('every frame shown on screen is in the file, untouched', () => {
       ...framesAt(4, choices).map((p) => p.bytes),
       ...session(history.retry3 ? { ...history.retry3, by: 'visitor' } : null).map((f) => f.bytes),
       ...responseFrames(data, 'en').map((p) => p.bytes),
+      ...city(history.replica8 ? { ...history.replica8, by: 'visitor' } : null).map((f) => f.bytes),
+      ...fleet(history.share9 ? { ...history.share9, by: 'visitor' } : null).map((f) => f.bytes),
     ];
     for (const frame of shown) assert.ok(holds(list, frame), `missing ${frame.slice(30, 60)}`);
   }
@@ -129,7 +133,10 @@ test('what the visitor did changes the file, and only that', () => {
   assert.ok(words(FAILED).includes('Too soon: 451 again.'));
   assert.ok(words(did({ share9: 6 })).includes('you shared the copies'));
   assert.ok(words(did({ replica8: 2 })).includes('you jumped to a healthy replica'));
-  assert.ok(words(did({ place7: 12345 })).includes('in this order: 1, 2, 3, 4, 5'));
+  const placed = { place7: { value: 12345, at: 7, tries: [3, 4, 5, 6, 7] } };
+  assert.ok(words(placed).includes('in this order: 1, 2, 3, 4, 5'));
+  // a click the scene did not take is not told as tried
+  assert.ok(words({ place7: { value: 5, at: 1 } }).includes('placed by themselves'));
   assert.ok(words(did({ strike6: 1 })).includes('under your blow'));
 });
 
@@ -160,6 +167,26 @@ test('a scene’s frames are completed without inventing an answer for a dead po
   assert.equal(out.filter((f) => f.src.join() === pod(11).join()).length, 0);
   assert.deepEqual(out.filter((f) => f.sport === 49155 || f.dport === 49155).map((f) => f.flags), [SYN, SYN | ACK, ACK, PSH | ACK, ACK, FIN | ACK, FIN | ACK, ACK]);
   assert.ok(out.filter((f) => f.flags & SYN).every((f) => f.payload.length === 0));
+});
+
+test('the sealed request of 2016 comes after its handshake, and the capture says it is rebuilt', () => {
+  for (const history of [NOTHING, FAILED]) {
+    const wall = read(buildCapture({ lang: 'en', data, history })).packets.map((p) => parse(p.bytes))
+      .filter((f) => f.dport === 443 || f.sport === 443);
+    const syn = wall.findIndex((f) => f.flags === SYN);
+    const said = wall.slice(syn + 3);
+    assert.equal(said[0].payload[0], 22); // ClientHello
+    assert.equal(said[0].payload[5], 1);
+    assert.equal(said[1].payload[5], 2); // ServerHello
+    // no hole and no overlap in either direction, up to the request
+    const next = { [wall[syn].sport]: (wall[syn].seq + 1) >>> 0, 443: (wall[syn + 1].seq + 1) >>> 0 };
+    for (const f of said.slice(0, 5)) {
+      assert.equal(f.seq, next[f.sport]);
+      next[f.sport] = (next[f.sport] + f.payload.length) >>> 0;
+    }
+  }
+  const words = new TextDecoder().decode(buildCapture({ lang: 'en', data, history: did({ vlan4: 30 }) }));
+  assert.ok(words.includes('reconstructed') && words.includes('before the port moved to VLAN 30'));
 });
 
 test('stages 8 and 9 give their frames once they are joined', () => {

@@ -29,6 +29,8 @@ export const WORDS = {
     tagged: (vlan) => `Trama etiquetada en la VLAN ${vlan}.`,
     telnet: 'Puerto 23: en claro. El cortafuegos responde con un RST.',
     sealed: 'Puerto 443: la petición va cifrada (TLS 1.3). El balanceador lo termina.',
+    handshake: 'Negociación TLS 1.3 reconstruida: el viaje solo enseña la petición cifrada. Los números aleatorios y las claves públicas son inventados y lo que iría cifrado es relleno, así que no se puede descifrar.',
+    opened: (vlan) => `Esta conexión se abrió antes de que el puerto pasara a la VLAN ${vlan}, cuando etiquetaba en la 20. Por eso la negociación va en la 20 y solo se pierde la trama de datos.`,
   },
   en: {
     section: 'GET /jose: one request and its forty years of travel. It is a recreation. The capture is taken on the server side, behind the balancer that ends TLS (interface 0), so HTTP reads without keys. The balancer keeps the client address. The other interfaces are earlier captures of the same journey, taken elsewhere and merged into this one: their dates are the years along the way. Documentation addresses (RFC 5737 and 7042).',
@@ -56,6 +58,8 @@ export const WORDS = {
     tagged: (vlan) => `Frame tagged VLAN ${vlan}.`,
     telnet: 'Port 23: in the clear. The firewall answers with a RST.',
     sealed: 'Port 443: the request goes sealed (TLS 1.3). The balancer ends it.',
+    handshake: 'TLS 1.3 handshake, reconstructed: the journey only shows the sealed request. The random numbers and public keys are made up and what would be encrypted is filler, so nothing here can be decrypted.',
+    opened: (vlan) => `This connection was opened before the port moved to VLAN ${vlan}, while it tagged VLAN 20. That is why the handshake is on VLAN 20 and only the data frame is lost.`,
   },
 };
 
