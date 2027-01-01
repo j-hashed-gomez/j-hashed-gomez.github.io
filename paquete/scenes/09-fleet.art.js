@@ -49,7 +49,7 @@ uniform float uMirror, uSide, uDepth, uQuiet;
 uniform vec3 uLevels;
 uniform vec4 uState[5]; // served, beat, strain, idle
 uniform vec3 uFilled[5];
-uniform float uTime, uCalm, uOpen, uKnock;
+uniform float uTime, uCalm, uOpen, uKnock, uHush, uHit;
 varying vec3 vPos, vN, vLocal;
 varying vec2 vInfo;
 void main() {
@@ -146,6 +146,9 @@ void main() {
   col += tint * st.y * (0.022 + rim * 0.25) * step(0.7, n.z + rim);
 
   float fog = 1.0 - exp(-pow(length(uCam - vPos) * 0.017, 2.0));
+  // held down before the hit; then every face and crack goes up with it
+  col *= 1.0 - 0.72 * uHush;
+  col += mix(${CYAN}, tint, 0.35) * uHit * (0.10 * step(0.7, n.z) + 0.20 * rim + 0.9 * crack + frame * 0.6);
   col = mix(col, vec3(0.0045, 0.0030, 0.016), fog) * uQuiet;
   if (uMirror > 0.5) col *= 0.55 * exp(-(vPos.y - FLOOR) * 0.55);
   gl_FragColor = vec4(col, 1.0);
@@ -195,7 +198,7 @@ void main() {
 // near wall: what glass gives back
 const CUBE_FRONT = /* glsl */`
 precision highp float;
-uniform float uGain;
+uniform float uGain, uHush;
 varying vec3 vN, vV, vObj, vPos, vLocal;
 varying vec4 vState;
 void main() {
@@ -213,7 +216,7 @@ void main() {
   col += tint * vState.y * bevel * 0.20;
   col = mix(col, vec3(1.0, 0.36, 0.03) * (bevel * 0.42 + fres * 0.18 + 0.012) + glint * bevel * 0.3, vState.w);
   // its edges too are softer while it flies
-  gl_FragColor = vec4(col * uGain * (0.14 + 0.86 * vState.z), 1.0);
+  gl_FragColor = vec4(col * uGain * (0.14 + 0.86 * vState.z) * (1.0 - 0.6 * uHush), 1.0);
 }`;
 
 // ---------- the bytes inside them ----------
@@ -221,7 +224,7 @@ const GLYPH_VERT = /* glsl */`
 precision highp float;
 attribute vec4 aAt, aState;
 attribute vec2 aByte; // value, place among the twelve
-uniform float uEdge, uTall;
+uniform float uEdge, uTall, uHush;
 varying vec2 vUv;
 varying vec3 vColor;
 void main() {
@@ -248,7 +251,7 @@ void main() {
   vColor = mix(vec3(0.05, 0.45, 0.60) * 0.75, mix(vec3(0.75, 0.97, 1.0), ${CYAN}, 0.25) * 1.05, mine);
   // until it has a connection of its own it is still the original: no header yet
   vColor = mix(vColor, vec3(1.0, 0.55, 0.16) * (0.35 + 0.55 * mine), aState.w);
-  vColor *= aState.z;
+  vColor *= aState.z * (1.0 - 0.6 * uHush);
 }`;
 const GLYPH_FRAG = /* glsl */`
 precision highp float;
@@ -297,7 +300,7 @@ const FLOOR_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 uniform vec3 uCam, uHero;
-uniform float uPresence, uWidth;
+uniform float uPresence, uWidth, uHush;
 uniform vec4 uPlace[5];
 uniform vec4 uState[5];
 uniform vec4 uRing; // age of the beat; of the stroke that shares them again; the answer's way back (0..1); where the cube is
@@ -361,14 +364,14 @@ void main() {
   float mirror = mix(0.05, 0.24, smoothstep(0.45, 0.8, wet)) * (1.0 - joint) * mix(1.0, 0.65, pow(max(V.y, 0.0), 0.7));
   float edge = 1.0 - smoothstep(9.0, 30.0, length(p - vec2(0.0, -4.0)));
   float cover = (1.0 - mirror) * uPresence * edge;
-  gl_FragColor = vec4(col * edge, cover);
+  gl_FragColor = vec4(col * edge * (1.0 - 0.65 * uHush), cover);
 }`;
 
 // ---------- the glow behind them, which gives them their outline ----------
 const BACK_VERT = 'varying vec2 vQ; void main(){ vQ = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const BACK_FRAG = /* glsl */`
 precision highp float;
-uniform float uPresence, uLift;
+uniform float uPresence, uLift, uHush;
 varying vec2 vQ;
 void main() {
   vec2 q = vQ / vec2(30.0, 11.0);
@@ -377,7 +380,7 @@ void main() {
   float k = exp(-d * 4.2) * (1.0 - smoothstep(0.6, 1.0, d));
   // a low bright band behind the towers, against which they stand
   float band = exp(-pow((vQ.y + 2.2) / 2.6, 2.0)) * exp(-q.x * q.x * 3.0);
-  gl_FragColor = vec4(col * (k * 0.085 + band * 0.10) * (1.0 + uLift * 0.9) * uPresence, 1.0);
+  gl_FragColor = vec4(col * (k * 0.085 + band * 0.10) * (1.0 + uLift * 0.9) * uPresence * (1.0 - 0.7 * uHush), 1.0);
 }`;
 
 // ---------- the place: a hall of far towers, and rubble about the floor ----------
@@ -385,9 +388,10 @@ const STONE_VERT = /* glsl */`
 precision highp float;
 attribute vec3 aAt, aSize;
 attribute vec2 aTurn; // yaw, a number of its own
-uniform float uRise, uMirror;
+uniform float uRise, uMirror, uGather;
+uniform vec3 uPath[40];
 varying vec3 vPos, vN, vLocal;
-varying float vSeed;
+varying float vSeed, vGo, vTint;
 void main() {
   float c = cos(aTurn.x), s = sin(aTurn.x);
   mat3 R = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
@@ -395,6 +399,21 @@ void main() {
   vec3 p = R * local + aAt;
   // the whole of it goes down into the ground
   p.y -= (1.0 - uRise) * (aAt.y + aSize.y * 0.5 - ${f(FLOOR)} + 0.3);
+  // each in its own time breaks off, draws out into a sliver and flies into one of the strands
+  float go = clamp(uGather * 1.7 - fract(aTurn.y * 7.3) * 0.7, 0.0, 1.0);
+  go = go * go * (3.0 - 2.0 * go);
+  int strand = int(floor(fract(aTurn.y * 13.1) * 5.0));
+  int slot = int(floor(fract(aTurn.y * 29.7) * 8.0));
+  vec3 to = uPath[strand * 8 + slot] + (vec3(fract(aTurn.y * 41.0), fract(aTurn.y * 53.0), fract(aTurn.y * 61.0)) - 0.5) * 0.8;
+  // it is drawn out thin first, then travels: a block flying whole would be a flat slab
+  vec3 sliver = position * vec3(1.3, 0.07, 0.07) * (1.0 - smoothstep(0.82, 1.0, go));
+  float thin = smoothstep(0.0, 0.3, go);
+  vec3 held = aAt + mix(R * local, sliver, thin);
+  held.y += p.y - local.y - aAt.y;
+  p = mix(held, to + sliver, smoothstep(0.08, 1.0, go));
+  p.y += sin(go * 3.14159) * 1.4;
+  vGo = go;
+  vTint = mod(float(strand), 2.0);
   vPos = p;
   vN = R * normal;
   vLocal = local;
@@ -405,8 +424,9 @@ const STONE_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 uniform vec3 uCam, uHero;
+uniform float uHush, uHit;
 varying vec3 vPos, vN, vLocal;
-varying float vSeed;
+varying float vSeed, vGo, vTint;
 void main() {
   if (vPos.y < FLOOR - 0.001) discard;
   vec3 n = normalize(vN);
@@ -427,6 +447,10 @@ void main() {
   col += mix(${TEAL}, ${VIOLET}, step(0.5, hash(cell.yx + 3.0))) * on * 0.16;
   float fog = 1.0 - exp(-pow(length(uCam - vPos) * 0.019, 2.0));
   col = mix(col, vec3(0.0085, 0.0055, 0.030), fog);
+  col *= 1.0 - 0.65 * uHush;
+  col += mix(${TEAL}, ${VIOLET}, step(0.5, vSeed)) * seam * uHit * 0.8;
+  vec3 tint = vTint > 0.5 ? ${VIOLET} : ${TEAL};
+  col = mix(col, tint * 0.42, smoothstep(0.24, 0.6, vGo));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -558,7 +582,7 @@ void main() {
   // swells of light that run in to the cube
   float run = 0.5 + 0.5 * sin(vRope.y * 17.0 + uTime * 3.4 * (1.0 - uCalm) + vRope.x * 1.7);
   vec3 col = tint * soft * (0.20 + 0.16 * run) + mix(tint, vec3(0.8, 1.0, 1.0), 0.55) * core * (0.34 + 0.22 * run);
-  float ends = smoothstep(0.0, 0.035, vRope.y) * (1.0 - smoothstep(0.7, 1.0, vRope.y));
+  float ends = smoothstep(0.0, 0.035, vRope.y) * (1.0 - smoothstep(0.5, 0.86, vRope.y));
   gl_FragColor = vec4(col * ends * uRope, 1.0);
 }`;
 
@@ -667,7 +691,8 @@ export function createArt(THREE, plan) {
     uQuiet: { value: 1 }, uSide: { value: plan.side }, uDepth: { value: plan.depth }, uLevels: { value: new THREE.Vector3(...plan.sockets) },
     uEdge: { value: plan.copy }, uGain: { value: 1 }, uTall: { value: plan.portrait ? 1 : 0 },
     uSink: { value: plan.sockets[2] + plan.side / 2 + 1.5 - FLOOR }, uOpen: { value: 0 }, uKnock: { value: 0 },
-    uRise: { value: 0 },
+    uRise: { value: 0 }, uHush: { value: 0 }, uHit: { value: 0 }, uGather: { value: 0 },
+    uPath: { value: Array.from({ length: 40 }, () => new THREE.Vector3()) },
   };
   const one = { value: 1 }, none = { value: 0 };
 
@@ -775,6 +800,10 @@ export function createArt(THREE, plan) {
   const ropeOwn = { ...shared, uRope: { value: 0 }, uThick: { value: 0.3 } };
   const rope = add(ropeGeo, material({ vertexShader: ROPE_VERT, fragmentShader: ROPE_FRAG, side: THREE.DoubleSide, transparent: true,
     depthWrite: false, blending: THREE.AdditiveBlending, uniforms: ropeOwn }), 0);
+  // eight points of each strand, for what flies into it
+  function setPath(strands) {
+    strands.forEach((line, k) => { for (let n = 0; n < 8; n++) shared.uPath.value[k * 8 + n].fromArray(line[3 + n * 4]); });
+  }
   // strands: five lists of STEPS points, nearest the cube first
   function setRope(strands, strength) {
     rope.visible = strength > 0.001;
@@ -809,7 +838,7 @@ export function createArt(THREE, plan) {
   }
 
   return {
-    objects, uniforms: shared, setCopies, setThreads, setRope, halo: haloOwn.uHalo, haloSize: haloOwn.uHaloSize, thick: ropeOwn.uThick, haloMesh: halo, threads, rope, place, solid, solidBelow, back, front, frontBelow, words, light, floor, behind,
+    objects, uniforms: shared, setCopies, setThreads, setRope, setPath, halo: haloOwn.uHalo, haloSize: haloOwn.uHaloSize, thick: ropeOwn.uThick, haloMesh: halo, threads, rope, place, solid, solidBelow, back, front, frontBelow, words, light, floor, behind,
     dispose() {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());

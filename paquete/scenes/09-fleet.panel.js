@@ -14,7 +14,6 @@ export function createPanel({ THREE, anchor, plan, pick }) {
   const box = document.createElement('div');
   box.id = 'fleet-panel';
   box.style.cssText = 'display:none';
-  let kept = -1; // the tower chosen from the keyboard: it keeps the focus while it stands
   const areas = plan.clients.map((c, i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -25,10 +24,9 @@ export function createPanel({ THREE, anchor, plan, pick }) {
     b.append(pill);
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (b.getAttribute('aria-disabled') === 'true') return;
-      // (a click made by a key has no count)
-      if (e.detail === 0) kept = i;
+      if (b.disabled) return;
       pick(i + 1);
+      release();
     });
     // A swipe that starts here belongs to the journey: hand the finger over to the picture.
     let start = null;
@@ -54,10 +52,14 @@ export function createPanel({ THREE, anchor, plan, pick }) {
   let state = null;
   let watching = 0;
   const corner = new THREE.Vector3();
-  // Hidden words cannot hold the focus: it goes to where the journey says it is.
+  // A tower that has been used, or is about to be hidden, gives the focus to the picture:
+  // never to another control, where the next Space or Enter would press it.
   function release() {
-    if (box.contains(document.activeElement)) document.querySelector('#route .tick.on')?.focus({ preventScroll: true });
-    kept = -1;
+    if (!box.contains(document.activeElement)) return;
+    const picture = document.getElementById('stage');
+    picture.tabIndex = -1;
+    picture.style.outline = 'none';
+    picture.focus({ preventScroll: true });
   }
   const hide = () => { if (box.style.display !== 'none') release(); box.style.display = 'none'; };
   // If the engine stops drawing this scene, its buttons and words must go with it.
@@ -72,10 +74,8 @@ export function createPanel({ THREE, anchor, plan, pick }) {
     if (!state) return;
     const { u, lang, decision, open } = state;
     const words = u < 12 ? readout(u, decision, lang) : null;
-    // the chosen tower stays, unseen and inert, for as long as it stands and has the focus
-    const holding = !open && kept >= 0 && u < 12.2 && document.activeElement === areas[kept].b;
-    if (!open && kept >= 0 && !holding) release();
-    if (!open && !words && !holding) { hide(); return; }
+    if (!open) release();
+    if (!open && !words) { hide(); return; }
     box.style.display = '';
     if (!watching) watching = requestAnimationFrame(() => watch(group));
     const es = lang === 'es';
@@ -89,10 +89,8 @@ export function createPanel({ THREE, anchor, plan, pick }) {
       }
       // never smaller than a fingertip
       const w = Math.max(44, x1 - x0), h = Math.max(44, y1 - y0);
-      b.style.display = open || (holding && i === kept) ? '' : 'none';
-      b.setAttribute('aria-disabled', String(!open));
-      b.style.pointerEvents = open ? 'auto' : 'none';
-      b.style.opacity = open ? '1' : '0';
+      b.style.display = open ? '' : 'none';
+      b.disabled = !open;
       b.style.transform = `translate(${((x0 + x1 - w) / 2).toFixed(1)}px, ${y0.toFixed(1)}px)`;
       b.style.width = `${w.toFixed(1)}px`;
       b.style.height = `${h.toFixed(1)}px`;

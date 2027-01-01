@@ -5,7 +5,7 @@ import { clamp, lerp, smooth, ease } from '../core/math.js';
 
 // ---------- moments, in seconds into the stage ----------
 export const SPLIT = 2.1; // the first rank of copies leaves the cube
-export const RANK = 0.4; // one rank after another, on the beat
+export const RANK = 0.45; // one rank after another, on the beat
 export const OPEN = 1.05; // how long a copy takes to reach its place
 export const CUE_FROM = 4.1; // they can be shared out
 export const AUTO = 7.5; // left alone they share themselves out
@@ -15,7 +15,8 @@ export const AGAIN = 1.1; // the way from the queue to a free socket
 export const PERIOD = 1.05; // the measure they all keep once served
 export const DEPART = 12.0; // the copies come back into one
 export const GONE = 13.7; // and the last of them has
-export const SECOND = 1.7; // after being served, the answers go up to the one who leads
+export const HOLD = 0.3; // seated, the place holds its breath before the one hit
+export const SECOND = 1.6; // after being served, the answers go up to the one who leads
 
 export const FLOOR = -2.75;
 export const EVEN = 6; // the choice that shares them out; 1..5 sends them all to one
@@ -58,7 +59,9 @@ export function story(decision) {
   const flooded = poor ? value - 1 : null;
   const again = poor ? at + STUCK : null; // when the load is shared again
   const land = poor ? again + AGAIN : at + FLIGHT; // all of them served
-  return { value, at, poor, flooded, again, land, by: decision?.by ?? 'auto' };
+  // hit: the one instant all five light. leave: when the copies go back into one.
+  const hit = land + HOLD;
+  return { value, at, poor, flooded, again, land, hit, leave: Math.max(DEPART, hit + 0.55), by: decision?.by ?? 'auto' };
 }
 
 // Where each copy ends: client and level of its socket, and, if it had to wait, its place
@@ -102,19 +105,20 @@ export function pose(i, u, s, p, calm = false) {
   const row = Math.floor(i / 5);
   const col = i % 5;
   const born = SPLIT + row * RANK + Math.abs(col - 2) * 0.045;
-  if (u < born) return { p: p.hero.slice(), size: 0, yaw: 0.5, seat: 0, own: 0 };
+  // each rank comes out as a row of five just under the cube: none over it, none on another
+  const first = [p.hero[0] + (col - 2) * (p.portrait ? 1.2 : 1.75), p.hero[1] - (p.portrait ? 2.5 : 2.2), p.hero[2] + 0.6];
+  if (u < born) return { p: first, size: 0, yaw: 0.42, seat: 0, own: 0 };
   const a = assign(s)[i];
   const grid = place(p, i);
   // out of the one cube and into its place in the formation
   const out = clamp((u - born) / OPEN);
-  const e = ease(out); // slow to part from the cube, so that it is seen to come out of it
-  let pos = mix3(p.hero, grid, e);
-  if (!calm) pos[1] += Math.sin(Math.PI * e) * (1.5 - row * 0.25);
-  // peeled off the cube at very nearly its own size, and settling to theirs
-  let size = lerp(p.heroSize * 2 / p.copy, 1, smooth(0.05, 0.75, out));
-  let yaw = lerp(0.5 + Math.PI / 2, 0.42, ease(out));
+  // a moment to be read where it appears, and then down to its place
+  const e = ease(clamp((out - 0.12) / 0.88));
+  let pos = mix3(first, grid, e);
+  let size = lerp(0.35, 1.22, ease(clamp(out / 0.16))) - 0.22 * smooth(0.4, 0.95, out);
+  let yaw = 0.42;
   let seat = 0;
-  const own = smooth(0.35, 0.85, out);
+  const own = smooth(0.0, 0.18, out);
   // while they wait for the word they breathe together, a wave running across the lanes
   const idle = smooth(born + OPEN, born + OPEN + 0.4, u) * (1 - smooth(s.at - 0.2, s.at, u));
   pos[1] += Math.sin(u * 2.2 - col * 0.7 - row * 0.35) * 0.035 * idle * (calm ? 0.3 : 1);
@@ -173,7 +177,7 @@ export function pose(i, u, s, p, calm = false) {
     } else yaw = 0;
   }
   // and back into the one they came from
-  const back = clamp((u - DEPART - (2 - row) * 0.12 - Math.abs(col - 2) * 0.04) / 1.45);
+  const back = clamp((u - s.leave - (2 - row) * 0.12 - Math.abs(col - 2) * 0.04) / 1.45);
   if (back > 0) {
     const k = ease(back);
     const from = socket(p, a.client, a.level);
@@ -197,14 +201,14 @@ export function clients(u, s, p) {
     const early = s.poor && a.queue === null ? s.at + 1.1 + 0.08 * (2 - a.level) : s.land;
     filled[a.client][a.level] = smooth(early - 0.04, early + 0.06, u) * (1 - smooth(DEPART + 0.5, DEPART + 2.2, u));
   });
-  const q = u - s.land;
+  const q = u - s.hit;
   const one = (x) => (x < 0 ? 0 : Math.exp(-x * 4.2) * smooth(0, 0.07, x));
   // the entry, and the second beat when the answers go up
   const beat = one(q) * (q < PERIOD ? 1 : 0) + 0.7 * one(q - SECOND - 0.55) * (secondBeat(s) ? 1 : 0);
   const out = 1 - smooth(DEPART + 0.5, DEPART + 2.4, u);
   return [0, 1, 2, 3, 4].map((c) => ({
     filled: filled[c],
-    served: smooth(s.land - 0.02, s.land + 0.22, u) * out,
+    served: smooth(s.hit - 0.02, s.hit + 0.1, u) * out,
     beat: beat * out,
     strain: s.flooded === c ? smooth(s.at + 0.7, s.at + 1.5, u) * (1 - smooth(s.again, s.again + 0.9, u)) : 0,
     // left waiting with nothing to do while one is flooded
@@ -215,7 +219,10 @@ export function clients(u, s, p) {
 }
 
 // Whether there is time left for the answers to go up before they all leave.
-export const secondBeat = (s) => s.land + SECOND + 0.7 < DEPART;
+export const secondBeat = (s) => s.hit + SECOND + 0.7 < DEPART;
+
+// The breath before the hit: 0..1, everything drawn down and then let go at once.
+export const hush = (s, u) => smooth(s.hit - 0.42, s.hit - 0.12, u) * (1 - smooth(s.hit - 0.015, s.hit + 0.035, u));
 
 // The surge of the queue against the jammed door: 0..1, three times while it is full.
 export function knock(s, u) {
@@ -231,12 +238,12 @@ export function knock(s, u) {
 // The cube the others come out of: where it is, relative to the anchor. home is where the
 // engine would put it; it rises from there to lead from above and is back in it to go on.
 export function heroAt(u, s, p, home, calm = false) {
-  const go = ease(clamp((u - 1.4) / 1.2));
+  const go = ease(clamp((u - 1.35) / 0.8));
   const back = ease(clamp((u - DEPART - 0.5) / 2.4));
   const pos = home.map((v, i) => lerp(lerp(v, p.hero[i], go), v, back));
   if (!calm) {
     // the baton: up before each entry, down on it
-    for (const at of [SPLIT, SPLIT + RANK, SPLIT + RANK * 2, s.at, s.again, s.land, secondBeat(s) ? s.land + SECOND + 0.55 : null]) {
+    for (const at of [SPLIT, SPLIT + RANK, SPLIT + RANK * 2, s.at, s.again, s.hit, secondBeat(s) ? s.hit + SECOND + 0.55 : null]) {
       if (at === null) continue;
       const q = u - at;
       if (q > -0.28 && q < 0.4) pos[1] += q < 0 ? Math.sin(((q + 0.28) / 0.28) * Math.PI / 2) * 0.34 : 0.34 * Math.cos(clamp(q / 0.14) * Math.PI) * (1 - smooth(0.1, 0.4, q));
