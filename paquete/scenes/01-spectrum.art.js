@@ -1,6 +1,7 @@
 // What stage 1 draws: the tunnel of fat pixels that is the tape signal, the machine's screen
 // at the far end, the cassette's volume control and the glass of the tube in front of it all.
-import { RED, CYAN, BLUE, YELLOW, CELLS, BLOCK_BYTES, TEXT_BYTES, WINDOW, HOLD, tapeMap } from './01-spectrum.tape.js';
+import { RED, CYAN, BLUE, YELLOW, CELLS, BLOCK_BYTES, TEXT_BYTES, WINDOW, HOLD, COMMAND, tapeMap } from './01-spectrum.tape.js';
+import { pieces, DOOR, REEL_KIND, TILE, BANK } from './01-spectrum.cabinets.js';
 import { print } from './01-spectrum.font.js';
 import { rng, smooth } from '../core/math.js';
 
@@ -27,7 +28,7 @@ vec3 untone(vec3 s) {
 }`;
 
 export const Z0 = 13; // the nearest ring, behind the camera
-export const SYNC_RING = 50;
+export const SYNC_RING = 20;
 export const SPEED = { data: 2, pilot: 5 }; // cells per second: about one change a second anywhere
 
 export function tube(portrait) {
@@ -107,7 +108,7 @@ export const depthFade = (z) => Math.exp(-Math.max(0, 4 - z) * 0.052);
 const SIGNAL = /* glsl */`
 precision highp float;
 precision highp int;
-uniform float uCell, uDeep, uStep, uA, uB, uR, uHw, uHh, uRoll, uDrift, uFront, uRings, uArrive, uTear, uDrop, uGain, uCard, uTall;
+uniform float uCell, uDeep, uStep, uA, uB, uR, uHw, uHh, uRoll, uDrift, uSource, uWave, uFrom, uTo, uPale, uRings, uTear, uDrop, uGain, uCard, uTall;
 uniform highp sampler2D uMap;
 uniform int uMapLength;
 uniform vec3 uTone[4];
@@ -135,20 +136,18 @@ vec3 warp(vec2 wall, float z) { return vec3(spinAt(z) * wall + vec2(4.2, -1.4) *
 vec3 wallColour(float r, float c, vec2 n) {
   float z = ${Z0.toFixed(1)} - r * uDeep;
   float torn = floor((hash(c * 0.37 + floor(r / 8.0)) - 0.5) * uTear * 14.0 + 0.5);
-  float front = uFront * uRings;
-  float at = r - ${SYNC_RING.toFixed(1)} + floor(uDrift) + torn;
+  // inside the wave that last came out of the screen the walls carry the new stretch of tape
+  float out_ = abs(r - uSource);
+  float off = out_ < uWave ? uTo : uFrom;
+  float at = r - ${SYNC_RING.toFixed(1)} + off + floor(uDrift) + torn;
   int code = mod(floor((r + floor(uRoll) + torn) / ${CELLS.pilot.toFixed(1)}), 2.0) < 0.5 ? ${RED} : ${CYAN};
-  if (r < front && at >= 0.0 && int(at) < uMapLength) {
+  if (off >= 0.0 && at >= 0.0 && int(at) < uMapLength) {
     int i = int(at);
     code = int(texelFetch(uMap, ivec2(i % 256, i / 256), 0).r * 255.0 + 0.5);
   }
   vec3 col = uTone[code];
-  // before the tape plays the walls are the machine's idle white, low; the tone runs in from the depth
-  float edge = uRings * (1.0 - uArrive);
-  if (r < edge) col = vec3(0.035);
-  col = mix(col, vec3(0.22), step(abs(r - edge), 1.5) * step(0.001, uArrive) * step(uArrive, 0.999));
-  // the head: one thin pale ring running into the tube
-  col = mix(col, vec3(0.22), step(abs(r - front), 1.0) * step(0.001, uFront) * step(uFront, 0.999));
+  // the front of the wave that starts the load
+  col = mix(col, vec3(0.55, 0.55, 0.3), step(abs(out_ - uWave), 2.5) * uPale);
   // a weak signal loses pixels
   col *= 1.0 - step(hash(c * 3.71 + floor(r / 2.0) * 9.17 + 5.0), uDrop) * 0.9;
   float face = 1.0 - 0.3 * max(-n.y, 0.0) - 0.16 * max(n.y, 0.0);
@@ -201,97 +200,142 @@ void main() {
   gl_FragColor = vec4(vColor * seam(vLocal.x, fwidth(vLocal.x)), 1.0);
 }`;
 
-// Leaving: the walls come apart in rows of large blocks that still carry their stripes, go
-// dark, light up as phosphor and take their places as the cabinets of the next room.
+// Leaving: the walls come apart in rows of large blocks that still carry their stripes, lit.
+// They gain volume, turn to phosphor, and go to build the machine room of the next stage: the
+// fronts of its tape drives, their reels, the banks behind and the floor.
 const BLOCK_VERT = /* glsl */`
 ${SIGNAL}
 uniform float uT, uCalm;
 uniform int uRows;
-varying vec3 vLocal, vTint;
-varying vec2 vWall;
-varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift;
+uniform vec3 uRoom;
+attribute vec4 aAt, aSize, aFace;
+varying vec3 vLocal;
+varying vec4 vFace;
+varying vec2 vWall, vUv;
+varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift, vKind, vSolid, vRow, vPlaced;
 void main() {
   int across = ${BLOCK.around};
   float c = float(gl_InstanceID % across), row = float(gl_InstanceID / across);
   float wide = (uA * 4.0 + uB * 4.0 + 6.2831853 * uR) / ${BLOCK.around.toFixed(1)};
-  // the far rows go first; calm: all together and nothing travels
-  float delay = (1.0 - row / float(uRows - 1)) * 1.0 * (1.0 - uCalm);
-  // off the wall still carrying its stripes, then the light changes, then it takes its place
-  float lift = smoothstep(0.0, 0.7, uT - delay) * (1.0 - uCalm);
-  float turned = uCalm > 0.5 ? smoothstep(0.0, 1.6, uT) : smoothstep(0.45, 1.15, uT - delay);
-  float fly = smoothstep(0.0, 1.0, (uT - 1.1 - delay) / 1.3) * (1.0 - uCalm);
+  // the nearest rows first, where the change is seen best
+  float delay = row / float(uRows - 1) * 0.8 * (1.0 - uCalm);
+  float a = uT - delay;
+  float lift = smoothstep(0.2, 0.55, a) * (1.0 - uCalm) * (1.0 - 0.6 * uTall);
+  float turned = uCalm > 0.5 ? smoothstep(0.4, 1.4, uT) : smoothstep(0.95, 1.25, a);
+  // nothing flies across the picture (that shimmers): a block folds away where it is, and its
+  // piece of the machine room grows up from the floor
+  float vanish = smoothstep(1.45, 1.85, a);
+  float grow = smoothstep(1.85, 2.55, a);
+  float fly = uCalm > 0.5 ? step(1.6, uT) : step(1.85, a);
+  float there = uCalm > 0.5 ? smoothstep(0.0, 0.45, abs(uT - 1.6)) : 1.0;
 
-  float s = (c + 0.5 + position.x * mix(1.0, 0.9, lift)) * wide;
+  float narrow = mix(1.0, 0.86, lift);
+  float s = (c + 0.5 + position.x * narrow) * wide;
   float mid = row * ${BLOCK.rings.toFixed(1)} - 0.5 + ${(BLOCK.rings / 2).toFixed(1)};
-  float ring = mid - position.z * ${BLOCK.rings.toFixed(1)} * mix(1.0, 0.9, lift);
-  float z = ${Z0.toFixed(1)} - ring * uDeep;
+  float ring = mid - position.z * ${BLOCK.rings.toFixed(1)} * narrow;
   vec4 q = onTube(clamp(s, 0.001, wide * ${BLOCK.around.toFixed(1)} - 0.001));
-  float thick = mix(0.015, 0.3, lift);
-  vec3 wall = warp(q.xy + q.zw * (0.015 + lift * 0.4 + position.y * thick), z);
+  float thick = mix(0.015, 0.9, lift);
+  vec3 wall = warp(q.xy + q.zw * (0.015 + lift * 0.14 + (position.y + 0.5 * lift) * thick), ${Z0.toFixed(1)} - ring * uDeep);
   vec4 heart = onTube((c + 0.5) * wide);
-  float middle = ${Z0.toFixed(1)} - mid * uDeep;
-  vec3 centre = warp(heart.xy + heart.zw * (0.015 + lift * 0.4), middle);
+  vec3 centre = warp(heart.xy + heart.zw * (0.015 + lift * 0.35), ${Z0.toFixed(1)} - mid * uDeep);
 
-  // each half of the section unrolls into a face of cabinets: floor lowest, ceiling on top, and
-  // every row of blocks stays a row
-  float right = c < ${(BLOCK.around / 2).toFixed(1)} ? 1.0 : 0.0;
-  float course = right > 0.5 ? c : ${(BLOCK.around - 1).toFixed(1)} - c;
-  vec2 faces = vec2(1.0 - 2.0 * right, 0.0);
-  vec2 n = spinAt(middle) * heart.zw;
-  float swing = atan(n.x * faces.y - n.y * faces.x, dot(n, faces)) * fly;
-  vec3 offset = wall - centre;
-  offset.xy = mat2(cos(swing), sin(swing), -sin(swing), cos(swing)) * offset.xy;
-  // shorter once standing, so that the courses do not touch
-  offset.y *= mix(1.0, 0.34, fly);
-  // gone as the cabinets themselves arrive: shrunk away, so that nothing black is left in front
-  float gone = smoothstep(0.0, 1.0, uCalm > 0.5 ? uT - 2.6 : uT - 3.0);
-  offset *= 1.0 - gone;
-  vec3 slot = vec3(9.0 - faces.x * 4.05, -6.0 + course * 1.25, -36.0 - row * 2.2);
-  vec3 p = mix(centre, slot, fly) + offset;
-  p.y += sin(fly * 3.14159265) * (course - 3.5) * 0.2;
+  float kind = aSize.w;
+  float yaw = aAt.w;
+  // a tile lies down; a reel is a disc; the rest stand with their front to the room
+  vec3 stand = kind == ${TILE.toFixed(1)} ? position * aSize.xyz : vec3(position.x, position.z, position.y) * aSize.xyz;
+  if (kind == ${REEL_KIND.toFixed(1)}) stand.y *= sqrt(max(0.0, 1.0 - 3.2 * position.x * position.x));
+  stand.xz = mat2(cos(yaw), -sin(yaw), sin(yaw), cos(yaw)) * stand.xz;
+  vec3 place = uRoom + aAt.xyz;
+
+  vec3 p = fly > 0.5 ? place + stand * there : centre + (wall - centre) * (1.0 - vanish * (1.0 - uCalm)) * there;
+  if (fly > 0.5 && uCalm < 0.5) p.y = mix(uRoom.y - 3.5, p.y, grow);
+  // handed over to the next stage's own machines, which rise in these places
+  float gone = smoothstep(3.7, 4.5, uT);
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  // nothing in the lens
-  float near = mix(1.0, smoothstep(2.0, 9.0, -mv.z), min(1.0, fly * 4.0));
-  vec4 home = modelViewMatrix * vec4(slot, 1.0);
-  mv.xyz = mix(mv.xyz, mix(mv.xyz, home.xyz, 1.0 - near), fly);
   gl_Position = projectionMatrix * mv;
 
   vLocal = position;
+  vUv = aFace.xy + (position.xz + 0.5) * aFace.zw;
+  vFace = aFace;
+  vKind = kind;
   vWall = q.zw;
   vS = s;
   vRing = ring;
-  // never a mixture of the two lights: the stripes go out, then the phosphor comes on
-  // dimmer as soon as they move: strong stripes in motion would shimmer
-  vStripes = max(0.0, 1.0 - turned * 2.0) * (1.0 - 0.85 * smoothstep(0.0, 0.25, uT - delay) * (1.0 - uCalm));
-  vGreen = max(0.0, turned * 2.0 - 1.0) * (1.0 - gone);
-  float id = float(gl_InstanceID);
-  float lamp = step(0.86, hash(id * 13.0 + 2.0));
-  vTint = vec3(0.05, 1.0, 0.22) * (0.009 + 0.012 * mod(row, 2.0) + lamp * 0.02) * mix(exp(-max(0.0, 4.0 - z) * 0.035), 0.8, fly);
+  // lit all the way: the stripes brighten as they gain volume, and change to phosphor at once
+  vStripes = (1.0 - turned) * (1.0 + 0.2 * lift) * there;
+  vGreen = turned * there * (1.0 - gone);
   vNear = -mv.z;
-  vQuiet = mix(quiet(mv, gl_Position), 1.0, fly);
-  vLift = lift;
+  vQuiet = mix(quiet(mv, gl_Position), 1.0, max(lift, fly));
+  vLift = max(lift, uCalm * turned);
+  vPlaced = fly;
+  // as it comes away, a block's fine stripes close up into one broad one: rows of yellow and
+  // blue, which can move without shimmering
+  vSolid = smoothstep(0.0, 0.35, a) * (1.0 - uCalm);
+  vRow = row;
 }`;
 
 const BLOCK_FRAG = /* glsl */`
 ${SIGNAL}
-uniform float uT;
-varying vec3 vLocal, vTint;
-varying vec2 vWall;
-varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift;
+uniform float uT, uCalm;
+varying vec3 vLocal;
+varying vec4 vFace;
+varying vec2 vWall, vUv;
+varying float vS, vRing, vStripes, vGreen, vNear, vQuiet, vLift, vKind, vSolid, vRow, vPlaced;
 ${SEAM}
+float line(float d, float w) { return 1.0 - smoothstep(w, w + max(fwidth(d), 0.001), d); }
+// what is drawn on a piece of the machine room, as light on a dark green body
+float drawn(float standing) {
+  vec3 a = abs(vLocal) * 2.0;
+  float edge = max(min(a.x, a.y), max(min(a.y, a.z), min(a.x, a.z)));
+  float outline = smoothstep(0.86, 0.96, edge);
+  // while it is still a block of wall it is drawn by its arrises; standing, only its front is
+  // drawn, so that the slabs of one cabinet read as one
+  if (standing < 0.5) return outline * 0.2;
+  if (vLocal.y < 0.49) return 0.0;
+  if (vKind == ${REEL_KIND.toFixed(1)}) {
+    float r = length(vLocal.xz) * 2.0;
+    float spokes = step(0.35, r) * step(r, 0.72) * step(0.5, cos(atan(vLocal.z, vLocal.x) * 3.0));
+    return max(max(line(abs(r - 0.88), 0.07), line(r, 0.2)), spokes * 0.6);
+  }
+  if (vKind == ${TILE.toFixed(1)}) return outline * 0.5;
+  if (vKind == ${BANK.toFixed(1)}) {
+    vec2 g = fract(vUv * vec2(7.0, 24.0)) - 0.5;
+    float lamp = step(0.78, hash(floor(vUv.x * 7.0) * 13.0 + floor(vUv.y * 24.0) + vFace.y * 97.0));
+    return max(line(abs(abs(vUv.x - 0.5) - 0.44), 0.012), lamp * line(max(abs(g.x), abs(g.y)), 0.22) * 0.9);
+  }
+  // a cabinet: its frame, two doors with a long slot each, and the deck where the reels hang
+  vec2 leaf = vec2(abs(vUv.x - 0.5) - 0.235, vUv.y - 0.34);
+  float frame = line(abs(max(abs(leaf.x) - 0.19, abs(leaf.y) - 0.29)), 0.008);
+  float slot = line(abs(length(vec2(leaf.x, max(abs(leaf.y) - 0.17, 0.0))) - 0.05), 0.009);
+  float border = line(min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)), 0.018);
+  float deck = line(abs(vUv.y - 0.68), 0.008);
+  float lamps = step(abs(vUv.y - 0.655), 0.008) * step(abs(vUv.x - 0.3), 0.12) * step(0.5, fract(vUv.x * 26.0));
+  return max(max(frame, slot), max(border, max(deck, lamps)));
+}
 void main() {
   float r = floor(vRing + 0.5), c = floor(vS / uStep);
   float x = fract(vS / uStep) - 0.5;
-  vec3 col = wallColour(r, c, vWall) * seam(x, fwidth(vS / uStep)) * vStripes * vQuiet;
-  // phosphor blocks, drawn by their arrises
-  vec3 a = abs(vLocal) * 2.0;
-  float edge = max(min(a.x, a.y), max(min(a.y, a.z), min(a.x, a.z)));
-  col += (vTint + vec3(0.003, 0.045, 0.015) * smoothstep(0.8, 0.97, edge)) * vGreen * vQuiet;
+  // the sides of a block fall into shade, so that its volume reads
+  float face = vLocal.y > 0.49 ? 1.0 : 0.3;
+  float z = ${Z0.toFixed(1)} - r * uDeep;
+  float depth = exp(-max(0.0, 4.0 - z) * 0.052) * (1.0 - smoothstep(uRings * 0.5, uRings * 0.92, r));
+  vec3 broad = uTone[mod(vRow, 2.0) < 0.5 ? ${YELLOW} : ${BLUE}] * uGain * depth;
+  vec3 stripes = wallColour(r, c, vWall) * seam(x, fwidth(vS / uStep));
+  vec3 col = mix(stripes, broad, vSolid) * vStripes * vQuiet * mix(1.0, face, vLift);
+  float standing = step(0.5, vPlaced);
+  float ink = drawn(standing);
+  // While the camera travels into the room the greens stay close together (these are linear
+  // values: under a tenth of luminance apart), so that no edge shimmers; before it sets off and
+  // once it has arrived, the drawing is lit.
+  float bright = max(uCalm, max(1.0 - smoothstep(1.4, 1.9, uT), smoothstep(2.9, 3.3, uT) * (1.0 - smoothstep(3.6, 3.9, uT))));
+  vec3 phosphor = mix(vec3(0.008, 0.08, 0.028) * face + vec3(0.006, 0.06, 0.02) * ink,
+    vec3(0.012, 0.11, 0.038) * face + vec3(0.04, 0.42, 0.14) * ink, bright);
+  col += phosphor * vGreen * mix(1.0, exp(-max(0.0, vNear - 40.0) * 0.012), standing);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-function createTunnel(THREE, portrait) {
+function createTunnel(THREE, portrait, room) {
   const t = tube(portrait);
   const map = tapeMap(BLOCK_BYTES);
   const rows = Math.ceil(map.cells.length / 256);
@@ -316,7 +360,9 @@ function createTunnel(THREE, portrait) {
     uHw: { value: t.hw }, uHh: { value: t.hh }, uAround: { value: t.around }, uRings: { value: t.rings }, uRows: { value: Math.floor(t.rings / BLOCK.rings) },
     uMap: { value: texture }, uMapLength: { value: map.cells.length },
     uTone: { value: STRIPES.map((h) => new THREE.Vector3(...emit(h))) },
-    uRoll: { value: 0 }, uDrift: { value: 0 }, uFront: { value: 0 }, uArrive: { value: 1 }, uTear: { value: 0 }, uDrop: { value: 0 },
+    uRoll: { value: 0 }, uDrift: { value: 0 }, uTear: { value: 0 }, uDrop: { value: 0 },
+    uSource: { value: 80 }, uWave: { value: 0 }, uFrom: { value: -1 }, uTo: { value: -1 }, uPale: { value: 0 },
+    uRoom: { value: new THREE.Vector3(...room) },
     uGain: { value: 1 }, uCard: { value: 0 }, uTall: { value: portrait ? 1 : 0 }, uT: { value: 0 }, uCalm: { value: 0 }, uPacket: { value: new THREE.Vector3() },
   };
   // a wall pixel only ever shows the face turned into the tube
@@ -324,10 +370,15 @@ function createTunnel(THREE, portrait) {
   const mesh = new THREE.Mesh(pixels, new THREE.ShaderMaterial({ vertexShader: TUNNEL_VERT, fragmentShader: TUNNEL_FRAG, uniforms }));
   // a block follows the curve of the wall until it lifts off
   const slabs = instanced(new THREE.BoxGeometry(1, 1, 1, 8, 1, 1), BLOCK.around * uniforms.uRows.value, [0, 1, 2, 3, 4, 5]);
-  const blocks = new THREE.Mesh(slabs, new THREE.ShaderMaterial({ vertexShader: BLOCK_VERT, fragmentShader: BLOCK_FRAG, uniforms }));
+  const list = pieces(portrait, slabs.instanceCount);
+  const attribute = (name, of) => slabs.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(of)), 4));
+  attribute('aAt', (m) => [...m.at, m.yaw]);
+  attribute('aSize', (m) => [...m.size, m.kind]);
+  attribute('aFace', (m) => m.face);
+  const blocks = new THREE.Mesh(slabs, new THREE.ShaderMaterial({ vertexShader: BLOCK_VERT, fragmentShader: BLOCK_FRAG, uniforms, side: THREE.DoubleSide }));
   mesh.frustumCulled = blocks.frustumCulled = false;
   blocks.visible = false;
-  return { mesh, blocks, uniforms, texture, count: t.around * t.rings };
+  return { mesh, blocks, uniforms, texture, count: t.around * t.rings, starts: map.starts };
 }
 
 // ---------- the machine's screen ----------
@@ -367,7 +418,12 @@ export function drawScreen(g, s) {
     return;
   }
   if (s.phase === 'pilot' || s.phase === 'rewind' || s.phase === 'sync') {
-    row('LOAD ""CODE', 22);
+    // typed large, key by key, so that it is seen being asked for
+    const text = COMMAND.slice(0, s.keys);
+    const left = (SCREEN.w - COMMAND.length * 16) / 2;
+    print(g, text, left / 2, 40, k * 2, INK.brightWhite);
+    g.fillStyle = INK.brightWhite;
+    if (s.keys) g.fillRect((left + text.length * 16) * k, 80 * k, 14 * k, 16 * k);
     if (s.phase === 'pilot' && !s.plan) return;
   }
   if (s.phase === 'data' || s.phase === 'done') row('Bytes: GET /jose', 1, INK.brightWhite);
@@ -517,8 +573,8 @@ function createGlass(THREE) {
   return { mesh, uniforms };
 }
 
-export function createArt(THREE, { portrait }) {
-  const tunnel = createTunnel(THREE, portrait);
+export function createArt(THREE, { portrait, room }) {
+  const tunnel = createTunnel(THREE, portrait, room);
   const signal = tunnel.uniforms;
   const screen = panel(THREE, SCREEN, {
     round: 0.07, bulge: 0.055,
@@ -531,7 +587,7 @@ export function createArt(THREE, { portrait }) {
     tunnel, screen, meter, glass,
     objects: [tunnel.mesh, tunnel.blocks, screen.mesh, meter.mesh, glass.mesh],
     paint(s, lang) {
-      const sk = `${s.phase}:${s.bytes}:${!!s.plan}`;
+      const sk = `${s.phase}:${s.bytes}:${!!s.plan}:${s.keys}`;
       if (screen.key !== sk) { screen.key = sk; drawScreen(screen.g, s); screen.texture.needsUpdate = true; }
       const mk = `${s.level}:${Math.floor(s.counter)}:${s.phase === 'rewind'}:${lang}`;
       if (meter.key !== mk) { meter.key = mk; drawMeter(meter.g, s, lang); meter.texture.needsUpdate = true; }

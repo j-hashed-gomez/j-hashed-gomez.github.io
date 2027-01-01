@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { packetAt, ascii, REQUEST, TAPE_WINDOW, tapeLoads } from '../core/packet.js';
 import { STAGES, OUT } from '../core/timeline.js';
 import {
-  CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
+  CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, LINE_STARTS, COMMAND, waveAt, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
 } from '../scenes/01-spectrum.tape.js';
+import { pieces, REEL_KIND } from '../scenes/01-spectrum.cabinets.js';
 import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK } from '../scenes/01-spectrum.art.js';
 import createScene, { composition, widen } from '../scenes/01-spectrum.js';
 import { pixels, hasGlyph } from '../scenes/01-spectrum.font.js';
@@ -71,7 +72,7 @@ test('nobody can lose: every moment and level ends loaded before the scene leave
       assert.ok(end <= leave + 0.1, `loaded at ${end.toFixed(2)} (at ${at}, level ${level})`);
       const s = stateAt(leave + 0.2, { at, value: level, by: 'visitor' });
       assert.deepEqual([s.phase, s.bytes, s.error], ['done', TEXT_BYTES.length, 0]);
-      assert.ok(s.front > 0.99);
+      assert.equal(s.keys, 11);
     }
   }
 });
@@ -93,7 +94,7 @@ test('a wrong volume shows the report, rewinds and loads again', () => {
 });
 
 test('left alone it sets itself and loads; before that nothing has started', () => {
-  assert.deepEqual([stateAt(3, null).phase, stateAt(3, null).bytes, stateAt(3, null).front], ['pilot', 0, 0]);
+  assert.deepEqual([stateAt(3, null).phase, stateAt(3, null).bytes, stateAt(3, null).keys], ['pilot', 0, 0]);
   assert.equal(stateAt(AUTO + 3, { at: AUTO, value: 1, by: 'auto' }).level, AUTO_LEVEL);
   // once the next stage is on screen the engine gives no decision
   assert.equal(stateAt(19.5, null, 19).phase, 'done');
@@ -177,9 +178,39 @@ test('the screen rises once and then stays where it is, so that its stripes neve
   for (const u of [5.3, 9, 12, 15]) assert.equal(where(u), 2);
 });
 
-test('the packet waits for the title to leave before it moves aside', () => {
+test('the packet waits for the title to start leaving before it moves aside', () => {
   const at = (x) => ({ screen: [x, 0, -6, 9], cube: [x, 0, 0] });
   const where = (u) => composition({ title: at(0), load: at(4) }, u).cube[0];
-  assert.equal(where(3.6), 0);
+  assert.equal(where(3.3), 0);
   assert.equal(where(5.8), 4);
+});
+
+test('the walls carry the tone, then each line of the request as the screen gets to it, then the rest', () => {
+  const p = plan(9.6, 60);
+  assert.equal(waveAt(9, p).to, -1);
+  assert.deepEqual([waveAt(p.first.data, p).to, waveAt(p.first.data, p).hit], [0, true]);
+  assert.equal(waveAt(15, p).to, LINE_STARTS[3]);
+  assert.equal(LINE_STARTS.length, 4);
+});
+
+test('a tape that fails takes its wave back when it is rewound', () => {
+  const p = plan(7, 15);
+  assert.equal(waveAt(p.rewind - 0.1, p).to, 0);
+  assert.equal(waveAt(p.rewind + 0.1, p).to, -1);
+  assert.equal(waveAt(15, p).to, LINE_STARTS[3]);
+});
+
+test('the command is typed key by key and is whole before a load can start', () => {
+  assert.equal(stateAt(4.4, null).keys, 0);
+  assert.equal(stateAt(5, null).keys, 5);
+  assert.equal(stateAt(AUTO, null).keys, COMMAND.length);
+});
+
+test('the machine room stands one piece to a block, and has the drives of the next stage', () => {
+  for (const portrait of [false, true]) {
+    const list = pieces(portrait, 368);
+    assert.equal(list.length, 368);
+    assert.equal(list.filter((m) => m.kind === REEL_KIND).length, 2 * 12);
+    assert.deepEqual(list, pieces(portrait, 368));
+  }
 });

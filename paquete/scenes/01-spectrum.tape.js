@@ -29,8 +29,11 @@ export function tapeMap(bytes) {
 export const BLOCK_BYTES = packetAt(0).bytes;
 export const TEXT_BYTES = ascii(REQUEST);
 
-export const HINT_FROM = 6.4; // the hint appears, and from then on an action counts
-export const METER_FROM = 6.4; // the volume control appears and starts to move
+export const TYPE_FROM = 4.4; // the command is typed, key by key
+export const KEY = 0.13; // seconds a key
+export const COMMAND = 'LOAD ""CODE';
+export const METER_FROM = 5.4; // the volume control appears and starts to move
+export const HINT_FROM = METER_FROM; // the hint appears, and from then on an action counts
 export const AUTO = 9.6; // and is set by itself
 export const AUTO_LEVEL = 60;
 export const HOLD = 14.6; // the tape stops: a held breath before leaving
@@ -45,8 +48,26 @@ export function sweep(u) {
 }
 
 export const WINDOW = TAPE_WINDOW;
-// Seconds the reading head takes to run the length of the tube: unhurried, but home before leaving.
-const reach = (from) => Math.min(1.7, 15.3 - from);
+
+// The first byte of each line of the request.
+export const LINE_STARTS = TEXT_BYTES.reduce((a, b, i) => (b === 10 && i + 1 < TEXT_BYTES.length ? [...a, i + 1] : a), [0]).slice(0, 4);
+
+// What the walls carry: the pilot tone (-1) or the tape from some byte on. Each change comes
+// out of the screen as a wave: one when the load starts, one for each new line of the request,
+// and one that takes it all back when the tape is rewound.
+export function waveAt(u, p) {
+  const waves = [];
+  const load = (a, lines) => LINE_STARTS.slice(0, lines).forEach((byte, k) => {
+    waves.push({ at: k ? a.data + 0.25 + (byte / TEXT_BYTES.length) * (a.end - a.data - 0.25) : a.data, byte, hit: k === 0 });
+  });
+  if (p) {
+    load(p.first, p.ok ? 4 : 1);
+    if (!p.ok) { waves.push({ at: p.rewind, byte: -1, hit: false }); load(p.second, 4); }
+  }
+  let from = -1, to = -1, at = 0, hit = false;
+  for (const w of waves) if (u >= w.at) { from = to; to = w.byte; at = w.at; hit = w.hit; }
+  return { from, to, since: u - at, hit };
+}
 
 // The load as a function of the decision: when each thing happens, in seconds of the scene.
 export function plan(at, level) {
@@ -68,14 +89,13 @@ export function stateAt(u, decided, dur = 19) {
   const p = chosen && plan(chosen.at, chosen.level);
   const s = {
     plan: p, level: chosen ? chosen.level : sweep(u), locked: !!p,
-    front: 0, bytes: 0, error: 0, rewinding: 0, loading: 0, done: false, phase: 'pilot', attempt: 0,
+    keys: Math.round(clamp((u - TYPE_FROM) / (KEY * COMMAND.length)) * COMMAND.length), bytes: 0, error: 0, rewinding: 0, loading: 0, done: false, phase: 'pilot', attempt: 0,
     drift: Math.min(u, HOLD),
   };
   if (!p) return s;
   const second = p.second && u >= p.rewind;
   const a = second ? p.second : p.first;
   s.attempt = second ? 1 : 0;
-  s.front = smooth(a.data, a.data + reach(a.data), u);
   const full = TEXT_BYTES.length;
   const share = clamp((u - a.data - 0.25) / Math.max(0.1, a.end - a.data - 0.25));
   s.bytes = Math.floor(share * full);
@@ -94,7 +114,6 @@ export function stateAt(u, decided, dur = 19) {
   if (second && u < p.second.sync) {
     s.phase = 'rewind';
     s.rewinding = smooth(p.rewind, p.rewind + 0.95, u);
-    s.front = smooth(p.first.data, p.first.data + reach(p.first.data), p.fail) * (1 - s.rewinding);
     s.bytes = Math.round(7 * (1 - s.rewinding));
   }
   if ((p.ok || second) && u >= a.end) {
