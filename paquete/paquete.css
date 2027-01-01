@@ -159,7 +159,9 @@ body.frozen * { transition: none !important; animation: none !important; }
 @media (max-height: 520px) and (min-aspect-ratio: 21/20) {
   #card { bottom: var(--foot, 52px); width: min(360px, 46vw); padding: 8px 12px; }
   #card h2 { font-size: 14px; margin: 2px 0 3px; }
-  .card-when { font-size: 11.5px; }
+  .card-when { font-size: 10px; }
+  /* the three built scenes set the date larger; the later stages keep theirs */
+  #card:is([data-stage="1"], [data-stage="2"], [data-stage="3"]) .card-when { font-size: 11.5px; }
   .card-text { font-size: 11.5px; line-height: 1.4; }
   .stack { margin-top: 4px; font-size: 9.5px; gap: 1px 8px; }
   .label { font-size: 10px; }

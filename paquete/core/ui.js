@@ -83,6 +83,7 @@ export function createUI({ data, on, touch }) {
     cardKey = key;
     const c = stageCard(data, STAGES[i], lang);
     $('card').replaceChildren();
+    $('card').dataset.stage = i + 1;
     if (!c) return false;
     const tags = el('ul', 'stack');
     c.stack.forEach((t) => tags.append(el('li', '', t)));
