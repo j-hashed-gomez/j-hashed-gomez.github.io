@@ -13,11 +13,11 @@ import { score, playNote, phrase } from './music.js';
 // so that a telephone has something of each; the first note, the strongest, is never the lowest.
 const BEDS = [
   { notes: [130.8, 65.4], cut: 600, gain: 0.04, type: 'square' },
-  { notes: [130.8, 196.3, 65.4], cut: 520, gain: 0.08, type: 'sawtooth' },
+  { notes: [261.6, 392.4, 65.4], cut: 1100, gain: 0.08, type: 'sawtooth' },
   { notes: [98, 146.8, 196], cut: 900, gain: 0.08, type: 'triangle' },
   { notes: [130.8, 196.5, 65.4], cut: 900, gain: 0.05, type: 'sawtooth' },
   { notes: [87.3, 130.8, 174.9], cut: 700, gain: 0.06, type: 'sawtooth' },
-  { notes: [65.4, 98, 196], cut: 420, gain: 0.05, type: 'triangle' }, // the monolith: almost silence
+  { notes: [196, 293.7, 65.4], cut: 900, gain: 0.05, type: 'triangle' }, // the monolith: almost silence
   { notes: [98, 146.8, 196], cut: 900, gain: 0.07, type: 'triangle' },
   { notes: [110, 164.8, 55, 246.9], cut: 1100, gain: 0.07, type: 'triangle' },
   { notes: [110, 164.8, 55, 277.2], cut: 1100, gain: 0.06, type: 'sawtooth' },
