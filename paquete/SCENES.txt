@@ -18,7 +18,8 @@ ctx
 The object you return (all members optional)
   look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
   style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
-  cue                the single action: { id, hint, from, auto, hold?, value?, quiet? }
+  cue                the single action: { id, hint, from, auto, hold?, value?, quiet?, strict?, still? }
+                       still  the scene has framed itself round the hint: no re-framing for it
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
                        auto  seconds when it happens by itself (Infinity: only by hand)
@@ -84,12 +85,48 @@ Handover from stage 6 to stage 7 (the services become the image layers)
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
 
+What stage 8 receives from stage 7 (the image layers become the city)
+  Nothing is assumed about stage 7 but its matter('out') (today WORLDS.layers, 2600 boxes):
+  the engine's 'layers to city' movement carries each box to stage 8's matter('in'), dark
+  blocks where the towers and buildings of scenes/08-city.layout.js stand. Stage 8 draws its
+  own city over them from 1.18 to 1.52 s into the stage (t 127.18-127.52) and hides the shared
+  matter at 127.55. Its sky and wet ground fade in from t 124.4 to 127.0, and its camera takes
+  over from the shared path from t 124.5. Stage 7 should leave its matter in place until the
+  engine moves it, and keep anything of its own out of the way by t 127.
+
+Handover from stage 8 to stage 9 (the city becomes the coordinated packets)
+  Stage 8 ends by building stage 9's own WORLDS.fleet form (scenes/worlds.js, seed 108) round
+  stage 9's anchor, so stage 9 receives it already in place and moving:
+  positions  five lanes at y = -2.3, x = (-2.6 -1.35 0 1.35 2.6) * (1.3 + max(0, -z) * 0.2)
+             from the anchor, z from -44 to 12; dashes under them at y = -2.55 to -2.6
+  sizes      16 packets a lane, each a 0.36 cube round a 0.13 core; 488 thin dashes a lane,
+             0.025 x 0.025 x 0.2-0.7
+  colours    lanes alternate teal 34f0c8 and violet 8a6bff (packet shells at 0.12 of it)
+  motion     'lanes': everything runs towards +z at 1.6-1.9 units a second of uTime (t, or
+             0.3 t with less movement), wrapping every 56, fading at both ends
+  time       (t in the piece) the towers come apart into pieces from 140.35, which file into
+             the five lanes and from 143.5 to 144.9 gather into 80 clusters, one round each
+             packet; the lanes grow from 143.4 and the packets fill out from 144.6 to 145.05;
+             the engine's matter takes over at 145.45 and stage 8's pieces are gone by then
+  A stage 9 that gives its own matter('in') must keep these boxes where they are, or change
+  WORLDS.fleet. fleetForm, laneAt, matterSeeds, packetsOf and lanesOf in scenes/08-city.js
+  read that form; if the order or sizes of its boxes change, check them (city.test.mjs does).
+
+What stage 9 does with what stage 8 hands over
+  The boxes of WORLDS.fleet are left where stage 8 puts them. The engine draws them until
+  t = 145.6, when stage 9 takes them over with a second shared-matter mesh (same shader, same
+  order, same seeds: scenes/09-fleet.braid.js) and returns matter:false from then on.
+
 Handover from stage 9 to stage 10 (the lanes become the road)
   Stage 10 receives its matter('in'), WORLDS.line (scenes/worlds.js, seed 109), unchanged.
-  Stage 9 must leave every box exactly where that form has it by 1.6 s into stage 10
-  (t = 160.6): stage 10 then returns matter:false and moves those same 2600 boxes itself,
-  reading their positions, sizes and colours from the form. Anything stage 9 draws on its own
-  must be gone by then. WORLDS.line can change, as long as both sides use the same one.
+  Stage 9 braids the five lanes it received into five rails and has every box exactly where
+  that form has it by 1.6 s into stage 10 (t = 160.6); its own drawing is gone by then. The
+  pieces are paired inside each quality cut (55%, 80%, 100%), so a lighter draw keeps the
+  same boxes at both ends. WORLDS.line can change, as long as both sides use the same one:
+  stage 9 builds it with the seed and ctx.vertical that stage 10 uses.
+  At t = 160.6 stage 10 returns matter:false and moves those same boxes itself into the road,
+  reading their positions, sizes and colours from the form.
+
 
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
