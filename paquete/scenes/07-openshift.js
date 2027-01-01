@@ -254,7 +254,7 @@ export default function createScene(ctx) {
   // ---------- camera ----------
   function direct(frame, u, marks, run) {
     const { camera, calm } = frame;
-    const weight = smooth(-0.9, 0, u) * (1 - smooth(14.6, 17.5, u));
+    const weight = smooth(-0.9, 1.8, u) * (1 - smooth(14.6, 17.5, u));
     if (weight <= 0) return;
     const narrow = camera.aspect < 1;
     // how many are seated, gliding from one count to the next
@@ -323,7 +323,7 @@ export default function createScene(ctx) {
       }
       // each layer seating shakes the bench
       for (const l of marks) {
-        const k = bump(u - l.at, 0.42) * (l.id === 1 ? 1.5 : 1);
+        const k = bump(u - l.at, 0.42) * (l.id === 1 ? 1.5 : 1) * (narrow ? 0.4 : 1);
         rig.rotateX(-0.004 * k);
         rig.translateZ(0.16 * k);
       }

@@ -197,7 +197,7 @@ export function pose(id, u, events, tall, calm = false) {
   const p = {
     x: bez(home.x, home.x * 0.35, over.x, g),
     y: bez(home.y, Math.max(over.y, lerp(home.y, over.y, 0.5)) + (calm ? 0.2 : 0.9), over.y, g),
-    z: bez(home.z, home.z + (tall ? 9 : 3.5), over.z, g),
+    z: bez(home.z, home.z + (tall ? 5 : 3.5), over.z, g),
     yaw: lerp(home.yaw, calm ? 0 : 0.22, g), tilt: 0, scale: lerp(home.scale, 1, g), seated: false, jam: 0,
   };
   p.y = lerp(p.y, seat, d);

@@ -521,7 +521,7 @@ void main() {
   col += base * vColor.a * (1.0 + edge);
   // on the way they are solid lumps with a lit side, not outlines
   vec3 heavy = base * (0.35 + diff * 0.9) + studio(reflect(-v, n), 0.45) * (0.045 + base * 0.5) + base * edge * 0.6;
-  col = mix(col, heavy, vSolid) * vDim;
+  col = mix(col, heavy * 0.7, vSolid) * vDim;
   // a floor on its way up carries the last of the red along its arrises
   col += vec3(0.75, 0.16, 0.07) * edge * vRise * 0.8;
   // lit windows, once a floor is in place
