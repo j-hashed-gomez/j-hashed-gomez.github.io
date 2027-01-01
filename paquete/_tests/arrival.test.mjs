@@ -165,3 +165,26 @@ test('a scene moves only its own job card', () => {
   assert.ok(given.length > 0);
   for (const line of given) assert.match(line, /j === i/, line.trim());
 });
+
+test('a tag stands next to its own year, takes its second shape if it must, or is left out', () => {
+  const area = { x0: 0, y0: 0, x1: 300, y1: 300 };
+  const years = [{ key: 'era-1', x: 150, y: 150, w: 30, h: 14, required: true }, { key: 'era-2', x: 150, y: 190, w: 30, h: 14, required: true }];
+  const tag = { key: 'knot', beside: 'era-1', x: 20, y: 20, w: 80, h: 16 };
+  const [own, other, at] = place([...years, tag], [], area);
+  const gap = (a, ah, aw, b) => Math.hypot(Math.max(b.x - a.x - aw, 0, a.x - b.x - 30), Math.max(b.y - a.y - ah, 0, a.y - b.y - 14));
+  assert.ok(gap(at, 16, 80, own) <= 4 && gap(at, 16, 80, other) > gap(at, 16, 80, own));
+  // too wide for where its year is (centred on 150,150): the second shape
+  const walls = [{ x: 0, y: 0, w: 300, h: 142 }, { x: 0, y: 142, w: 134, h: 158 }, { x: 134, y: 158, w: 166, h: 22 }];
+  const narrow = place([...years, { ...tag, w: 200, other: { w: 60, h: 14 } }], walls, area)[2];
+  assert.equal(narrow.turned, true);
+  // no room next to the year at all: left out, never sent elsewhere
+  assert.equal(place([...years, tag], [...walls, { x: 166, y: 142, w: 134, h: 16 }], area)[2], null);
+});
+
+test('the final map gives the greylisting no words, and the Spanish answer says España', async () => {
+  const { KNOT_TEXT, knotsOf } = await import('../scenes/10-arrival.path.js');
+  assert.equal(KNOT_TEXT.greylist, undefined);
+  assert.ok(knotsOf({}).some((k) => k.id === 'greylist'));
+  assert.match(httpResponse(data, 'es').body, /Cantabria, España/);
+  assert.match(httpResponse(data, 'en').body, /Cantabria, Spain/);
+});

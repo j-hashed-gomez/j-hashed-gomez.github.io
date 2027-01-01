@@ -123,7 +123,7 @@ export function createUI({ data, on, touch }) {
     const waiting = state === 'waiting';
     $('btn-sound').setAttribute('aria-pressed', waiting ? 'mixed' : String(state === 'on'));
     const ask = touch ? s.soundTap : s.soundClick;
-    $('btn-sound').setAttribute('aria-label', { on: s.soundOn, off: s.soundOff, waiting: `${ask}. ${s.soundWaits}` }[state]);
+    $('btn-sound').setAttribute('aria-label', { on: s.soundOn, off: s.soundOff, waiting: touch ? s.soundWaitsTap : s.soundWaitsClick }[state]);
     $('btn-sound').dataset.state = state;
     $('sound-label').textContent = waiting ? ask : s.sound;
   }

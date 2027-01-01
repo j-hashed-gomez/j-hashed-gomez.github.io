@@ -79,6 +79,11 @@ h1 { font: 700 clamp(40px, min(4.4vw, 8.6vh), 84px)/.96 var(--head); letter-spac
 .door { display: flex; align-items: center; gap: 14px; margin-top: auto; min-height: 68px; flex: none; padding: 0 18px; border: 1px solid #5b6890; border-radius: 8px; text-decoration: none; }
 .door:hover { border-color: var(--ink); }
 .door b { font: 700 20px var(--head); }
+/* the words and the time: side by side where both fit, else the time goes under, whole */
+.door > span:nth-child(2) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; line-height: 1.2; }
+.door b, .door small { white-space: nowrap; }
+.door small { font-size: 13px; color: var(--dim); }
+@media (max-width: 380px) { .door { gap: 10px; padding: 0 12px; } .sheet .door b { font-size: 15px; } }
 .door > span:last-child { margin-left: auto; font-size: 22px; }
 /* the packet, waiting at the door */
 .door-mark { width: 24px; height: 26px; flex: none; background: var(--cube) center / contain no-repeat; }

@@ -67,8 +67,8 @@ window.CV_DATA = {
       company: 'CloudAppi',
       period:  { es: 'Abril 2025 — Marzo 2026',    en: 'April 2025 — March 2026'    },
       description: {
-        es: 'Liderando un ejército de guerreros. En un entorno multi-nacional y multi-cliente, ofrecemos servicios de catálogo con las mejores tecnologías y metodologías para aportar valor real al negocio del cliente.',
-        en: 'Leading an army of warriors. In a multi-national, multi-client environment, we deliver catalog services with the best technologies and methodologies to bring real value to our customers business.',
+        es: 'Liderando un ejército de guerreros. En un entorno multinacional y multicliente, ofrecemos servicios de catálogo con las mejores tecnologías y metodologías para aportar valor real al negocio del cliente.',
+        en: 'Leading an army of warriors. In a multi-national, multi-client environment, we deliver catalog services with the best technologies and methodologies to bring real value to our customers\' business.',
       },
       bullets: {
         es: [
@@ -120,7 +120,7 @@ window.CV_DATA = {
       company: 'Ingram Micro Cloud',
       period:  { es: 'Abril 2019 — Julio 2021',    en: 'April 2019 — July 2021'     },
       description: {
-        es: 'Migración de Odin Automation (monolito on-prem global) a CloudBlue, un marketplace de 5B$ rediseñado como micro-servicios en Azure AKS.',
+        es: 'Migración de Odin Automation (monolito on-prem global) a CloudBlue, un marketplace de 5B$ rediseñado como microservicios en Azure AKS.',
         en: 'Migration of Odin Automation (a worldwide on-prem monolith) to CloudBlue, a $5B marketplace re-designed as micro-services on Azure AKS.',
       },
       bullets: {
@@ -302,10 +302,10 @@ window.CV_DATA = {
 
   skills: {
     es: [
-      { group: 'Cloud Platforms',  items: ['Azure', 'AWS', 'GCP'] },
+      { group: 'Plataformas cloud', items: ['Azure', 'AWS', 'GCP'] },
       { group: 'DevOps & SRE',     items: ['Docker', 'Kubernetes', 'CI/CD', 'GitOps', 'Observabilidad'] },
-      { group: 'Infrastructure',   items: ['Terraform', 'Ansible', 'Puppet', 'Linux', 'Networking', 'Security'] },
-      { group: 'Leadership',       items: ['Gestión de equipos', 'Estrategia técnica', 'Stakeholder Comm'] },
+      { group: 'Infraestructura',  items: ['Terraform', 'Ansible', 'Puppet', 'Linux', 'Networking', 'Security'] },
+      { group: 'Liderazgo',        items: ['Gestión de equipos', 'Estrategia técnica', 'Stakeholder Comm'] },
     ],
     en: [
       { group: 'Cloud Platforms',  items: ['Azure', 'AWS', 'GCP'] },

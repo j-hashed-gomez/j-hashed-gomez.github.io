@@ -68,4 +68,4 @@ When a job arrives, its line draws across, the digits of the year that differ ro
 
 ## Left out of `resume-data.js`
 
-`tagline`, `status` (said as "Looking for: senior leadership"), `os_name`, `os_version`, `handle`, `log_lines`, `telemetry`, `ui_labels`, language percentages, certification highlights, Holoflota's highlights, decisions, stack, video and AR entry. Shortened in the identity block and the career list only: company names, and "Cantabria, Spain" to "Cantabria".
+`tagline`, `status` (said as "Open to: senior leadership roles"), `os_name`, `os_version`, `handle`, `log_lines`, `telemetry`, `ui_labels`, language percentages, certification highlights, Holoflota's highlights, decisions, stack, video and AR entry. Shortened in the identity block and the career list only: company names, and "Cantabria, Spain" to "Cantabria".

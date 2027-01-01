@@ -308,9 +308,17 @@ export default function createScene(ctx) {
         color: i === 9 ? '#dbe9ff' : `#${ERA_COLORS[i]}`, opacity: smooth(i + 0.9, i + 0.1, reached) * smooth(2.4, 3.2, u) * fade },
       [f.p[0] + f.v[0] * b, GROUND + (tall ? 0 : 0.2), f.p[2] + f.v[2] * b]);
     }
+    // each scene as a box on screen: a tag stays off the ones that are not its own
+    const scenes = Array.from({ length: 10 }, (_, e) => {
+      const at = extent(e).map((p) => project(camera, p, room)).filter(Boolean);
+      const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
+      return at.length ? { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } : null;
+    });
     for (const knot of knots) {
+      // the greylisting happens to everybody: its loop stands without words
+      if (!KNOT_TEXT[knot.id]) continue;
       const p = baseAt(knot.s, tall);
-      add({ key: `knot-${knot.id}`, cls: 'knot', title: KNOT_TEXT[knot.id](knot.value)[lang], color: `#${ERA_COLORS[knot.era]}`,
+      add({ key: `knot-${knot.id}`, beside: `era-${knot.era}`, avoid: scenes.filter((s, e) => s && e !== knot.era), cls: 'knot', title: KNOT_TEXT[knot.id](knot.value)[lang], color: `#${ERA_COLORS[knot.era]}`,
         opacity: smooth(knot.era + 0.4, knot.era - 0.4, reached) * smooth(8.5, 9.6, u) * fade }, [p[0], ROAD + LOOP * 2 + 0.6, p[2]]);
     }
     return list;

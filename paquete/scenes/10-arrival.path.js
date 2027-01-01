@@ -71,7 +71,6 @@ export function knotsOf(record = {}) {
 export const KNOT_TEXT = {
   tape: () => ({ es: 'R Tape loading error', en: 'R Tape loading error' }),
   wait: () => ({ es: 'prioridad baja · en cola', en: 'low priority · queued' }),
-  greylist: () => ({ es: '451 · reintento', en: '451 · retry' }),
   vlan: (v) => ({ es: `VLAN ${v.vlan} descartada`, en: `VLAN ${v.vlan} dropped` }),
   port: () => ({ es: 'puerto 23 · RST', en: 'port 23 · RST' }),
   build: () => ({ es: 'build fallido', en: 'build failed' }),
