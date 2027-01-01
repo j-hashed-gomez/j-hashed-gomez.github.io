@@ -10,7 +10,7 @@ import { lerp, smooth, clamp, monotone } from '../core/math.js';
 import { packetAt } from '../core/packet.js';
 import { WORLDS } from './worlds.js';
 import {
-  CUE_FROM, AUTO, VLANS, outcome, inHand, packetPose, waveRadius,
+  CUE_FROM, AUTO, RIDE, VLANS, outcome, inHand, packetPose, waveRadius,
 } from './04-ambar.plan.js';
 import { createAisle } from './04-ambar.art.js';
 import { createSwitch } from './04-ambar.switch.js';
@@ -28,7 +28,7 @@ const RIGS = {
     // the frame close up while its tag goes in: [eye, aim, fov]
     tag: [[1.5, 0.42, -1.8], [4.2, 0.16, -2.6], 40],
     after: [[-1.9, 1.15, 9.4], [1.25, 0.1, -8], 45],
-    later: [[-1.35, 0.85, 7.6], [1.05, 0.15, -9], 45],
+    later: [[-0.75, 0.55, 3.6], [0.75, 0.2, -10], 45],
   },
   tall: {
     walk: [[1.6, [0, 0.6, 19], [0, -0.2, -10], 52], [3.0, [0, 0.5, 14], [0, -0.2, -10], 52],
@@ -64,16 +64,17 @@ export default function createScene(ctx) {
   // The camera: the engine's own path on the way in and out, this scene's in between.
   function direct(frame, plan, tau) {
     const { camera, calm, u } = frame;
-    const weight = smooth(0.1, 2.4, u) * (1 - smooth(13.6, 17.0, u));
+    const weight = smooth(0.1, 2.4, u) * (1 - smooth(14.0, 17.8, u));
     if (weight <= 0) return;
     const upright = camera.aspect < 1;
     const kind = upright ? 'tall' : 'wide';
     // the calm version does not travel: one view of the aisle, one of the switch
-    const at = calm ? (u < 3.4 ? 3.0 : 8.4) : u;
-    const v = WALK[kind].map((c) => c(at));
-    if (calm && u >= 2.6 && u < 4.2) {
-      const far = WALK[kind].map((c) => c(3.0)), near = WALK[kind].map((c) => c(8.4));
-      for (let i = 0; i < 7; i++) v[i] = lerp(far[i], near[i], smooth(2.6, 4.2, u));
+    const v = WALK[kind].map((c) => c(calm ? 8.4 : u));
+    if (calm) {
+      // from half way down, not from the door, and slowly
+      const far = WALK[kind].map((c) => c(3.0));
+      const k = smooth(1.8, 6.4, u);
+      for (let i = 0; i < 7; i++) v[i] = lerp(lerp(far[i], v[i], 0.45), v[i], k);
     }
     if (plan) {
       const T = plan.times;
@@ -88,8 +89,9 @@ export default function createScene(ctx) {
         v[2] += 0.2 * lean;
       }
       // back into the aisle to see it answer, then on, slowly, down the path
-      const back = smooth(T.wave - 0.3, T.wave + (calm ? 1.6 : 1.0), tau);
-      const on = calm ? 0 : smooth(T.wave + 1.2, T.wave + 6.5, tau);
+      // (and is there before the change starts running down it)
+      const back = calm ? smooth(T.wave - 0.3, T.wave + 1.6, tau) : smooth(T.wave - 0.85, T.wave + 0.1, tau);
+      const on = calm ? 0 : smooth(T.wave + 0.8, T.wave + 5.2, tau);
       const after = flat(RIGS[kind].after), later = flat(RIGS[kind].later);
       for (let i = 0; i < 7; i++) v[i] = lerp(v[i], lerp(after[i], later[i], on), back);
     }
@@ -122,14 +124,32 @@ export default function createScene(ctx) {
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'VLAN');
     box.style.cssText = 'position:fixed;left:0;top:0;display:none;';
-    let hover = 0, focus = 0;
+    let hover = 0, focus = 0, swiped = false;
+    // A swipe that starts on a button still moves the journey: past a few pixels it is
+    // handed to the canvas, which takes the pointer from there.
+    const swipes = (b) => {
+      let from = null;
+      const pass = (type, e, at) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: e.pointerId, pointerType: e.pointerType, clientX: at.clientX, clientY: at.clientY, button: 0, bubbles: true,
+      }));
+      b.addEventListener('pointerdown', (e) => { swiped = false; from = { clientX: e.clientX, clientY: e.clientY }; });
+      b.addEventListener('pointermove', (e) => {
+        if (!from || Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) <= 10) return;
+        swiped = true;
+        pass('pointerdown', e, from);
+        pass('pointermove', e, e);
+        from = null;
+      });
+      for (const type of ['pointerup', 'pointercancel']) b.addEventListener(type, () => { from = null; });
+    };
     const list = VLANS.map((vlan) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.vlan = String(vlan);
       b.textContent = `VLAN ${vlan}`;
-      b.style.cssText = 'position:fixed;left:0;top:0;padding:0;margin:0;background:transparent;border:0;border-radius:6px;cursor:pointer;color:transparent;touch-action:manipulation;';
-      b.addEventListener('click', (e) => { e.stopPropagation(); ctx.act?.(vlan); });
+      b.style.cssText = 'position:fixed;left:0;top:0;padding:0;margin:0;background:transparent;border:0;border-radius:6px;cursor:pointer;color:transparent;touch-action:none;';
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (!swiped) ctx.act?.(vlan); });
+      swipes(b);
       b.addEventListener('focus', () => { focus = vlan; });
       b.addEventListener('blur', () => { focus = 0; });
       b.addEventListener('pointerenter', () => { hover = vlan; });
@@ -179,7 +199,9 @@ export default function createScene(ctx) {
     look,
     style: 1,
     // the scene answers with its own sound; a click before the ports ask does not choose
-    cue: { id: 'vlan', hint: 'vlan', from: CUE_FROM, auto: AUTO, value: 20, quiet: true, strict: true },
+    // on a sideways phone the ports sit low: the hint goes under the header
+    cue: { id: 'vlan', hint: 'vlan', from: CUE_FROM, auto: AUTO, value: 20, quiet: true, strict: true,
+      get high() { return typeof innerWidth === 'number' && innerHeight < 520 && innerWidth > innerHeight; } },
 
     async load() {
       aisle = createAisle(THREE, { shared });
@@ -231,8 +253,8 @@ export default function createScene(ctx) {
       const quality = frame.quality ?? 2;
       const departing = mix > 0;
       aisle.update({
-        in: smooth(-0.2, 1.5, u), surge: 1 - smooth(1.5, 3.2, u), tall: camera.aspect < 1, height, quality, departing, mine: plan?.carried ?? 20,
-        run: plan && tau >= plan.times.exit ? clamp((tau - plan.times.exit) / (calm ? 0.01 : 1.5)) : -1,
+        calm, mix, in: smooth(-0.2, 1.5, u), surge: 1 - smooth(1.5, 3.2, u), tall: camera.aspect < 1, height, quality, departing, mine: plan?.carried ?? 20,
+        run: plan && tau >= plan.times.exit ? clamp((tau - plan.times.exit) / (calm ? 0.01 : RIDE)) : -1,
       });
       gear.update({ u, plan, tau, lang, calm, hover: buttons?.pick ?? 0 });
       // the switch comes out of its rack with everything else

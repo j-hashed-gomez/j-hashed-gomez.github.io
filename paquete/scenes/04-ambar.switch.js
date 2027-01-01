@@ -30,14 +30,15 @@ const ports = () => {
   return out;
 };
 
+// The plain account of a drop is two lines each: on a phone they are set one under the other.
 const TEXT = {
   es: {
     dst: 'MAC destino', src: 'MAC origen', type: 'tipo · IPv4',
-    refused: (v) => `el troncal no lleva la VLAN ${v}`, silent: 'trama descartada, sin aviso', again: 'sin respuesta · se retransmite',
+    notes: (v) => [['el troncal no lleva', `la VLAN ${v}`], ['trama descartada,', 'sin aviso'], ['sin respuesta: se retransmite', 'por el puerto de la VLAN 20']],
   },
   en: {
     dst: 'destination MAC', src: 'source MAC', type: 'type · IPv4',
-    refused: (v) => `the trunk does not carry VLAN ${v}`, silent: 'frame dropped, no notice', again: 'no answer · retransmitting',
+    notes: (v) => [['the trunk does not', `carry VLAN ${v}`], ['frame dropped,', 'no notice'], ['no answer: retransmitting', 'by the VLAN 20 port']],
   },
 };
 
@@ -238,11 +239,11 @@ void main() {
 const WORD_FRAG = /* glsl */`
 uniform sampler2D uWords;
 uniform vec3 uColor;
-uniform float uShow, uRow, uRows;
+uniform float uShow, uRow, uSpan, uRows;
 varying vec3 vP, vN;
 varying vec2 vUv;
 void main() {
-  float a = texture2D(uWords, vec2(vUv.x, 1.0 - (uRow + 1.0 - vUv.y) / uRows)).a;
+  float a = texture2D(uWords, vec2(vUv.x, 1.0 - (uRow + uSpan * (1.0 - vUv.y)) / uRows)).a;
   gl_FragColor = vec4(uColor * a * uShow * (1.0 - smoothstep(0.0, 0.2, uLeave)), 1.0);
 }`;
 
@@ -388,33 +389,38 @@ export function createSwitch(THREE, { shared, tall }) {
     { ...shared, uMine, uHot: { value: 0 } }))));
 
   // words: under each group, and the plain account of a frame that was dropped
-  const [wordCanvas, wg] = canvas(1024, 512);
+  const [wordCanvas, wg] = canvas(1024, 1024);
   const words = texture(wordCanvas);
-  const ROWS = 8;
-  const word = (row, width, height) => {
-    const uniforms = { ...shared, uWords: { value: words }, uColor: { value: new THREE.Color() }, uShow: { value: 0 }, uRow: { value: row }, uRows: { value: ROWS } };
-    const mesh = add(new THREE.Mesh(new THREE.PlaneGeometry(width, height), shader(THREE, PLAIN_VERT, WORD_FRAG, uniforms,
+  const ROWS = 16;
+  const word = (row, span, width) => {
+    const uniforms = { ...shared, uWords: { value: words }, uColor: { value: new THREE.Color() }, uShow: { value: 0 },
+      uRow: { value: row }, uSpan: { value: span }, uRows: { value: ROWS } };
+    const mesh = add(new THREE.Mesh(new THREE.PlaneGeometry(width, (width * span) / 16), shader(THREE, PLAIN_VERT, WORD_FRAG, uniforms,
       { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), 5);
     return { mesh, uniforms };
   };
-  const under = tall ? 0.15 : 0.085;
-  const wordW = tall ? 1.5 : 1.15;
-  const labels = [0, 1, 2, 3].map((row) => word(row, wordW, wordW / 16));
-  const notes = [4, 5, 6].map((row) => word(row, tall ? 2.0 : 2.3, (tall ? 2.0 : 2.3) / 16));
+  const under = tall ? 0.2 : 0.085;
+  const labels = [0, 1, 2, 3].map((row) => word(row, 1, tall ? 2.15 : 1.15));
+  const notes = [0, 1, 2].map((i) => word(4 + i * 2, tall ? 2 : i === 2 ? 2 : 1, tall ? 2.05 : 2.3));
   let written = '';
   const write = (lang, vlan, mine) => {
     const key = `${lang}:${vlan}:${mine}`;
     if (key === written) return;
     written = key;
     const t = TEXT[lang];
-    wg.clearRect(0, 0, 1024, 512);
+    wg.clearRect(0, 0, 1024, 1024);
     wg.textAlign = 'center';
     wg.textBaseline = 'middle';
     wg.fillStyle = '#fff';
-    const lines = [t.dst, t.src, `802.1Q · VLAN ${vlan}`, t.type, t.refused(mine), t.silent, t.again];
-    lines.forEach((line, row) => {
-      wg.font = `${row === 2 || row > 3 ? 700 : 500} ${row === 2 || row > 3 ? 44 : 46}px ${FONT}`;
-      wg.fillText(line, 512, row * 64 + 34, 1010);
+    const line = (text, row, weight, size) => {
+      wg.font = `${weight} ${size}px ${FONT}`;
+      wg.fillText(text, 512, row * 64 + 34, 1010);
+    };
+    [t.dst, t.src, `802.1Q · VLAN ${vlan}`, t.type].forEach((text, row) => line(text, row, row === 2 ? 700 : 500, row === 2 ? 48 : 48));
+    t.notes(mine).forEach((pair, i) => {
+      const size = tall ? 60 : 44;
+      if (tall || i === 2) pair.forEach((text, k) => line(text, 4 + i * 2 + k, 700, size));
+      else line(pair.join(' '), 4 + i * 2, 700, size);
     });
     words.needsUpdate = true;
   };
@@ -524,9 +530,9 @@ export function createSwitch(THREE, { shared, tall }) {
         const x = (slots[a][0] + slots[b][0]) / 2;
         const y = slots[a][1] - th / 2 - under * 0.55;
         const label = labels[g];
-        if (tall) label.mesh.position.set(g === 3 ? x + 0.05 : x, y, 0.32);
+        if (tall) label.mesh.position.set(g === 3 ? x + 0.13 : g === 2 ? x - 0.07 : x, y, 0.32);
         else label.mesh.position.set(g === 3 ? x + 0.1 : x, g === 2 ? slots[a][1] + th / 2 + 0.095 : y, 0.32);
-        label.mesh.scale.setScalar(g === 2 ? (tall ? 0.95 : 1.2) : tall ? (g === 3 ? 0.62 : 0.9) : g === 3 ? 0.74 : 0.92);
+        label.mesh.scale.setScalar(g === 2 ? (tall ? 0.84 : 1.2) : tall ? (g === 3 ? 0.76 : 0.94) : g === 3 ? 0.74 : 0.92);
         const hex = g === 2 ? VLAN_HEX[vlan] : '9fc4e4';
         colour(label, hex, shown * (g === 2 ? smooth(CLAMP, CLAMP + 0.3, tagged) * 1.3 : 0.9));
       });
@@ -534,11 +540,14 @@ export function createSwitch(THREE, { shared, tall }) {
       const W3 = plan?.dropped ? plan.times : null;
       const from = W3 ? smooth(W3.drop - 0.15, W3.drop + 0.2, tau) : 0;
       const until = W3 ? 1 - smooth(W3.resend - 0.1, W3.resend + 0.25, tau) : 0;
-      const line = tall ? [1.62, 1.3, 0.98] : [0.98, 0.79, 0.62];
+      const line = tall ? [1.8, 1.45, 1.08] : [1.16, 0.96, 0.7];
+      // the last line stays while the frame goes in by the other port, clear of the strip
+      const again = W3 ? smooth(W3.resend, W3.resend + 0.3, tau) : 0;
+      const stay = W3 ? 1 - smooth(W3.clamp + 0.3, W3.clamp + 0.7, tau) : 0;
       notes.forEach((note, i) => {
-        note.mesh.position.set(0, line[i], 0.34);
-        const late = i === 2 && W3 ? smooth(W3.drop + 0.35, W3.drop + 0.65, tau) : 1;
-        colour(note, i === 0 ? VLAN_HEX[30] : 'dcecff', from * until * late * (i === 0 ? 1.2 : 0.95));
+        note.mesh.position.set(0, i === 2 ? lerp(line[2], tall ? 2.08 : 1.28, again) : line[i], 0.34);
+        const late = i === 2 && W3 ? smooth(W3.drop + 0.3, W3.drop + 0.55, tau) : 1;
+        colour(note, i === 0 ? VLAN_HEX[30] : 'dcecff', from * (i === 2 ? stay : until) * late * (i === 0 ? 1.2 : 0.95));
       });
       const waiting = W3 ? smooth(W3.drop, W3.drop + 0.2, tau) * until : 0;
       ring.visible = waiting > 0.005;

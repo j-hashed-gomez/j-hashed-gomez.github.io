@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { packetAt, checksum, TRUNK_VLANS } from '../core/packet.js';
+import { packetAt, framesAt, checksum, TRUNK_VLANS } from '../core/packet.js';
 import { STAGES, OUT } from '../core/timeline.js';
 import {
   AUTO, CUE_FROM, CLAMP, TIMES, VLANS, RACKS, SWITCH, devices, flows, busy, outcome, inHand, packetPose, waveRadius,
@@ -75,7 +75,7 @@ test('the choice comes by itself in time, and both branches end before the aisle
   for (const branch of Object.values(TIMES)) assert.ok(AUTO + branch.rest < dur - OUT + 0.3, String(AUTO + branch.rest));
   assert.equal(waveRadius(AUTO, null), -1);
   assert.equal(waveRadius(AUTO, outcome({ value: 20, at: AUTO })), -1);
-  assert.ok(waveRadius(AUTO + TIMES.right.wave + 1, outcome({ value: 20, at: AUTO })) > 30);
+  assert.ok(waveRadius(AUTO + TIMES.right.wave + 1, outcome({ value: 20, at: AUTO })) > 15);
 });
 
 test('the packet goes into the port, comes out and is back on its path, without jumping', () => {
@@ -88,7 +88,8 @@ test('the packet goes into the port, comes out and is back on its path, without 
         const now = packetPose(u, plan, home, tall);
         const step = Math.hypot(...now.p.map((v, n) => v - before.p[n]));
         // a new copy appears where the old one was sent from: only while it has no size
-        assert.ok(step < 0.7 || Math.min(now.scale, before.scale) < 0.02, `jump of ${step.toFixed(2)} at u=${u.toFixed(2)} (vlan ${value})`);
+        // (riding the fibre it covers most of a metre a frame)
+        assert.ok(step < 1 || Math.min(now.scale, before.scale) < 0.02, `jump of ${step.toFixed(2)} at u=${u.toFixed(2)} (vlan ${value})`);
         assert.ok(now.scale >= 0 && now.scale <= 1);
         before = now;
       }
@@ -126,4 +127,13 @@ test('the sound: nothing while off, and it can be stopped', () => {
   const sound = createSound();
   for (let u = 0; u < 17; u += 0.1) sound.play(null, u, outcome({ value: 30, at: 6 }), 17);
   sound.dispose();
+});
+
+test('the record keeps every frame sent: the dropped one and the good one', () => {
+  const vid = (p) => p.bytes[12] === 0x81 ? p.bytes[15] : null;
+  const both = framesAt(3, { vlan: 30 });
+  assert.deepEqual(both.map(vid), [30, 20]);
+  assert.deepEqual(framesAt(3, { vlan: 10 }).map(vid), [10]);
+  assert.deepEqual(framesAt(3, {}).map(vid), [20]);
+  assert.equal(framesAt(4, { vlan: 30 }).length, 1);
 });

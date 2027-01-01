@@ -2,7 +2,7 @@
 // them, cold air coming up through it, the fibre trays overhead, the light at the far end,
 // and the traffic. Every activity light is one end of a frame train that can be seen on
 // the fibre: the same numbers drive both.
-import { rng } from '../core/math.js';
+import { rng, smooth } from '../core/math.js';
 import {
   FLOOR, RACKS, SWITCH, VLANS, VLAN_HEX, FLOW_SPEED, TRAY, PATH, rackZ, unitY, devices, flows,
 } from './04-ambar.plan.js';
@@ -31,6 +31,11 @@ float waved(vec3 p) { return uWave < 0.0 ? 0.0 : smoothstep(0.0, 2.5, uWave - di
 // what a light of VLAN v does once the wave is past: its own colour stays, the rest go dark
 float kept(float v, vec3 p) { return mix(1.0, abs(v - uChosen) < 1.0 ? 2.1 : 0.04, waved(p)); }
 
+float front_(vec3 p) {
+  float w = distance(p, SW) - uWave;
+  return exp(-w * w * 0.45) * step(0.0, uWave) * (1.0 - uCalm) * (1.0 - uLeave);
+}
+
 // light in the aisle: two strips overhead, the doorway at the far end, the packet itself
 vec3 lit(vec3 p, vec3 n, vec3 albedo, float gloss) {
   vec3 V = normalize(uCam - p);
@@ -49,6 +54,8 @@ vec3 lit(vec3 p, vec3 n, vec3 albedo, float gloss) {
   col += COLD * far * (albedo * max(dot(n, D), 0.0) * 1.5 + gloss * pow(max(dot(R, D), 0.0), 7.0) * 0.55);
   vec3 c = uCube - p;
   col += vec3(0.05, 0.6, 0.85) * (albedo * 2.6 + gloss * 0.03) * max(dot(n, normalize(c)), 0.0) / (1.0 + dot(c, c) * 0.35);
+  // the front of the change, sweeping every surface as it passes
+  col += vlanColor(uChosen) * front_(p) * (albedo * 5.5 + 0.022);
   return col;
 }
 // cold air thickens with distance and takes the light of the far end
@@ -242,7 +249,7 @@ void main() {
   float train = step(since, aFlow.z);
   // frames within the train: the light answers to each one
   float frame = uCalm > 0.5 ? 1.0 : step(0.38, fract(since * 7.0));
-  float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0);
+  float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0) + front_(p) * 1.6;
   vec3 c = vlanColor(aFlow.w);
   vColor = c * level * kept(aFlow.w, p) * uPower * (1.0 - uLeave);
   float d = distance(uCam, p);
@@ -393,7 +400,7 @@ void main() {
   // your path lights the floor under it
   col += uMineCol * uMine * 0.035 * exp(-pow((p.x - 1.9) / 1.6, 2.0)) * smoothstep(2.0, -6.0, p.z);
   col += vec3(0.05, 0.1, 0.16) * seam * 0.06;
-  gl_FragColor = vec4(air(col, p), 1.0);
+  gl_FragColor = vec4(air(col, p) * (1.0 - uLeave), 1.0);
 }`;
 
 const METAL_FRAG = /* glsl */`
@@ -422,7 +429,23 @@ void main() {
   col += COLD * pane * (1.0 - frame) * (0.28 + 0.55 * smoothstep(0.0, 6.0, q.y)) * frost * (1.0 - 0.35 * abs(q.x) / 2.0);
   // and what spills round it
   col += COLD * (1.0 - pane) * 0.11 * exp(-length(max(vec2(abs(q.x) - 2.0, q.y - 6.2), 0.0)) * 0.8);
+  // it answers when the front gets to the end of the aisle
+  float hit = exp(-pow((uWave - 37.0) / 5.0, 2.0)) * step(0.0, uWave) * (1.0 - uCalm);
+  col += vlanColor(uChosen) * pane * (1.0 - frame) * hit * 0.4;
   gl_FragColor = vec4(col * uPower * (1.0 - uLeave), 1.0);
+}`;
+
+// the front seen edge on to the air: a bright line round the aisle's section
+const FRONT_FRAG = /* glsl */`
+uniform float uShow;
+varying vec2 vUv;
+varying vec3 vP;
+void main() {
+  vec2 q = (vUv - 0.5) * vec2(8.5, 8.6);
+  float side = 4.25 - abs(q.x), low = q.y + 4.3, top = 4.3 - q.y;
+  float edge = min(side, min(low, top));
+  float a = exp(-edge * edge * 60.0) * 0.9 + exp(-edge * 2.2) * 0.14 + exp(-low * 1.3) * 0.1;
+  gl_FragColor = vec4(vlanColor(uChosen) * a * uShow, 1.0);
 }`;
 
 const MIST_FRAG = /* glsl */`
@@ -580,9 +603,13 @@ export function createAisle(THREE, { shared }) {
   const path = add(new THREE.Mesh(tubes(THREE, [way], 0.034, 240), shader(THREE, FIBRE_VERT, PATH_FRAG, { ...shared, uRun, uMine })));
   const pathLength = laid(THREE, PATH, 0.45).getLength();
 
+  // The room itself outlasts its contents: floor, lights and steel stay until the wall the
+  // units build beyond it is standing.
+  const room = { value: 0 }, doorway = { value: 0 }, steelwork = { value: 0 }, lamps = { value: 0 };
+
   // floor
   const floorMine = { value: 0 }, floorColor = { value: new THREE.Color() };
-  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(17, 64), shader(THREE, PLAIN_VERT, FLOOR_FRAG, { ...shared, uMine: floorMine, uMineCol: floorColor, uDrop: { value: 60 } })), 1);
+  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(17, 64), shader(THREE, PLAIN_VERT, FLOOR_FRAG, { ...shared, uLeave: room, uMine: floorMine, uMineCol: floorColor, uDrop: { value: 0 } })), 1);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, FLOOR, -12);
 
@@ -609,21 +636,25 @@ export function createAisle(THREE, { shared }) {
     bar(0, 4.72, z, 9.4, 0.07, 0.1);
     for (const x of [-TRAY.x - 0.46, -TRAY.x + 0.46, TRAY.x - 0.46, TRAY.x + 0.46]) bar(x, TRAY.y + 0.3, z, 0.03, 0.9, 0.03);
   }
-  const steel = new THREE.InstancedMesh(unitBox.clone(), shader(THREE, PLAIN_VERT, METAL_FRAG, { ...shared, uTone: { value: 1 }, uShrink: { value: 1 } }), bars.length);
+  const steel = new THREE.InstancedMesh(unitBox.clone(), shader(THREE, PLAIN_VERT, METAL_FRAG, { ...shared, uLeave: steelwork, uTone: { value: 1 }, uShrink: { value: 1 } }), bars.length);
   const m = new THREE.Matrix4();
   bars.forEach(([x, y, z, w, h, d], i) => steel.setMatrixAt(i, m.makeScale(w, h, d).setPosition(x, y, z)));
   add(steel);
 
   // the strips of light overhead
   // (unbroken: travelling under dashes made the light beat)
-  const strips = new THREE.InstancedMesh(unitBox.clone(), shader(THREE, PLAIN_VERT, STRIP_FRAG, { ...shared, uShrink: { value: 1 } }), 2);
+  const strips = new THREE.InstancedMesh(unitBox.clone(), shader(THREE, PLAIN_VERT, STRIP_FRAG, { ...shared, uLeave: lamps, uShrink: { value: 1 } }), 2);
   for (let s = 0; s < 2; s++) strips.setMatrixAt(s, m.makeScale(0.07, 0.05, 50).setPosition(s ? 1.1 : -1.1, 5.1, -13.5));
   add(strips);
 
-  const door = add(new THREE.Mesh(new THREE.PlaneGeometry(16, 12), shader(THREE, PLAIN_VERT, DOOR_FRAG, { ...shared, uDrop: { value: 70 } },
+  const door = add(new THREE.Mesh(new THREE.PlaneGeometry(16, 12), shader(THREE, PLAIN_VERT, DOOR_FRAG, { ...shared, uLeave: doorway, uDrop: { value: 0 } },
     // only light: before it comes on there is no dark shape standing there
     { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), 2);
   door.position.set(0, FLOOR + 6, -38.7);
+
+  const showFront = { value: 0 };
+  const front = add(new THREE.Mesh(new THREE.PlaneGeometry(8.5, 8.6), shader(THREE, PLAIN_VERT, FRONT_FRAG, { ...shared, uShow: showFront },
+    { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })), 5);
 
   const amount = { value: 1 };
   const mistMat = shader(THREE, PLAIN_VERT, MIST_FRAG, { ...shared, uAmount: amount }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -638,8 +669,26 @@ export function createAisle(THREE, { shared }) {
     objects,
     fronts,
     list,
-    // s: { in, run (0..1, or -1), mine (the VLAN), quality, height, departing }
+    // s: { calm, in, run (0..1, or -1), mine (the VLAN), quality, height, departing, mix }
     update(s) {
+      // the floor runs on under the camera to where the wall goes up, rising to its level,
+      // and the ceiling lights with it
+      const on = smooth(0.1, 0.5, s.mix);
+      room.value = smooth(0.7, 0.9, s.mix);
+      floor.scale.set(1 + 2.4 * on, 1 + 0.9 * on, 1);
+      floor.position.set(-8 * on, FLOOR + 1.17 * on - 1.1 * room.value, -12 - 28.8 * on);
+      strips.scale.z = 1 + 0.6 * on;
+      strips.position.z = 11.5 * (1 - strips.scale.z);
+      // the posts and trays go before they can stand between the camera and the wall
+      steelwork.value = smooth(0.34, 0.6, s.mix);
+      lamps.value = smooth(0.48, 0.66, s.mix);
+      doorway.value = smooth(0.08, 0.4, s.mix);
+      // where the front crosses the aisle, ahead of the switch's rack
+      const radius = shared.uWave.value;
+      const along = Math.sqrt(Math.max(0, radius * radius - RACKS.face * RACKS.face));
+      showFront.value = radius < 0 || s.calm ? 0 : smooth(4.5, 8, radius) * (1 - smooth(33, 39, radius));
+      front.visible = showFront.value > 0.005;
+      front.position.set(0, FLOOR + 4.3, SWITCH.centre[2] - along);
       uIn.value = s.in;
       uRes.value = s.height;
       uSurge.value = s.surge;

@@ -208,6 +208,7 @@ export function createUI({ data, on, touch }) {
     const next = CARD_FROM[at.i] > action.from ? CARD_FROM[at.i] - 1.1 : at.dur - OUT - 0.2;
     const end = Math.min(action.auto, action.from + 4.6, next);
     const clear = 1 - timing(at, false).intro.v;
+    $('hint').classList.toggle('high', !!action.high);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(action.from, action.from + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,

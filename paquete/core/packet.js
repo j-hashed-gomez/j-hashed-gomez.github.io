@@ -104,6 +104,16 @@ export function packetAt(stage, decisions = {}) {
   });
 }
 
+// Every frame put on the wire at a stage, in the order sent: what a capture would hold.
+// A VLAN the trunk does not carry leaves two at stage 3, the dropped one and the good one.
+export function framesAt(stage, decisions = {}) {
+  const { vlan } = decisions;
+  if (stage === 3 && vlan !== undefined && vlan !== null && !TRUNK_VLANS.includes(vlan)) {
+    return [packetAt(3, { ...decisions, resent: false }), packetAt(3, { ...decisions, vlan: DEFAULTS.vlan, resent: true })];
+  }
+  return [packetAt(stage, decisions)];
+}
+
 // The answer a perimeter firewall that rejects (rather than drops) gives to a segment with
 // ACK set: a bare TCP RST whose sequence number is the one acknowledged (RFC 793), sent in
 // the server's name back the way the segment came.

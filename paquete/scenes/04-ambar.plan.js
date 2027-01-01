@@ -16,11 +16,12 @@ export const AUTO = 7.6; // VLAN 20 is chosen by itself
 export const ENTER = 0.45; // the frame is inside the switch
 export const CLAMP = 1.2; // the four bytes of the tag are in
 export const TIMES = {
-  right: { wave: 1.95, exit: 2.55, rest: 4.4 },
+  right: { wave: 2.4, exit: 2.4, rest: 5.4 },
   // wrong: offered to the trunk, not carried, silence, the timer runs out, sent again
-  wrong: { offer: 1.75, drop: 2.15, resend: 3.25, clamp: 3.95, wave: 4.35, exit: 4.85, rest: 6.0 },
+  wrong: { offer: 1.3, drop: 1.65, resend: 2.85, clamp: 3.5, wave: 4.3, exit: 4.3, rest: 6.05 },
 };
-export const WAVE_SPEED = 34; // metres a second, the link lights changing outwards
+export const WAVE_SPEED = 18; // metres a second, the front of the change running down the aisle
+export const RIDE = 1.5; // seconds the packet rides its lit fibre down the aisle
 
 export const FLOOR = -3.81;
 export const RACKS = { count: 16, z0: 9, pitch: 2.9, face: 4.3, depth: 2.3, units: 26, unit: 0.27, low: -3.7 };
@@ -120,46 +121,75 @@ const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], 
 // Where the packet waits at the switch, and at what size.
 export const waiting = (tall) => (tall ? onSwitch(0, 2.3, 0.5) : onSwitch(-1.5, 0.42, 0.75));
 export const SMALL = 0.3;
+export const TRUNK_SIZE = 0.11;
+const RIDING = 0.75;
 
 // Where the packet is (relative to the stage, or null to leave it on the fixed path) and how big.
 export function packetPose(u, plan, home, tall, calm = false) {
   const near = waiting(tall);
-  const go = io(span(u, 3.0, 4.9));
+  // reduced motion: it is out of the way before the camera comes in, and never near the lens
+  const go = calm ? io(span(u, 0.6, 2.4)) : io(span(u, 3.0, 4.9));
   let p = mix3(home, near, go);
   // it draws in first and travels small: its bright faces do not sweep across the frame
-  let scale = lerp(1, SMALL, io(span(u, 2.2, 3.5)));
+  let scale = lerp(1, SMALL, io(calm ? span(u, 0.3, 1.5) : span(u, 2.2, 3.5)));
   if (!plan) return { p, scale };
   const tau = u - plan.at;
   if (tau <= 0) return { p, scale };
   const T = plan.times;
   const access = (v) => onSwitch(BLOCKS[v], PORT_V, 0.02);
   const front = (v) => onSwitch(BLOCKS[v], PORT_V + 0.05, 0.55);
-  const trunk = onSwitch(TRUNK_S, PORT_V, 0.02);
-  const trunkOut = onSwitch(TRUNK_S + 0.12, PORT_V + 0.1, 0.8);
+  const trunk = onSwitch(TRUNK_S, PORT_V, 0.1);
+  const trunkOut = onSwitch(TRUNK_S + 0.22, PORT_V + 0.44, 0.34); // above it, clear of the labels
   // into the chosen port
   const into = (from, v, k) => ({
     p: k < 0.55 ? mix3(from, front(v), io(k / 0.55)) : mix3(front(v), access(v), io((k - 0.55) / 0.45)),
     scale: k < 0.55 ? lerp(SMALL, 0.17, io(k / 0.55)) : lerp(0.17, 0, io((k - 0.55) / 0.45)),
   });
-  // out of the trunk and back to its place on the path
-  const leave = () => {
-    const out = io(span(tau, T.exit, T.exit + 0.4));
-    const back = io(span(tau, T.exit + 0.45, T.rest));
-    const at = mix3(mix3(trunk, trunkOut, out), home, back);
-    // an arc into the aisle, not a straight line through the rack
-    at[1] += Math.sin(back * Math.PI) * (calm ? 0 : 0.6);
-    return { p: at, scale: lerp(lerp(0, 0.34, out), 1, back) };
+  // inside the switch it shows at the trunk, where it waits to cross
+  const held = (since) => {
+    const k = io(span(since, ENTER, ENTER + 0.35));
+    return { p: mix3(trunk, trunkOut, k), scale: TRUNK_SIZE * k };
   };
-  if (!plan.dropped) return tau < T.exit ? into(near, plan.chosen, span(tau, 0, ENTER)) : leave();
-  if (tau < T.resend) return into(near, plan.chosen, span(tau, 0, ENTER));
+  // out on its fibre, ahead of the change it makes, and back to its place on the path
+  const leave = () => {
+    if (calm) {
+      const k = io(span(tau, T.exit, T.rest));
+      return { p: mix3(trunkOut, home, k), scale: lerp(TRUNK_SIZE, 1, k) };
+    }
+    // the way back is never hurried: a late choice rides for less
+    const turn = Math.min(T.exit + RIDE, T.rest - 1.15);
+    const ride = span(tau, T.exit, turn);
+    const back = io(span(tau, turn, T.rest));
+    const on = along(ride * ride * (3 - 2 * ride) * ((turn - T.exit) / RIDE)); // a short ride goes less far
+    return { p: mix3(on, home, back), scale: lerp(lerp(TRUNK_SIZE, RIDING, io(span(ride, 0, 0.6))), 1, back) };
+  };
+  if (!plan.dropped) return tau >= T.exit ? leave() : tau < ENTER ? into(near, plan.chosen, span(tau, 0, ENTER)) : held(tau);
+  if (tau < ENTER) return into(near, plan.chosen, span(tau, 0, ENTER));
+  if (tau < T.resend) {
+    // refused: it goes out where it stands
+    const h = held(tau);
+    return { p: h.p, scale: h.scale * (1 - smooth(T.drop - 0.1, T.drop + 0.25, tau)) };
+  }
   if (tau < T.exit) {
-    // the same request again, from where it was sent
-    const k = span(tau, T.resend, T.resend + 0.75);
-    if (tau < T.resend + 0.35) return { p: mix3(onSwitch(-2.2, 0.7, 1.2), near, io(span(tau, T.resend, T.resend + 0.35))), scale: SMALL * smooth(T.resend, T.resend + 0.2, tau) };
-    return into(near, 20, clamp((k - 0.47) / 0.53));
+    // the same request again, from where it was sent, by the port of VLAN 20
+    const since = tau - T.resend;
+    if (since < 0.3) return { p: mix3(onSwitch(-2.2, 0.7, 1.2), near, io(span(since, 0, 0.3))), scale: SMALL * smooth(0, 0.18, since) };
+    if (since < 0.75) return into(near, 20, span(since, 0.3, 0.75));
+    return held(since - 0.75 + ENTER * 0.5);
   }
   return leave();
 }
+
+// The ride: from the trunk port along the first stretch of PATH (declared below), by length.
+const along = (k) => {
+  const way = PATH.slice(0, 7);
+  way[0] = onSwitch(TRUNK_S + 0.22, PORT_V + 0.44, 0.34);
+  const lengths = way.slice(1).map((p, i) => Math.hypot(p[0] - way[i][0], p[1] - way[i][1], p[2] - way[i][2]));
+  let left = clamp(k) * lengths.reduce((a, b) => a + b, 0);
+  let i = 0;
+  while (i < lengths.length - 1 && left > lengths[i]) left -= lengths[i++];
+  return mix3(way[i], way[i + 1], clamp(left / lengths[i]));
+};
 
 // How far the change of link lights has run (metres from the switch), or -1.
 export function waveRadius(u, plan) {

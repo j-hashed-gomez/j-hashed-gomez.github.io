@@ -23,6 +23,7 @@ The object you return (all members optional)
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
                        strict  acting before `from` is ignored
+                       high  the hint sits under the header, clear of controls low on the screen
                        auto  seconds when it happens by itself (Infinity: only by hand)
                        hint  'open', 'unfold', 'strike' or 'vlan' (texts in core/i18n.js), or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes

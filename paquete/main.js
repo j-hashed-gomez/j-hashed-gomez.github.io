@@ -6,7 +6,7 @@ import { pickLanguage, STRINGS } from './core/i18n.js';
 import { STAGES, TOTAL, IN, landing, locate } from './core/timeline.js';
 import { ANCHORS, pointAt, journeyPoint, stageCoord, shotAt, revealAt } from './core/path.js';
 import { freeArea, fit } from './core/layout.js';
-import { packetAt } from './core/packet.js';
+import { packetAt, framesAt } from './core/packet.js';
 import { createMatter } from './core/matter.js';
 import { makeForm } from './core/form.js';
 import { createCube } from './core/cube.js';
@@ -554,7 +554,9 @@ function start() {
     get held() { return stages.held(); },
     get memory() { return { ...renderer.info.memory }; },
     get level() { return level; },
-    packet: () => packetAt(locate(state.t).i, choices()),
+    // the packet in hand, and every frame sent at a stage (a retransmission keeps both)
+    packet: () => stages.call(locate(state.t).i, 'packet') ?? packetAt(locate(state.t).i, choices()),
+    frames: (stage = locate(state.t).i) => framesAt(stage, choices()),
   };
 
   const first = locate(state.t);
