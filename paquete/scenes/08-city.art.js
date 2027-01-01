@@ -246,7 +246,7 @@ void main() {
   } else {
     vec2 cell = floor(grid);
     vec2 in_ = fract(grid);
-    float far = smoothstep(0.12, 0.44, max(fw.x, fw.y));
+    float far = smoothstep(0.15, 0.52, max(fw.x, fw.y));
     vec2 soft = max(fw, vec2(0.03));
     float margin = smoothstep(0.16, 0.16 + fw.x * 0.5, vHalf - abs(vUv.x));
     float glazing = fract(seed * 3.77);
@@ -286,9 +286,6 @@ void main() {
     lit = max(lit, alive * step(run, 0.74) * 0.8);
     // as the city empties into packets its lights go down
     power *= 1.0 - 0.85 * smoothstep(13.4, 15.4, uU);
-    // and they are a little low while the camera first crosses them: fine bright detail on the
-    // move reads as flicker
-    power *= 0.62 + 0.38 * smoothstep(3.6, 5.6, uU);
     col += light * lit * win * power * (1.0 + alive * 0.15 + crest * 0.75);
     col += RED * mix(step(0.72, one), 0.28, far) * win * hit * 0.75;
     col += vec3(0.3, 0.75, 1.0) * win * pulse * 0.05;
@@ -327,8 +324,6 @@ void main() {
     // bright once they are a rail; quieter while they are loose pieces crossing one another
     float rail_ = smoothstep(15.2, 16.0, uU) * (1.0 - smoothstep(17.6, 18.2, uU));
     solid *= mix(0.3, 1.0, rail_);
-    // and a little low while the rails slide across, which is when they could strobe
-    solid *= 1.0 - 0.5 * smoothstep(17.1, 17.6, uU) * (1.0 - smoothstep(18.7, 19.2, uU));
     col = mix(col, solid, vPacket);
   }
 
