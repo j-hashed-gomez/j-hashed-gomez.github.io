@@ -72,12 +72,12 @@ export function waveAt(u, p) {
 // The load as a function of the decision: when each thing happens, in seconds of the scene.
 export function plan(at, level) {
   const ok = tapeLoads(level) === 1;
-  const first = { sync: at + 0.3, data: at + 0.55, end: Math.min(at + 5.2, HOLD - 0.4) };
+  const first = { sync: at + 0.3, data: at + 0.55, end: Math.min(at + 3.5, HOLD - 0.4) };
   if (ok) return { ok, at, level, first, fail: null, rewind: null, second: null };
   const fail = at + 1.9;
   const rewind = fail + 1.7;
   const data = rewind + 0.95;
-  return { ok, at, level, first: { ...first, end: fail }, fail, rewind, second: { sync: data - 0.25, data, end: Math.max(data + 0.8, Math.min(data + 4, HOLD - 0.1)) } };
+  return { ok, at, level, first: { ...first, end: fail }, fail, rewind, second: { sync: data - 0.25, data, end: Math.max(data + 0.8, Math.min(data + 2.6, HOLD - 0.1)) } };
 }
 
 // Everything that changes on screen and in the loudspeaker at second u. `decided` is the
