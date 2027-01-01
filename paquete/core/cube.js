@@ -418,10 +418,12 @@ export function createCube() {
     group,
     // The panes of the layout being shown (the body last), for framing and labels.
     panes: () => layout[showing]?.panes ?? [],
+    // how the packet stands, as seen by the camera of the last update
+    turn: () => shell.quaternion.clone(),
     // split: 0..1, the shell parted to let something out. sealed: 0..1, dark opaque glass.
     // scan: [world y, strength] of a
     // plane of light crossing it.
-    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera, split = 0, scan = null, sealed = 0 }) {
+    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera, split = 0, scan = null, sealed = 0, pose = 0, turn }) {
       load(0, from, portrait, style);
       load(1, to, portrait, style);
       shared.tBg.value = background;
@@ -442,6 +444,8 @@ export function createCube() {
       // parted, it stops turning and shows its mouth to the viewer
       if (split > 0) spin.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0.55, 0)), clamp(split * 2));
       shell.quaternion.copy(inverse.copy(group.quaternion).invert()).multiply(spin);
+      // pose, 0..1: it turns, as seen from here, to stand as it does in the first picture
+      if (pose > 0 && turn) shell.quaternion.slerp(turn, pose);
       shared.uSplit.value = split * 0.72;
       shared.uScanK.value = scan ? scan[1] : 0;
       shared.uSealed.value = sealed;

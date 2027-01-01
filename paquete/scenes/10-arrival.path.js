@@ -46,27 +46,25 @@ export function frameAt(s, tall) {
   return { p, u: [ux, 0, uz], v: [vx, 0, vz] };
 }
 
-// What the visitor did, as the packet model tells it. Only what really put an extra frame
-// on the wire (or made one wait) ties a knot.
-export function knotsOf(history = {}) {
-  const value = {};
-  for (const [key, d] of Object.entries(history)) value[key.replace(/\d+$/, '')] = d.value;
+// What the visitor did, as the packet model keeps it at the end (packetAt(9).record): a
+// layer clicked too late to count is not in it. Only what really put an extra frame on the
+// wire (or made one wait) ties a knot.
+export function knotsOf(record = {}) {
+  const value = record;
   const carried = model.TRUNK_VLANS ?? [10, 20];
   const loads = model.tapeLoads ?? ((v) => (v >= 42 && v <= 78 ? 1 : 2));
   const knots = [];
   const add = (era, id) => knots.push({ era, id, s: era + 0.43 });
-  if (value.volume !== undefined && loads(value.volume) > 1) add(0, 'tape');
+  if (value.volume != null && loads(value.volume) > 1) add(0, 'tape');
   if (value.prio === 3) add(1, 'wait');
   add(2, 'greylist'); // the first delivery is always refused with a 451
-  if (value.vlan !== undefined && value.vlan !== null && !carried.includes(value.vlan)) add(3, 'vlan');
+  if (value.vlan != null && !carried.includes(value.vlan)) add(3, 'vlan');
   if (value.dport === 23) add(4, 'port');
-  if (value.place !== undefined) {
-    let placed = 0, wrong = 0;
-    for (const d of String(value.place)) { if (Number(d) === placed + 1) placed++; else wrong++; }
-    if (wrong) add(6, 'build');
-  }
+  let placed = 0, wrong = 0;
+  for (const id of value.picks ?? []) { if (id === placed + 1) placed++; else wrong++; }
+  if (wrong) add(6, 'build');
   if (value.replica === 1) add(7, 'replica');
-  if (value.share !== undefined && value.share !== 6) add(8, 'queue');
+  if (value.share != null && value.share !== 6) add(8, 'queue');
   return knots.map((k) => ({ ...k, value }));
 }
 

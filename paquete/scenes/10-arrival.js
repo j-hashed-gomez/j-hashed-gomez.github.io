@@ -156,43 +156,47 @@ export default function createScene(ctx) {
     return { ...frameUp(subjects(reached), { az, el, fov, rect, height: room.height }), fov, rect };
   }
 
-  // The way back ends in a window at the far end of the 1986 tunnel, exactly as wide and high
-  // as the screen when the camera stops: what it shows is the real first picture of the piece.
-  function windowOf(aspect) {
+  // The way back. High over the road past every era, newest first; then down to the axis of the
+  // 1986 tunnel before its mouth, and straight in, inside the arches all the way.
+  function tunnel() {
     const [W, K] = SCALE(tall);
     const f = frameAt(0, tall);
-    const h = Math.min(11, 15 / aspect);
-    const along = -21 * W * K;
+    // a: along the axis from the middle of the tunnel, towards the road it came by
+    const axis = (a, h) => [f.p[0] + f.u[0] * a, GROUND + h, f.p[2] + f.u[2] * a];
     return {
-      h, u: f.u,
-      at: [f.p[0] + f.u[0] * along, GROUND + 6.5 * K, f.p[2] + f.u[2] * along],
-      near: h / (2 * Math.tan((50 * D2R) / 2)), // where the camera stops in front of it
+      axis, v: f.v,
+      mouth: 16 * W * K, far: -16 * W * K, // the first and the last arch
+      half: 5.9 * K, high: 12.8 * K, mid: 6.4 * K, // inside an arch
     };
   }
 
-  // High over the road past every era, newest first, then level into the tunnel.
-  function wayBack(p, aspect) {
+  function wayBack(p) {
     // an even pace, eased only at its ends: no stretch is rushed
-  const q = clamp(p / 0.74);
-  const s = lerp(9.3, 1.3, lerp(q, ease(q), 0.45));
+    const q = clamp(p / 0.6);
+    const s = lerp(9.3, 2.0, lerp(q, ease(q), 0.45));
     const here = frameAt(s, tall), ahead = baseAt(Math.max(0, s - 0.75), tall);
-    const aside = tall ? 6 : 13, high = tall ? 60 : 32;
+    const aside = tall ? 5 : 13, high = tall ? 60 : 32;
     const over = {
       position: [here.p[0] + here.v[0] * aside, GROUND + high, here.p[2] + here.v[2] * aside],
       target: [ahead[0], GROUND + 3, ahead[2]],
     };
-    const win = windowOf(aspect);
-    const far = lerp(68, win.near, ease(clamp((p - 0.6) / 0.4)));
-    // high until the mouth of the tunnel, over what stands beyond it, and only then down to its axis
-    const [W, K] = SCALE(tall);
-    const mouth = 37 * W * K;
+    const t = tunnel();
+    const end = t.far + (tall ? 17 : 15);
+    // not a long look at the tunnel from outside: quickly up to it, and gently once inside
+    const near = clamp((p - 0.42) / 0.58);
+    const a = lerp(t.mouth + 50, end, lerp(near, ease(near), 0.35));
+    // level and on the axis from just before the mouth
+    const out = smooth(t.mouth + 13, t.mouth + 34, a);
     const level = {
-      position: [win.at[0] + win.u[0] * far, lerp(win.at[1], GROUND + (tall ? 46 : 32), smooth(mouth * 0.96, mouth * 1.25, far)), win.at[2] + win.u[2] * far],
-      target: win.at,
+      position: t.axis(a, lerp(t.mid, high, out)),
+      target: t.axis(t.far, t.mid),
     };
-    const m = smooth(0.52, 0.8, p);
+    level.position[0] += t.v[0] * aside * 0.5 * out;
+    level.position[2] += t.v[2] * aside * 0.5 * out;
+    const m = smooth(0.4, 0.58, p);
     const mix = (key) => over[key].map((v, n) => lerp(v, level[key][n], m));
-    return { position: mix('position'), target: mix('target'), fov: lerp(46, 50, m), s };
+    // (the era named: the flight's own, and then the one it is heading into)
+    return { position: mix('position'), target: mix('target'), fov: lerp(46, 50, m), s: lerp(s, 0.35, smooth(0.52, 0.68, p)) };
   }
 
   function direct(frame, u, opts) {
@@ -208,7 +212,7 @@ export default function createScene(ctx) {
     let dx = W / 2 - (mine.rect.x + mine.rect.w / 2), dy = H / 2 - (mine.rect.y + mine.rect.h / 2);
 
     if (opts.rewind > 0) {
-      const back = wayBack(opts.rewind, W / H);
+      const back = wayBack(opts.rewind);
       const k = smooth(0, 0.22, opts.rewind);
       position = position.map((v, n) => lerp(v, back.position[n] + anchor[n], k));
       target = target.map((v, n) => lerp(v, back.target[n] + anchor[n], k));
@@ -238,6 +242,43 @@ export default function createScene(ctx) {
     // from the frame the engine keeps for its own shot
     camera.setViewOffset(W, H, lerp(-shot.x * W / 2, dx, weight), lerp(shot.y * H / 2, dy, weight), W, H);
     camera.updateProjectionMatrix();
+  }
+
+  // The window into the real first picture: inside the last arch, soft edged, widening to the
+  // whole screen at the end. Also where the packet has to be so that the picture's own takes over.
+  function lookThrough(camera, room, rewind, opening) {
+    const W = room.width, H = room.height;
+    const t = tunnel();
+    camera.updateMatrixWorld();
+    const centre = project(camera, t.axis(t.far, t.mid), room);
+    const top = project(camera, t.axis(t.far, t.high), room);
+    const [f0, fv] = [t.axis(t.far, t.mid), t.v];
+    const side = project(camera, [f0[0] + fv[0] * t.half, f0[1], f0[2] + fv[2] * t.half], room);
+    if (!centre || !top || !side) return { x: W / 2, y: H / 2, scale: 0.05, opacity: 0, mask: null, cube: null };
+    const rx = Math.max(8, Math.hypot(side[0] - centre[0], side[1] - centre[1]));
+    const ry = Math.max(8, Math.hypot(top[0] - centre[0], top[1] - centre[1]), (rx * H * 0.6) / W);
+    const grow = smooth(0.82, 0.975, rewind);
+    const cover = Math.min(1, Math.max(rx / (W / 2), ry / (H / 2)) * 1.1);
+    const scale = lerp(cover, 1, grow);
+    const x = lerp(centre[0], W / 2, grow), y = lerp(centre[1], H / 2, grow);
+    // an oval that ends up with its solid part past the corners of the screen
+    const mask = rewind >= 0.99 ? null
+      : { x, y, rx: lerp(rx * 1.15, W * 1.25, grow), ry: lerp(ry * 1.15, H * 1.25, grow) };
+    let cube = null;
+    if (opening) {
+      // its place in the picture, as the window shows the picture, and from there into the world
+      const sx = x + opening.x * scale * (W / 2), sy = y - opening.y * scale * (H / 2);
+      const depth = tall ? 30 : 18;
+      vec.set((sx / W) * 2 - 1, 1 - (sy / H) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      vec.multiplyScalar(depth / vec.dot(forward)).add(camera.position);
+      cube = {
+        at: [vec.x - anchor[0], vec.y - anchor[1], vec.z - anchor[2]],
+        scale: opening.size * scale * depth * Math.tan((camera.fov * D2R) / 2),
+      };
+    }
+    // and the packet turns into the one of the picture before the picture shows
+    return { x, y, scale, opacity: smooth(0.72, 0.84, rewind), mask, cube, pose: smooth(0.46, 0.7, rewind) };
   }
 
   const project = (camera, p, room) => {
@@ -272,11 +313,11 @@ export default function createScene(ctx) {
   // On the way back the era under the eye is named, large, one at a time.
   function passing(room, rewind, calm) {
     if (calm || rewind <= 0) return [];
-    const { s } = wayBack(rewind, room.width / room.height);
+    const { s } = wayBack(rewind);
     const i = clamp(Math.round(s - 0.35), 0, 9);
     const gap = Math.abs(s - 0.35 - i);
     return [{ key: 'way', cls: 'way', required: true, title: String(STAGES[i].year), sub: STAGES[i].place, color: i === 9 ? '#dbe9ff' : `#${ERA_COLORS[i]}`,
-      x: room.width / 2, y: room.bottom - (room.height <= 560 ? 40 : 90), opacity: smooth(0.52, 0.4, gap) * smooth(0.08, 0.18, rewind) * (1 - smooth(0.7, 0.8, rewind)) }];
+      x: room.width / 2, y: room.bottom - (room.height <= 560 ? 40 : 90), opacity: smooth(0.52, 0.4, gap) * smooth(0.08, 0.18, rewind) * (1 - smooth(0.72, 0.8, rewind)) }];
   }
 
   // The job card, where the engine has laid it.
@@ -309,7 +350,7 @@ export default function createScene(ctx) {
       const after = frame.after ?? 0;
       history = frame.history ?? {};
       less = !!calm;
-      const knots = knotsOf(history);
+      const knots = knotsOf(ctx.packetAt(9, frame.choices).record);
       dress(knots);
       const onStage = u >= TAKE;
       const decision = frame.decision;
@@ -361,6 +402,7 @@ export default function createScene(ctx) {
         own.uShow.value = smooth(STIR, STIR + 1.1, u);
         own.uAnswered.value = since === null ? 0 : smooth(ANSWER - 0.3, ANSWER + 0.6, since);
         own.uBack.value = anchor[1] + GROUND;
+        own.uNear.value = smooth(0, 0.2, travelled);
         own.uWidth.value = lerp(0.24, tall ? 0.5 : 0.46, smooth(3, 9, u)) * (1 - 0.4 * travelled);
       }
 
@@ -374,15 +416,21 @@ export default function createScene(ctx) {
         // the answer arrives: one swell, no flash
         if (since !== null && !calm && since > ANSWER) scale *= 1 + 0.22 * Math.exp(-(since - ANSWER) * 3) * smooth(ANSWER, ANSWER + 0.15, since);
         let cube = [CUBE_HOME[0], (scale - 1) * 1.25, CUBE_HOME[2]];
+        const open = rewind > 0 && !calm ? lookThrough(camera, room, rewind, frame.opening) : null;
         if (travelled > 0) {
-          const back = wayBack(travelled, room.width / room.height);
+          const back = wayBack(travelled);
           const dir = back.target.map((v, n) => v - back.position[n]);
           const len = Math.hypot(...dir) || 1;
           const ahead = back.position.map((v, n) => v + (dir[n] / len) * (tall ? 30 : 18));
           const k = smooth(0, 0.22, travelled);
           cube = cube.map((v, n) => lerp(v, ahead[n], k));
-          // it goes ahead into the window; the first picture has its own
-          scale = lerp(scale, 1, k) * (1 - smooth(0.6, 0.74, travelled));
+          scale = lerp(scale, 1, k);
+          // and goes to where the first picture has it, as large as it has it there
+          if (open?.cube) {
+            const into = smooth(0.52, 0.7, travelled);
+            cube = cube.map((v, n) => lerp(v, open.cube.at[n], into));
+            scale = lerp(scale, open.cube.scale, into);
+          }
         }
         const home = pointAt(stageCoord(t));
         // it eases from where the path has it to its place at the end of the road
@@ -390,14 +438,7 @@ export default function createScene(ctx) {
         nudge = cube.map((v, n) => (v + anchor[n] - home[n]) * settle);
         camera.updateMatrixWorld();
 
-        if (rewind > 0 && calm) portal = { x: room.width / 2, y: room.height / 2, scale: 1, opacity: ease(rewind) };
-        else if (rewind > 0) {
-          const win = windowOf(room.width / room.height);
-          const at = project(camera, win.at, room);
-          vec.set(win.at[0] + anchor[0], win.at[1] + anchor[1], win.at[2] + anchor[2]).applyMatrix4(camera.matrixWorldInverse);
-          if (at && vec.z < 0) portal = { x: at[0], y: at[1], scale: win.near / -vec.z, opacity: smooth(0.72, 0.82, rewind) };
-        }
-
+        if (rewind > 0) portal = calm ? { x: room.width / 2, y: room.height / 2, scale: 1, opacity: ease(rewind), mask: null } : open;
         const fade = 1 - smooth(0, 0.12, travelled);
         const gone = calm ? 1 - smooth(0, 0.4, rewind) : 1;
         const hinting = since === null && u >= CUE_FROM && u < AUTO;

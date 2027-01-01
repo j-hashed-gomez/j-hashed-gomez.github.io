@@ -575,7 +575,7 @@ void main() {
 const THREAD_FRAG = /* glsl */`
 precision highp float;
 uniform vec3 uEra[11];
-uniform float uFront, uTime, uPulse, uAnswered, uMirror, uShow, uBack, uMoving, uShine, uDusk;
+uniform float uFront, uTime, uPulse, uAnswered, uMirror, uShow, uBack, uMoving, uShine, uDusk, uNear;
 varying float vS, vD;
 varying vec3 vN, vV, vW;
 void main() {
@@ -594,7 +594,9 @@ void main() {
   col *= (uMirror > 0.5 ? uShine : 1.0) * (1.0 - 0.38 * uMoving) * (1.0 - 0.25 * uDusk);
   col *= vS > 9.0 ? ahead * (0.35 + 0.65 * step(0.45, fract(vD * 0.22 - uTime * 0.1))) : 1.0;
   if (uMirror > 0.5) col *= 0.3 * exp(-max(0.0, uBack - vW.y) / 6.0);
-  gl_FragColor = vec4(col, uShow);
+  // on the way back the road gives way where it comes close: no stroke of light across the lens
+  float near = 1.0 - uNear * (1.0 - smoothstep(16.0, 40.0, length(vV)));
+  gl_FragColor = vec4(col, uShow * near);
 }`;
 
 const GROUND_FRAG = /* glsl */`
@@ -747,7 +749,7 @@ export function createArt(THREE, { tall, vertical, bytes, knots, received }) {
   tube.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   tube.setAttribute('aS', new THREE.BufferAttribute(aS, 1));
   tube.setAttribute('aD', new THREE.BufferAttribute(aD, 1));
-  const threadOwn = { ...shared, uWidth: { value: 0.42 }, uMirror: { value: 0 }, uShow: { value: 0 }, uAnswered: { value: 0 }, uBack: { value: 0 } };
+  const threadOwn = { ...shared, uWidth: { value: 0.42 }, uMirror: { value: 0 }, uShow: { value: 0 }, uAnswered: { value: 0 }, uBack: { value: 0 }, uNear: { value: 0 } };
   const threadMesh = (mirrorValue) => {
     const mesh = new THREE.Mesh(tube, new THREE.ShaderMaterial({ vertexShader: THREAD_VERT, fragmentShader: THREAD_FRAG,
       uniforms: { ...threadOwn, uMirror: { value: mirrorValue } }, side: THREE.DoubleSide, transparent: true }));

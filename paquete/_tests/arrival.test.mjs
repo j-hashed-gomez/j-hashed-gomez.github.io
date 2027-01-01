@@ -11,6 +11,7 @@ import { frameUp, frontAt, answerAt, CARD, ANSWER, AUTO, CUE_FROM, OPENS, BACK }
 import { READY, downloadCapture } from '../scenes/10-arrival.capture.js';
 import { checksum, packetAt } from '../core/packet.js';
 import { STAGES } from '../core/timeline.js';
+import { cardAt } from '../core/ui.js';
 
 const window = {};
 new Function('window', fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', 'resume-data.js'), 'utf8'))(window);
@@ -53,20 +54,23 @@ test('the response goes on the wire in order, whole, with correct checksums', ()
   assert.deepEqual(sent, httpResponse(data, 'es').bytes);
 });
 
-const did = (o) => Object.fromEntries(Object.entries(o).map(([k, value], i) => [k, { value, at: i }]));
+// what the packet in hand at the end records of these choices
+const did = (choices) => packetAt(9, choices).record;
 
 test('what the visitor did shows as knots, and nothing they did not do', () => {
   const ids = (h) => knotsOf(h).map((k) => k.id);
   assert.deepEqual(ids({}), ['greylist']); // the 451 always happens
-  assert.deepEqual(ids(did({ volume1: 90, prio2: 3, vlan4: 30, dport5: 23, place7: 21345, replica8: 1, share9: 2 })),
+  assert.deepEqual(ids(did({ volume: 90, prio: 3, vlan: 30, dport: 23, place: { value: 21345, at: 5 }, replica: 1, share: 2 })),
     ['tape', 'wait', 'greylist', 'vlan', 'port', 'build', 'replica', 'queue']);
-  assert.deepEqual(ids(did({ volume1: 60, prio2: 1, vlan4: 10, dport5: 443, place7: 12345, replica8: 2, share9: 6 })), ['greylist']);
+  assert.deepEqual(ids(did({ volume: 60, prio: 1, vlan: 10, dport: 443, place: { value: 12345, at: 5 }, replica: 2, share: 6 })), ['greylist']);
+  // a wrong layer clicked when there is no longer time to try it leaves no trace
+  assert.deepEqual(ids(did({ place: { value: 5, at: 9.2 } })), ['greylist']);
 });
 
 test('the road is one line, in the order of the years, that loops only where there is a knot', () => {
   for (const tall of [false, true]) {
     const plain = thread(tall, []);
-    const knotted = thread(tall, knotsOf(did({ dport5: 23 })));
+    const knotted = thread(tall, knotsOf(did({ dport: 23 })));
     assert.ok(knotted.length > thread(tall, knotsOf({})).length);
     for (const line of [plain, knotted]) {
       for (let i = 1; i < line.length; i++) {
@@ -145,4 +149,19 @@ test('the job card is whole for at least five seconds and gone before you can ac
   // the engine fades it in over 0.8 s and out over 0.6 s (core/ui.js)
   assert.ok((CARD[1] - 0.6) - (CARD[0] + 0.8) >= 5);
   assert.ok(CARD[1] < CUE_FROM);
+});
+
+test('a scene moves only its own job card', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    // moved or not, what is asked for is what this stage's scene said
+    assert.deepEqual(cardAt(i, 5, undefined), cardAt(i, 5));
+    const own = cardAt(i, 5, [4, 12]);
+    assert.equal(own.i, i);
+    assert.equal(own.v, 1);
+  }
+  // and the engine takes a card window from the scene on the current stage alone
+  const main = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'main.js'), 'utf8');
+  const given = main.split('\n').filter((line) => /\bat\.card\s*=/.test(line));
+  assert.ok(given.length > 0);
+  for (const line of given) assert.match(line, /j === i/, line.trim());
 });
