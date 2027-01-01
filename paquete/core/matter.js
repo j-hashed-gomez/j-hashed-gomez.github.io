@@ -77,13 +77,14 @@ void main() {
   float order = aSeed.x, spread = 0.7;
 
   if (g == 0) {
-    // pixels gain depth, turn phosphor and stack, from the floor up, into columns
-    float side = aSeed.z < 0.5 ? -1.0 : 1.0;
+    // pixels gain depth, turn phosphor and stack, from the floor up, into columns: each keeps
+    // to its own side and its own height, so no two paths cross
+    float side = pa.x < A.x ? -1.0 : 1.0;
     float col = floor(fract(aSeed.z * 7.31) * 2.0);
     float row = floor(aSeed.y * 15.0);
-    float level = floor(aSeed.x * 14.0);
+    float level = floor(clamp((pa.y - A.y + 7.0) / 14.0, 0.0, 0.999) * 14.0);
     W = vec3(B.x + side * (4.8 + col * 2.6), B.y - 4.6 + level * 0.66, B.z + 34.0 - row * 3.4);
-    Ws = vec3(1.3, 0.6, 3.1);
+    Ws = vec3(0.6, 0.5, 2.4);
     tint = vec3(0.022, 0.24, 0.072) * (0.7 + 0.6 * step(0.5, fract(level * 0.5))); glow = 0.25;
     order = level / 14.0 * 0.9 + aSeed.y * 0.1; spread = 0.3;
   } else if (g == 1) {
@@ -206,6 +207,8 @@ void main() {
     if (l < 3.2) p = uCube + d / max(l, 0.001) * mix(l, 3.2, mid);
     s *= mix(1.0, smoothstep(1.5, 8.0, distance(p, cameraPosition)), mid);
   }
+  // the first scene builds the next room out of its own blocks, so none of these are shown there
+  if (uGrammar == 0) s *= 0.0;
   c.rgb *= 1.0 - mid * 0.35 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
   // beams that start to travel go dim first, and with less movement stay dimmer
   if (uMotionA == 4) c *= 1.0 - (g < 0 ? 0.82 : 0.6) * smoothstep(0.0, 0.14, uMix) * (1.0 - smoothstep(0.8, 1.0, uMix));

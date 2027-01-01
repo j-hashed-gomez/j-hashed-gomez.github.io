@@ -192,7 +192,8 @@ export function createUI({ data, on, touch }) {
     const until = at.card?.[1] ?? (i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4);
     const has = !failed && card(i);
     return {
-      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
+      // the headline and its line go first; the controls and the notice stay on as a strip
+      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(5.8, 6.4, t) },
       card: {
         v: has ? smooth(from, from + 0.8, u) * (1 - smooth(until - 0.6, until, u)) : 0,
         k: has ? smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)) : 0,
@@ -210,7 +211,7 @@ export function createUI({ data, on, touch }) {
     // a hint that is not acted on goes away before the card or the next world; it does not nag
     const next = card > start ? card - 1.1 : at.dur - OUT - 0.2;
     const end = Math.min(action.auto, start + 4.6, next);
-    const clear = 1 - timing(at, false).intro.v;
+    const clear = 1 - timing(at, false).intro.strip;
     $('hint').classList.toggle('high', !!action.high);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
@@ -271,8 +272,10 @@ export function createUI({ data, on, touch }) {
       $('where-place').textContent = stage.place;
 
       const when = timing(at, failed);
-      const intro = when.intro.v;
-      show($('intro'), intro);
+      const { v, strip } = when.intro;
+      show($('intro'), strip);
+      for (const node of [$('intro').querySelector('h1'), $('intro-you')]) node.style.opacity = v;
+      $('intro').classList.toggle('strip', v < 0.01);
       show($('card'), when.card.v);
       $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
 
