@@ -92,7 +92,7 @@ export default function createScene(ctx) {
       }
       // back into the aisle to see it answer, then on, slowly, down the path
       // (and is there before the change starts running down it)
-      const back = calm ? smooth(T.wave - 1.4, T.wave + 0.6, tau) : smooth(T.wave - 0.85, T.wave + 0.1, tau);
+      const back = calm ? smooth(T.wave - 1.4, T.wave, tau) : smooth(T.wave - 0.85, T.wave + 0.1, tau);
       const on = calm ? 0 : smooth(T.wave + 0.8, T.wave + 5.2, tau);
       const after = flat(RIGS[kind].after), later = flat(RIGS[kind].later);
       for (let i = 0; i < 7; i++) v[i] = lerp(v[i], lerp(after[i], later[i], on), back);

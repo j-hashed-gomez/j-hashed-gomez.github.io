@@ -472,7 +472,7 @@ export function createSwitch(THREE, { shared, tall }) {
         const [x0, y0] = slots[i];
         let x = x0, y = y0, z = 0.3, turn = 0;
         // each tile rises out of the face on its own beat
-        const born = clamp(appear * 1.6 - (i / COUNT) * 0.6);
+        const born = calm ? appear : clamp(appear * 1.6 - (i / COUNT) * 0.6); // calm: all at once
         let k = smooth(0, 1, born) * back;
         let byte = isTag ? full[i] : i < 12 ? bare[i] : bare[i - 4];
         let light = 1;
@@ -489,10 +489,12 @@ export function createSwitch(THREE, { shared, tall }) {
             light = 1 + Math.max(0, 1 - Math.abs(tagged - CLAMP) / 0.5) * 0.6;
           }
         } else y += jolt * (i < 12 ? 1 : -1);
-        y += (1 - k) * -0.25;
-        z -= (1 - k) * 0.2;
+        if (!calm) { y += (1 - k) * -0.25; z -= (1 - k) * 0.2; }
         const pull = Math.max(sent, lost);
-        if (pull > 0) {
+        if (pull > 0 && calm) {
+          // reduced motion: it goes out where it sits
+          k *= 1 - smooth(0, 1, pull);
+        } else if (pull > 0) {
           // out through the uplink; or, refused, stopped there and gone dark
           const own = clamp(pull * 1.5 - ((17 - i) / COUNT) * 0.5);
           const e = own * own * (3 - 2 * own);
