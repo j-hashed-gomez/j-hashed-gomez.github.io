@@ -21,7 +21,8 @@ The object you return (all members optional)
                      surge is the colour split of the lens as this world turns into the next
   style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
   cue                the single action: { id, hint, from, auto, hold?, value?, quiet?, strict?,
-                     hintFrom?, again? }
+                     hintFrom?, again?, still? }
+                       still  the scene has framed itself round the hint: no re-framing for it
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
                        strict  acting before `from` is ignored
@@ -30,9 +31,12 @@ The object you return (all members optional)
                        again(decision, u)  true if the visitor may act once more; the decision
                              then keeps every attempt in decision.tries (in the URL, repeat
                              the key: d=retry3:1@6,retry3:1@8)
+  covers             true if the scene draws what the stage before hands over: that one is then
+                     given frame.covered and may stop drawing it; update may return covers:true
+                     to hide the shared matter while it is still the one coming in
                        auto  seconds when it happens by itself (Infinity: only by hand)
                        aside  on a narrow screen on its side, a high hint goes to the left
-                       hint  'open', 'unfold', 'strike', 'retry' or 'vlan' (texts in core/i18n.js),
+                       hint  the name of a text in core/i18n.js ('open', 'retry', 'place'...: <hint>Hint),
                              or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
@@ -40,7 +44,7 @@ The object you return (all members optional)
                      (what it hands over); a scene may return the same form for both
   enter()            it has just come on screen
   update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
-                     matter: false, scale: 1, squash: [width, height], split: 0..1,
+                     matter: false, scale: 1, squash: [width, height, depth?], split: 0..1,
                      scan: [y, strength], sealed: 0..1, bytes: [...], card: [from, until] }:
                      sealed makes the glass dark and opaque, its bytes brighter; cube moves the
                      protagonist from its place, scale shrinks it, squash flattens it on screen,
@@ -56,18 +60,36 @@ The object you return (all members optional)
   packet()           after update, optional: the packet in hand, if not packetAt(stage)
                      (a retransmission, say); same shape as packetAt
   leave()            off screen but still loaded: hide anything drawn outside group
+                     Also: staged: true means the scene frames the shot and draws the cube's
+                     path itself, so the engine neither composes words nor draws the tube
   sound(graph)       after update, for the current stage: { ctx, out } or null while sound is off
   action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
   transitionOut(frame, k)   k goes 0..1 while the next world is built
+  packet()           optional: the frame in hand, when it is not the stage's own
+  back               optional, last stage: seconds of its own way back to stage 1 on replay
+                     While it runs, update() may return portal: { x, y, scale, opacity,
+                     mask, pose }: a
+                     window on screen (centre, size against the whole screen) in which the
+                     engine shows the real first picture of the piece; at scale 1 it is
+                     pixel for pixel what the start draws next. Stage 1 needs nothing for this.
+                     mask: null or { x, y, rx, ry }, a soft oval that clips the window.
+                     pose: 0..1, the engine turns the packet in hand into the one of the
+                     first picture (bytes, colours, how it stands)
+                     If the last scene fails, scenes/10-arrival.plain.js shows the CV as text
   dispose()          drop references; geometries and materials in group are freed for you
 
 frame
   t, u, dur          time in the piece, seconds into this stage (below 0 while arriving), length
   mix                0..1 during a transition
   decision           null, or { value, at, by: 'visitor' | 'auto', tries? }
-  choices            what the visitor has chosen so far ({ volume, prio, vlan, dport }), in any stage
+  choices            what the visitor has chosen so far ({ volume, prio, vlan, dport, replica, share }), in any stage
   lang, calm, camera (a scene may move it, if it gives it back before the boundaries)
   quality, height    0..2, and the height in pixels of the render target
+  history            every decision of the visit, by key ('dport5': { value, at })
+  after              seconds played since the end of the piece (t stops there)
+  rewind             0..1 while the last scene goes back to the start, otherwise absent
+  opening            with rewind: where the packet is in the first picture, { x, y (-1..1),
+                     size, turn }
 
 Rules
   * update() must be a pure function of frame: no accumulation, no clocks. ?t= depends on it.
@@ -105,11 +127,64 @@ Handover from stage 6 to stage 7 (the services become the image layers)
   time       (t in the piece) services leave at 106.0-107.6, from the lowest frame up; all frames
              are laid by 109.35; they ride with the packet to stage 7's anchor, arriving at 111.1;
              the engine's matter takes over at 111.15 and stage 6's pieces are gone by 111.55
+  covered    stage 7 draws the frames itself from 109.35 (same places, same ride), closed up
+             into solid plates; stage 6 stops drawing them when frame.covered is set
   A stage 7 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.layers (stage 6 builds its 'out' form from it) and LAYERS in 06-monolith.layout.js.
 
+What stage 8 receives from stage 7 (the image layers become the city)
+  Stage 8 owns the city: its buildings are those of scenes/08-city.layout.js, and its
+  matter('in') raises them as dark blocks. It draws its own city over them from 1.18 to 1.52 s
+  into the stage (t 127.18-127.52) and hides the shared matter at 127.55. Its sky and wet ground
+  fade in from t 124.4 to 127.0, and its camera takes over from the shared path from t 124.5.
+  Stage 7 brings the blocks itself and keeps the shared matter hidden (matter:false): its layers
+  come apart from t 122.65 into blocks that fly to exactly those boxes (from the same layout, a
+  hair inside them): the trio's floors are set down one on another, the other blocks rise in
+  three storeys, each falling on the last (a second draw of the same instances). Once landed
+  they are lit with the same windows as stage 8 paints; all stand before 127.0, they are drawn
+  until stage 8's city has covered them, and gone at 127.6. If stage 8 changes where or how big
+  its blocks are (buildings, blocks, trio) stage 7 follows by itself; if it changes how a
+  facade is lit (CITY_FRAG), copy the change to facade() in scenes/07-openshift.art.js.
+
+Handover from stage 8 to stage 9 (the city becomes the coordinated packets)
+  Stage 8 ends by building stage 9's own WORLDS.fleet form (scenes/worlds.js, seed 108) round
+  stage 9's anchor, so stage 9 receives it already in place and moving:
+  positions  five lanes at y = -2.3, x = (-2.6 -1.35 0 1.35 2.6) * (1.3 + max(0, -z) * 0.2)
+             from the anchor, z from -44 to 12; dashes under them at y = -2.55 to -2.6
+  sizes      16 packets a lane, each a 0.36 cube round a 0.13 core; 488 thin dashes a lane,
+             0.025 x 0.025 x 0.2-0.7
+  colours    lanes alternate teal 34f0c8 and violet 8a6bff (packet shells at 0.12 of it)
+  motion     'lanes': everything runs towards +z at 1.6-1.9 units a second of uTime (t, or
+             0.3 t with less movement), wrapping every 56, fading at both ends
+  time       (t in the piece) the towers come apart into pieces from 140.2, which file in
+             five lanes; from 143.0 the files part into clumps, and from 143.6 to 145.0 each
+             clump closes into one of the 80 packets; the engine's matter takes over at 145.45
+             and stage 8's pieces are gone by 145.2
+  A stage 9 that gives its own matter('in') must keep these boxes where they are, or change
+  WORLDS.fleet. fleetForm, laneAt, matterSeeds, packetsOf and lanesOf in scenes/08-city.js
+  read that form; if the order or sizes of its boxes change, check them (city.test.mjs does).
+
+What stage 9 does with what stage 8 hands over
+  The boxes of WORLDS.fleet are left where stage 8 puts them. The engine draws them until
+  t = 145.6, when stage 9 takes them over with a second shared-matter mesh (same shader, same
+  order, same seeds: scenes/09-fleet.braid.js) and returns matter:false from then on.
+
+Handover from stage 9 to stage 10 (the lanes become the road)
+  Stage 10 receives its matter('in'), WORLDS.line (scenes/worlds.js, seed 109), unchanged.
+  Stage 9 braids the five lanes it received into five rails and has every box exactly where
+  that form has it by 1.6 s into stage 10 (t = 160.6); its own drawing is gone by then. The
+  pieces are paired inside each quality cut (55%, 80%, 100%), so a lighter draw keeps the
+  same boxes at both ends. WORLDS.line can change, as long as both sides use the same one:
+  stage 9 builds it with the seed and ctx.vertical that stage 10 uses.
+  At t = 160.6 stage 10 returns matter:false and moves those same boxes itself into the road,
+  reading their positions, sizes and colours from the form.
+
+
 Reviewing (any mix of these)
   ?t=42.5  exact frozen instant     ?at=42.5  play from there     ?lang=es|en
-  ?d=open4:1@6,vlan:30,dport:23     ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
+  ?d=open4:1@6,vlan:30,dport:23   stage 7: d=place7:4@3.5 (layer picked, 1..5 from the
+                                 bottom, at seconds into the stage); repeat for more:
+                                 d=place7:2@3,place7:21@6 (every pick so far, one digit each)
+      ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
   ?fail=3  or  ?fail=3:update
   Tests, from the repository root: node --test paquete/_tests/*.test.mjs

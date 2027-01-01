@@ -146,6 +146,8 @@ function start() {
     look: [0, 0],
     hex: params.hex,
     landed: -1,
+    after: 0,
+    rewind: null,
   };
   state.landed = locate(state.t).i;
 
@@ -171,13 +173,17 @@ function start() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'volume' || name === 'vlan' || name === 'dport' || name === 'prio') out[name] = d.value;
+      if (name === 'volume' || name === 'vlan' || name === 'dport' || name === 'prio' || name === 'replica' || name === 'share') out[name] = d.value;
+      // the layers placed in the image and the retries: every attempt, so the whole decision
+      if (name === 'place' || name === 'retry') out[name] = d;
     }
     return out;
   }
 
   function glideTo(target) {
     target = clamp(target, 0, TOTAL);
+    state.after = 0;
+    state.rewind = null;
     if (frozen) { state.t = target; dirty = true; return; }
     const span = Math.abs(target - state.t);
     state.pending = 0;
@@ -188,6 +194,8 @@ function start() {
     scrub(seconds) {
       if (frozen) return glideTo(state.t + seconds);
       state.seek = null;
+      state.rewind = null;
+      if (seconds < 0) state.after = 0;
       state.pending = clamp(state.pending + seconds, -12, 12);
     },
     step(seconds) { glideTo((state.seek?.to ?? state.t) + seconds); },
@@ -220,7 +228,16 @@ function start() {
       ui.setLanguage(lang, audio.on);
       dirty = true;
     },
-    replay() { state.decisions = {}; glideTo(0); },
+    replay() {
+      const at = locate(state.t);
+      // a scene with a way back of its own takes it; otherwise the journey glides back
+      const length = !frozen && !state.rewind ? stages.scene(at.i)?.back : 0;
+      // a jump or a step still under way would bring the visitor back to the end
+      state.seek = null;
+      state.pending = 0;
+      if (length) { state.rewind = { age: 0, length }; stages.ensure(0); }
+      else if (!state.rewind) { state.decisions = {}; glideTo(0); }
+    },
   };
   const ui = createUI({ data, on, touch });
   ui.setLanguage(lang, false);
@@ -350,11 +367,17 @@ function start() {
     framing = { id: words?.id ?? null, words: words?.box ?? null, top, size, open, line: pull > 0 };
   }
 
+  // a scene is asking for the first picture (on its way back, played or frozen)
+  let looking = false;
+  const stale = () => !(still?.width === canvas.width && still.height === canvas.height && still.dataset.lang === lang);
   function draw() {
     const at = locate(state.t);
     const { i, u, from, to, mix } = at;
 
     const wanted = new Set([from, to, i]);
+    if (state.rewind || looking) wanted.add(0);
+    // looking ahead at the start must not let go of what is on screen
+    if (peeking) for (const j of stages.held()) wanted.add(j);
     if (i + 1 < STAGES.length) wanted.add(i + 1);
     stages.keep(wanted);
 
@@ -396,6 +419,8 @@ function start() {
     let scan = null;
     let sealed = 0;
     const lights = []; // where scenes light their world from the packet
+    let staged = false;
+    let portal = null;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
@@ -404,8 +429,14 @@ function start() {
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height };
+        decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height,
+        // the scene coming in may draw what this one hands over, before the hand-over is done
+        covered: j === from && from !== to && !!stages.scene(to)?.covers,
+        // what the visitor has done so far, how long the piece has rested at its end, and how far back it has gone
+        opening: still?.opening, history: { ...params.decisions, ...state.decisions }, after: state.after, rewind: state.rewind ? clamp(state.rewind.age / state.rewind.length) : undefined };
       const out = stages.call(j, 'update', frame);
+      if (j === i) staged = out?.staged === true;
+      if (j === i) portal = out?.portal ?? null;
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === i) shrink = out?.scale ?? 1;
@@ -415,6 +446,8 @@ function start() {
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; split = out.split ?? 0; scan = out.scan ?? null; sealed = out.sealed ?? 0; at.card = out.card; }
       // the scene on screen, or one still handing over, may draw the matter itself
       if ((j === i || (j === from && from !== to)) && out?.matter === false) showMatter = false;
+      // and the one coming in may already have drawn those very boxes itself
+      if (j === to && from !== to && out?.covers) showMatter = false;
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -426,7 +459,8 @@ function start() {
     cube.group.position.set(home[0], home[1] + Math.sin(time * 0.8) * 0.08, home[2]);
     if (nudge) cube.group.position.x += nudge[0], cube.group.position.y += nudge[1], cube.group.position.z += nudge[2];
     // Seen from far away it stays a bright point at the end of the line.
-    cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25) * shrink);
+    // a scene that frames its own view also sizes the packet in it
+    cube.group.scale.setScalar(staged ? shrink : lerp(1, 9, reveal) * (1 - unfold * 0.25) * shrink);
     const accent = hexOf(lookA.accent, lookB.accent, k);
     const mu = matter.uniforms;
     blend(lookA.key, lookB.key, k, mu.uKey.value);
@@ -443,14 +477,18 @@ function start() {
       const p = bytesOf(j);
       return rewritten[j] ? { ...p, bytes: rewritten[j] } : p;
     };
-    cube.update({ from: inCube(from), to: inCube(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
-      style: stages.scene(heading)?.style ?? 0, open, time,
+    // going back to the start, it is rewritten into the packet of 1986 and stands as it did then
+    const pose = portal?.pose ?? 0;
+    cube.update({ pose, turn: still?.opening.turn, from: inCube(from), to: inCube(pose ? 0 : to), mix: pose || (from === to ? 0 : mix), eraFrom: from, eraTo: pose ? 0 : to,
+      style: stages.scene(heading)?.style ?? 0, open, time: pose === 1 ? 0 : time,
       // half way between two colours it would turn grey: keep it saturated
-      tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
+      tint: blend(GLASS_TINT[from], pose ? GLASS_TINT[0] : GLASS_TINT[to], pose || k, tint).offsetHSL(0, 0.7 * surge, 0), t: pose === 1 ? 0 : at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera, split, scan, sealed });
     // a scene may flatten the cube against what it hits (width, height)
-    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
-    compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
+    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1], cube.group.scale.z *= squash[2] ?? 1;
+    const hint = ui.hintAt(at, { action, decision, failed: stages.failed(i) });
+    if (staged) framing = null;
+    else compose(at, size, shot, { open, unfold, hint });
     // from 1986 to 2006 the cube is kept in the frame, and what it lights moves with it
     const kept = keepInFrame(camera, cube.group.position.toArray(), at.t);
     cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
@@ -478,8 +516,8 @@ function start() {
     dust.uniforms.uTime.value = time;
     journey.uniforms.uReveal.value = reveal;
     journey.uniforms.uTime.value = time;
-    journey.mesh.visible = reveal > 0;
-    rings.update(reveal, camera);
+    journey.mesh.visible = reveal > 0 && !staged;
+    rings.update(staged ? 0 : reveal, camera);
 
     post.render(world, cube.scene, camera, {
       seed: Math.floor(at.t * 24) % 997,
@@ -488,7 +526,7 @@ function start() {
     });
 
     ui.update({
-      at, packet, panes: cube.panes(), open, unfold, action, decision, failed: stages.failed(i), reveal, heading,
+      at, packet, panes: cube.panes(), open, unfold, action, decision, failed: stages.failed(i), reveal: staged ? 0 : reveal, heading,
       project(what) {
         if (typeof what === 'number') projector.fromArray(journeyPoint(what, vertical));
         else {
@@ -501,12 +539,93 @@ function start() {
     });
     audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u, ownTape: scene?.ownTape });
     // a scene with sounds of its own plays them on the same output
-    stages.call(i, 'sound', audio.graph());
+    if (!peeking) {
+      looking = !!portal;
+      if (!portal) dropStill();
+      // once the start is there, copy it and draw this instant again with it
+      else if (stale() && stages.scene(0)) {
+        takeStill();
+        draw();
+        return;
+      }
+      stages.call(i, 'sound', audio.graph());
+      placeStill(portal);
+      lastWord(i);
+    }
+  }
+
+  // Whatever happens to the last scene, the answer is shown.
+  let plain = null;
+  function lastWord(i) {
+    const needed = i === STAGES.length - 1 && stages.failed(i);
+    if (!needed && !plain) return;
+    plain ??= import('./scenes/10-arrival.plain.js');
+    plain.then((m) => (needed ? m.showPlain(data, lang) : m.hidePlain())).catch((error) => console.error(error));
+  }
+
+  // The way back ends on the real first picture: it is drawn and copied in one go, never shown,
+  // and the scene places the copy in its window. At full size it is pixel for pixel what the
+  // start draws next, so there is no cut and no dissolve.
+  let still = null;
+  let peeking = false;
+  function takeStill() {
+    const kept = { t: state.t, rewind: state.rewind, decisions: state.decisions, after: state.after };
+    Object.assign(state, { t: 0, rewind: null, decisions: {}, after: 0 });
+    peeking = true;
+    // twice: the shot is framed against the words the draw before left on screen, and those of
+    // the end are not those of the opening
+    draw();
+    draw();
+    peeking = false;
+    still ??= document.createElement('canvas');
+    still.width = canvas.width;
+    still.height = canvas.height;
+    still.getContext('2d').drawImage(canvas, 0, 0);
+    still.dataset.lang = lang;
+    still.setAttribute('aria-hidden', 'true');
+    // where the packet is in it, and how large, so that a scene can bring its own there
+    camera.updateMatrixWorld();
+    const at = cube.group.position.clone().project(camera);
+    const depth = -cube.group.position.clone().applyMatrix4(camera.matrixWorldInverse).z;
+    still.opening = { x: at.x, y: at.y, size: cube.group.scale.x / (depth * Math.tan((camera.fov * Math.PI) / 360)),
+      turn: cube.turn() };
+    still.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
+    canvas.after(still);
+    Object.assign(state, kept);
+  }
+  function dropStill() {
+    still?.remove();
+    still = null;
+  }
+  // portal: { x, y (screen centre of the window), scale (1 = the whole screen), opacity,
+  //   mask: null or the soft oval { x, y, rx, ry } it is seen through, in screen pixels }
+  function placeStill(portal) {
+    if (!still) return;
+    const mask = portal?.mask;
+    let shape = 'none';
+    if (mask) {
+      // the oval is given on screen; the picture is scaled about its own middle
+      const s = portal.scale;
+      const mx = (mask.x - portal.x) / s + innerWidth / 2, my = (mask.y - portal.y) / s + innerHeight / 2;
+      shape = `radial-gradient(ellipse ${(mask.rx / s).toFixed(1)}px ${(mask.ry / s).toFixed(1)}px at ${mx.toFixed(1)}px ${my.toFixed(1)}px, #000 58%, transparent 100%)`;
+    }
+    still.style.maskImage = shape;
+    still.style.opacity = String(portal?.opacity ?? 0);
+    if (portal) still.style.transform = portal.scale === 1 && portal.x === innerWidth / 2 && portal.y === innerHeight / 2 ? 'none'
+      : `translate(${(portal.x - innerWidth / 2).toFixed(2)}px, ${(portal.y - innerHeight / 2).toFixed(2)}px) scale(${portal.scale.toFixed(5)})`;
+  }
+
+  function home() {
+    Object.assign(state, { decisions: {}, t: 0, after: 0, rewind: null, seek: null, pending: 0, landed: 0 });
+    draw();
+    // the words of the opening come up over the picture already there
+    document.getElementById('intro')?.animate([{ opacity: 0 }, {}], 900);
   }
 
   // ---------- loop ----------
   let last = null;
   let running = true;
+  let settled = false;
   function tick(now) {
     if (!running) return;
     requestAnimationFrame(tick);
@@ -515,7 +634,10 @@ function start() {
     adapt(last === null ? 0 : (now - last) / 1000);
     last = now;
     if (!frozen) {
-      if (state.seek) {
+      if (state.rewind) {
+        state.rewind.age += dt;
+        if (state.rewind.age >= state.rewind.length && (stages.scene(0) || stages.failed(0))) home();
+      } else if (state.seek) {
         const s = state.seek;
         s.age += dt;
         state.t = lerp(s.from, s.to, ease(s.age / s.length));
@@ -523,6 +645,7 @@ function start() {
       } else {
         const take = state.pending * (1 - Math.exp(-7 * dt));
         state.pending -= take;
+        if (state.t >= TOTAL && take >= 0) state.after += dt;
         state.t = clamp(state.t + dt + take, 0, TOTAL);
       }
       const at = locate(state.t);
@@ -544,8 +667,12 @@ function start() {
       document.body.classList.remove('booting');
       // Ready once what is on screen is really there.
       const at = locate(state.t);
-      if ([at.from, at.to].every((j) => stages.scene(j) || stages.failed(j))) document.body.dataset.ready = String(at.t.toFixed(2));
-      else dirty = true;
+      if ([at.from, at.to].every((j) => stages.scene(j) || stages.failed(j)) && !(looking && !still && !stages.failed(0))) {
+        // words are laid out against what the draw before left on screen: a frozen instant
+        // is drawn once more, so that it does not depend on how the load went
+        if (frozen && !settled) { settled = true; dirty = true; }
+        else document.body.dataset.ready = String(at.t.toFixed(2));
+      } else dirty = true;
     } catch (error) {
       console.error(error);
       running = false;
@@ -571,12 +698,25 @@ function start() {
       draw();
       document.body.classList.remove('booting');
     },
+    // how far back along its own way the last scene is (0..1), for checks
+    back(k) {
+      const length = stages.scene(STAGES.length - 1)?.back ?? 1;
+      state.rewind = k === null ? null : { age: k * length, length };
+      if (k !== null) stages.ensure(0);
+      draw();
+    },
     get t() { return state.t; },
     get held() { return stages.held(); },
     get memory() { return { ...renderer.info.memory }; },
     get level() { return level; },
     // the packet in hand, and every frame sent at a stage (a retransmission keeps both)
-    packet: () => stages.call(locate(state.t).i, 'packet') ?? packetAt(locate(state.t).i, choices()),
+    // (a scene's own packet in hand keeps what the model recorded along the way)
+    packet: () => {
+      const { i } = locate(state.t);
+      const model = packetAt(i, choices());
+      const own = stages.call(i, 'packet');
+      return own ? { ...(model.record && { record: model.record }), ...(model.image && { image: model.image }), ...own } : model;
+    },
     frames: (stage = locate(state.t).i) => framesAt(stage, choices()),
   };
 

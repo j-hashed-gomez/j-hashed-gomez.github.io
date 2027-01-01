@@ -35,3 +35,14 @@ test('every stage keeps the card times of its scene', () => {
   });
   assert.deepEqual(times, [[12, 16.8], [11.2, 14.8], [11.4, 16.8], [11.6, 15.6], [13.5, 18.4], [15.4, 19.8], [8, 13.8], [2.8, 10], [7, 12.8], [2.6, 7.8]]);
 });
+
+test('the room held for a card is given back little by little at the change from stage 7', async () => {
+  const fs = await import('node:fs');
+  // what the scene asks for ends early enough for the fade of the room to finish in the stage
+  const scene = fs.readFileSync(new URL('../scenes/07-openshift.js', import.meta.url), 'utf8');
+  const [, latest, until] = scene.match(/card: \[Math\.min\(run \+ 0\.7, ([\d.]+)\), ([\d.]+)\]/);
+  assert.ok(+until + 0.9 <= STAGES[6].dur + 1e-9);
+  let full = 0;
+  for (let n = 0; n < STAGES[6].dur * 100; n++) if (cardAt(6, n / 100, [+latest, +until]).v > 0.999) full += 0.01;
+  assert.ok(full >= 4, `${full.toFixed(2)} s`);
+});

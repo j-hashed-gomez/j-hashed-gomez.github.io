@@ -307,7 +307,8 @@ export default function createScene(ctx) {
       // straining against its own weight just before it goes
       const shake = !calm && !broken && tau > SECOND ? Math.pow(clamp((tau - SECOND) / (BURST - SECOND)), 3) * 0.07 : 0;
       art.block.position.set(BLOCK.centre[0] + Math.sin(tau * 71) * shake, BLOCK.centre[1], BLOCK.centre[2] + Math.sin(tau * 53) * shake);
-      art.pieces.visible = (arriving || broken) && U.uGone.value < 1;
+      // once the frames are built, stage 7 may draw them itself, closed up solid
+      art.pieces.visible = (arriving || broken) && U.uGone.value < 1 && !(frame.covered && u >= BUILT);
       art.mirror.visible = broken && quality > 0 && u < LEAVE;
       art.trails.visible = broken && quality > 0 && tb > ORDER && tb < SETTLED + 0.3;
       art.mist.visible = U.uPresence.value > 0;

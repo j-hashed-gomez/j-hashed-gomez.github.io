@@ -10,9 +10,21 @@ export function createInput(surface, on) {
     on.scrub(Math.max(-3, Math.min(3, delta * 0.012)));
   }, { passive: false });
 
+  // A route tick answers Space and Enter only if the visitor went to it with Tab. A scene that
+  // hands the focus back to the route (its own button has gone) must not arm it.
+  let tabbing = false;
+  let chosen = null;
+  addEventListener('keydown', (e) => { if (e.key !== 'Shift') tabbing = e.key === 'Tab'; }, true);
+  addEventListener('pointerdown', () => { tabbing = false; }, true);
+  addEventListener('focusin', (e) => { chosen = tabbing ? e.target : null; });
+
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const control = e.target.closest?.('button, a');
+    let control = e.target.closest?.('button, a');
+    if ((e.key === ' ' || e.key === 'Enter') && control?.closest('#route') && control !== chosen) {
+      control.blur();
+      control = null;
+    }
     // inside a panel that scrolls, the arrows and paging keys belong to the panel
     if (e.target.closest?.('.scrolls') && /^(Arrow|Page|Home|End| )/.test(e.key)) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') on.step(4);

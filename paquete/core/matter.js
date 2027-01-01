@@ -319,6 +319,8 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+// (uGrammar is -1, no world's, until the engine sets it: a scene's own second draw of the matter
+// must not be taken for the first world, whose shared pieces are left out)
 export function createMatter() {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const geo = new THREE.InstancedBufferGeometry();
@@ -342,7 +344,7 @@ export function createMatter() {
     fragmentShader: FRAG,
     uniforms: {
       uMix: { value: 0 }, uResY: { value: 800 }, uTime: { value: 0 }, uCalm: { value: 0 }, uDensity: { value: 0.03 },
-      uMotionA: { value: 0 }, uMotionB: { value: 0 }, uGrammar: { value: 0 }, uCube: { value: new THREE.Vector3() },
+      uMotionA: { value: 0 }, uMotionB: { value: 0 }, uGrammar: { value: -1 }, uCube: { value: new THREE.Vector3() },
       uOriginA: { value: new THREE.Vector3() }, uOriginB: { value: new THREE.Vector3() },
       uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     },

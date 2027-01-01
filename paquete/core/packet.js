@@ -1,6 +1,8 @@
 // The packet: the only source of the bytes shown on screen.
 // Addresses are reserved for documentation: RFC 5737 (IPv4), RFC 7042 (MAC), RFC 2606 (names).
 
+import { accepted } from '../scenes/07-openshift.plan.js';
+
 export const ADDR = {
   client: [192, 0, 2, 86],
   server: [198, 51, 100, 20],
@@ -131,10 +133,28 @@ export function packetAt(stage, decisions = {}) {
   const ttl = 64 - Math.max(0, stage - 2);
   const dport = smtp ? 25 : stage === 4 ? (decisions.dport ?? DEFAULTS.dport) : 80;
   const f = ethernetFrame({ payload, vlan, ttl, dport, id: 1986 + Number(resent) + Number(retried) });
-  return build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
+  // stage 8: which replica the visitor chose (1 the fallen one again, 2 or 3 a healthy one);
+  // its frames are in scenes/08-city.wire.js
+  // stage 9: how the visitor shared the copies out (1..5 all to one destination, 6 evenly);
+  // their frames are in scenes/09-fleet.wire.js
+  const record = stage === 7 ? { replica: decisions.replica ?? null } : stage === 8 ? { share: decisions.share ?? null } : undefined;
+  const packet = build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
   });
+  // the layers the visitor placed, in the order tried: no header carries it, the record does,
+  // from the stage that takes them to the end of the journey
+  const image = stage >= 6 && decisions.place ? { picks: accepted(decisions.place) } : null;
+  // the answer at the end keeps the whole journey: what each era recorded, together
+  const kept = stage === 9 ? journeyRecord(decisions) : record;
+  return { ...packet, ...(kept && { record: kept }), ...(image && { image }) };
+}
+
+// What the visitor chose along the way (null: left to happen by itself).
+export function journeyRecord(decisions = {}) {
+  const { volume = null, prio = null, vlan = null, dport = null, place, retry, replica = null, share = null } = decisions;
+  return { volume, prio, retries: retry ? retry.tries?.length ?? 1 : 0, vlan, dport,
+    picks: place ? accepted(place) : null, replica, share };
 }
 
 // Every frame put on the wire at a stage, in the order sent: what a capture would hold.

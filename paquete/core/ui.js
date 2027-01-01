@@ -12,7 +12,7 @@ export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
 // One that lasts longer than its stage stays on while the next world lands.
 const CARD_UNTIL = { 2: 16.8, 3: 15.6, 4: 18.4, 7: 10 };
 // Seconds a card takes to come and to go, where it is not the usual.
-const CARD_FADE = { 4: 0.4 };
+const CARD_FADE = { 4: 0.4, 6: 0.4 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -238,7 +238,8 @@ export function createUI({ data, on, touch }) {
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
-      k: smooth(start - 0.8, start, at.u) * (1 - smooth(end, end + 0.8, at.u)),
+      // action.still: the scene has left the hint its room, so the picture is not moved for it
+      k: action.still ? 0 : smooth(start - 0.8, start, at.u) * (1 - smooth(end, end + 0.8, at.u)),
     };
   }
 
