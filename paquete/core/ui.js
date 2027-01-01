@@ -81,16 +81,20 @@ export function createUI({ data, on, touch }) {
   $('zoom-reset').addEventListener('click', () => on.unzoom());
   function zoomShow(z, recent) {
     const close = z > 1.01;
-    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}`;
+    // a phone held upright: a narrow tab on the edge, clear of what is pinned over the scene
+    const narrow = innerWidth < 600 && innerHeight > innerWidth;
+    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}:${narrow}`;
     if (key === shownZoom) return;
     shownZoom = key;
     const s = say();
     $('zoom').hidden = !close && !recent;
+    $('zoom').classList.toggle('edge', close && narrow);
     const times = z.toFixed(1).replace('.', lang === 'es' ? ',' : '.');
     // the words while the wheel is being used; after that, only how close and the way back
-    $('zoom-text').textContent = close ? `${times}×${recent ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : touch ? s.zoomWhatTouch : s.zoomWhat;
+    $('zoom-text').textContent = close ? `${times}×${recent && !narrow ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : touch ? s.zoomWhatTouch : s.zoomWhat;
     $('zoom-reset').hidden = !close;
-    $('zoom-reset').textContent = s.zoomReset;
+    $('zoom-reset').textContent = narrow ? '↺' : s.zoomReset;
+    $('zoom-reset').setAttribute('aria-label', s.zoomReset);
   }
 
   function setLanguage(next, soundOn) {
