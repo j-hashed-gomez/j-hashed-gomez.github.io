@@ -144,7 +144,16 @@ export function packetAt(stage, decisions = {}) {
   });
   // the layers the visitor placed, in the order tried: no header carries it, the record does
   if (stage === 6 && decisions.place) return { ...packet, image: { picks: accepted(decisions.place) } };
+  // the answer at the end keeps the whole journey: what each era recorded, together
+  if (stage === 9) return { ...packet, record: journeyRecord(decisions) };
   return record ? { ...packet, record } : packet;
+}
+
+// What the visitor chose along the way (null: left to happen by itself).
+export function journeyRecord(decisions = {}) {
+  const { volume = null, prio = null, vlan = null, dport = null, place, retry, replica = null, share = null } = decisions;
+  return { volume, prio, retries: retry ? retry.tries?.length ?? 1 : 0, vlan, dport,
+    picks: place ? accepted(place) : null, replica, share };
 }
 
 // Every frame put on the wire at a stage, in the order sent: what a capture would hold.

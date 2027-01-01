@@ -174,8 +174,8 @@ function start() {
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
       if (name === 'volume' || name === 'vlan' || name === 'dport' || name === 'prio' || name === 'replica' || name === 'share') out[name] = d.value;
-      // the layers placed in the image: every attempt, so the whole decision
-      if (name === 'place') out[name] = d;
+      // the layers placed in the image and the retries: every attempt, so the whole decision
+      if (name === 'place' || name === 'retry') out[name] = d;
     }
     return out;
   }
