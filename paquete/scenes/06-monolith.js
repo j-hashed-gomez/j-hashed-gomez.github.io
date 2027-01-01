@@ -50,7 +50,7 @@ const settle = (k) => 1 - Math.pow(1 - k, 3);
 const FACE = [STRIKE[0], STRIKE[1], BLOCK.front + 1.25];
 const DASH = [
   [0, [0, 0, 0], inOut], [0.45, [-0.6, 0.7, 2.6], inOut], [FIRST, FACE, fall], [1.4, [-0.4, 1.1, -5], settle],
-  [1.72, [-0.3, 1.0, -2.5], inOut], [SECOND, FACE, fall], [2.75, [-0.5, 1, -6], settle], [BURST, [-0.5, 1.1, -5.4], inOut], [BURST + 1.3, [0, 0, 0], settle],
+  [1.72, [-0.3, 1.0, -3.5], inOut], [SECOND, FACE, fall], [2.75, [-0.5, 1, -6], settle], [BURST, [-0.5, 1.1, -5.4], inOut], [BURST + 1.3, [0, 0, 0], settle],
 ];
 export function dash(tau) {
   if (tau <= 0 || tau >= DASH[DASH.length - 1][0]) return [0, 0, 0];
