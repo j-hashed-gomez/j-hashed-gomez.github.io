@@ -173,6 +173,8 @@ export default function createScene(ctx) {
       const since = u - s.land - 0.35;
       U.uRing.value.set(u >= s.land && u < DEPART ? u - s.land : -1, s.poor && u >= s.again ? u - s.again : -1,
         since >= 0 && u < DEPART + 0.6 ? (since % PERIOD) / PERIOD : -1, plan.hero[2]);
+      // leaving, their lit edges go down before the rails cross them and they sink
+      U.uQuiet.value = 1 - 0.7 * smooth(DEPART - 0.1, DEPART + 0.8, u);
       U.uLift.value = dests[2].served * 0.5 + dests[2].beat;
 
       const who = assign(s);

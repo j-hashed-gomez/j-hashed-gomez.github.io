@@ -107,7 +107,7 @@ export function createBraid(from, to) {
     const settle = smooth(DEPART + 2.6, ARRIVED - 0.4, u); // onto the exact line
     const ride = ease(clamp((u - DEPART - 0.4) / 1.8)); // carried along with the packet
     const packets = 1 - smooth(1.9, 3.1, u); // the small cubes of the lanes sink into them
-    const roll = (1 - settle) * (calm ? 0.1 : 0.45);
+    const roll = (1 - settle) * (calm ? 0.1 : 0.25);
     // the axis turns from straight ahead (-z) round to the side the line leaves by
     const ax = axis[0] * Math.sin(swing * Math.PI / 2), ay = axis[1] * Math.sin(swing * Math.PI / 2), az = -Math.cos(swing * Math.PI / 2);
     const al = Math.hypot(ax, ay, az);
@@ -213,7 +213,7 @@ export function createBraid(from, to) {
         q = m.map((v) => v / ml);
       }
       // contained while they fill the frame on their way
-      if (t.near && twist > 0) { const hold = 1 - 0.66 * twist * (1 - settle); cr *= hold; cg *= hold; cb *= hold; glow *= hold; }
+      if (t.near && twist > 0) { const hold = 1 - 0.7 * Math.max(twist, close) * (1 - smooth(0.35, 1, settle)); cr *= hold; cg *= hold; cb *= hold; glow *= hold; }
       // the pulse the next world runs along its line, taken on as these become it
       if (swing > 0) {
         const pz = z + A[2];

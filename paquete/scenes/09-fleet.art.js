@@ -44,7 +44,7 @@ const BODY_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 uniform vec3 uCam, uHero;
-uniform float uMirror, uSide, uDepth;
+uniform float uMirror, uSide, uDepth, uQuiet;
 uniform vec3 uLevels;
 uniform vec4 uState[5]; // served, beat, strain, idle
 uniform vec3 uFilled[5];
@@ -117,7 +117,7 @@ void main() {
   col += tint * st.y * (0.022 + rim * 0.25) * step(0.7, n.z + rim);
 
   float fog = 1.0 - exp(-pow(length(uCam - vPos) * 0.017, 2.0));
-  col = mix(col, vec3(0.0045, 0.0030, 0.016), fog);
+  col = mix(col, vec3(0.0045, 0.0030, 0.016), fog) * uQuiet;
   if (uMirror > 0.5) col *= 0.55 * exp(-(vPos.y - FLOOR) * 0.55);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -430,7 +430,7 @@ export function createArt(THREE, plan) {
     uCam: { value: new THREE.Vector3() }, uHero: { value: new THREE.Vector3() }, uTime: { value: 0 }, uCalm: { value: 0 },
     uPlace: { value: v4() }, uState: { value: v4() }, uFilled: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) },
     uPresence: { value: 0 }, uRing: { value: new THREE.Vector4(-1, -1, 0, 0) }, uWidth: { value: plan.width }, uLift: { value: 0 },
-    uSide: { value: plan.side }, uDepth: { value: plan.depth }, uLevels: { value: new THREE.Vector3(...plan.sockets) },
+    uQuiet: { value: 1 }, uSide: { value: plan.side }, uDepth: { value: plan.depth }, uLevels: { value: new THREE.Vector3(...plan.sockets) },
     uEdge: { value: plan.copy }, uGain: { value: 1 },
   };
   const one = { value: 1 }, none = { value: 0 };
