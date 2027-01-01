@@ -30,19 +30,28 @@ export function createSoundSwitch(audio, { frozen = false, store = storage, show
       if (wanted) audio.start();
       tell();
     },
-    // M or the button, also before it has begun
+    // M or the button. While it waits they say what the words on the button say: play. Only
+    // muting it once it sounds is kept.
     toggle() {
       if (frozen) return;
+      // (before the journey has begun there is nothing to start: it will, when it does)
+      if (wanted && !audio.running) {
+        if (started) audio.unlock();
+        tell();
+        return;
+      }
       wanted = !wanted;
       store.set(wanted ? 'on' : 'off');
       if (started) follow(); else tell();
     },
-    // any gesture on the page, except the one that is muting it
+    // any other gesture on the page: M and the button have toggle() for theirs
     gesture(e) {
       if (!started || !wanted || audio.running) return;
       // a finger going down is not yet a tap: browsers take it when it lifts
       if (e.type === 'pointerdown' && e.pointerType === 'touch') return;
-      if (e.type === 'keydown' && /^(m|M|Escape)$/.test(e.key)) return;
+      // (a modifier alone, or Escape, is not leave to play; M is toggle()'s, except where it is typed)
+      if (e.type === 'keydown' && (/^(Escape|Shift|Control|Alt|AltGraph|Meta)$/.test(e.key)
+        || (/^[mM]$/.test(e.key) && !e.target?.closest?.('input, textarea')))) return;
       if (e.target?.closest?.('#btn-sound')) return;
       audio.unlock();
     },

@@ -59,11 +59,6 @@ export function createUI({ data, on, touch }) {
   $('btn-cv').addEventListener('click', (e) => e.stopPropagation());
   $('btn-hex').addEventListener('click', () => on.hex());
   $('btn-sound').addEventListener('click', () => on.sound());
-  // what to do while the browser holds the sound back, under its button
-  const wait = el('span');
-  wait.id = 'sound-wait';
-  wait.setAttribute('role', 'status');
-  $('btn-sound').parentNode.append(wait);
   $('btn-lang').addEventListener('click', () => on.lang());
   $('btn-again').addEventListener('click', () => on.replay());
   STAGES.forEach((stage, i) => {
@@ -121,16 +116,16 @@ export function createUI({ data, on, touch }) {
     cardKey = hexKey = finaleKey = labelKey = '';
   }
 
-  // state: 'on', 'off' or 'waiting'
+  // state: 'on', 'off' or 'waiting'. While the browser holds the sound back the button itself
+  // says what to do, so the words cover nothing and are the control they speak of.
   function setSound(state) {
     const s = say();
     const waiting = state === 'waiting';
     $('btn-sound').setAttribute('aria-pressed', waiting ? 'mixed' : String(state === 'on'));
-    $('btn-sound').setAttribute('aria-label', { on: s.soundOn, off: s.soundOff, waiting: s.soundWaits }[state]);
+    const ask = touch ? s.soundTap : s.soundClick;
+    $('btn-sound').setAttribute('aria-label', { on: s.soundOn, off: s.soundOff, waiting: `${ask}. ${s.soundWaits}` }[state]);
     $('btn-sound').dataset.state = state;
-    $('sound-label').textContent = s.sound;
-    wait.textContent = waiting ? s.soundTap : '';
-    wait.classList.toggle('due', waiting);
+    $('sound-label').textContent = waiting ? ask : s.sound;
   }
 
   function card(i) {
@@ -352,10 +347,7 @@ export function createUI({ data, on, touch }) {
       show($('card'), when.card.v);
       $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
 
-      const hinted = hintAt(at, { action, decision, failed }).v;
-      show($('hint'), hinted);
-      // one hint at a time
-      wait.classList.toggle('aside', hinted > 0);
+      show($('hint'), hintAt(at, { action, decision, failed }).v);
 
       finale();
       const unfolded = smooth(0.4, 1, unfold);

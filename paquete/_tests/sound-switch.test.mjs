@@ -49,22 +49,34 @@ test('refused by the browser it waits, and comes in at the first gesture it acce
   assert.ok(!GESTURES.some((type) => /wheel|scroll|move/.test(type)));
 });
 
-test('muting is kept, and the gesture that mutes does not start it', () => {
-  for (const muting of [['keydown', { key: 'm' }], ['keydown', { key: 'M' }], ['pointerdown', onButton], ['touchend', onButton], ['keydown', { key: ' ', ...onButton }]]) {
+test('while it waits, M and the button start it and nothing is written as off', () => {
+  for (const press of [['keydown', { key: 'm' }], ['keydown', { key: 'M' }], ['click', onButton], ['keydown', { key: 'Enter', ...onButton }], ['keydown', { key: ' ', ...onButton }]]) {
     const { sound, act, calls, store } = setup();
     sound.start();
-    act(...muting);
-    assert.ok(!calls.includes('unlock'), muting[0]);
+    // as on the page: the press is heard as a gesture first, then asks to toggle
+    act(...press);
+    assert.ok(!calls.includes('unlock'), 'left to toggle()');
     sound.toggle();
-    assert.equal(sound.state, 'off');
+    assert.equal(sound.state, 'on', press[0]);
+    assert.equal(store.value, null);
+    sound.toggle();
+    assert.equal(sound.state, 'off', 'the next press mutes');
     assert.equal(store.value, 'off');
     act('click');
     assert.equal(sound.state, 'off');
-    assert.ok(!calls.includes('unlock'));
   }
 });
 
-test('muted on an earlier visit, or before the journey began: no audio is started', () => {
+test('a modifier alone does not try to start it; M typed in a field does', () => {
+  const { sound, act, calls } = setup();
+  sound.start();
+  for (const key of ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'Escape']) act('keydown', { key });
+  assert.ok(!calls.includes('unlock'));
+  act('keydown', { key: 'm', target: { closest: (s) => (s === 'input, textarea' ? {} : null) } });
+  assert.equal(sound.state, 'on');
+});
+
+test('muted on an earlier visit, or pressed before the journey began', () => {
   const again = setup({ allowed: true, kept: 'off' });
   again.sound.start();
   again.act('click');
@@ -76,9 +88,9 @@ test('muted on an earlier visit, or before the journey began: no audio is starte
 
   const early = setup({ allowed: true });
   early.sound.toggle();
+  assert.equal(early.store.value, null);
   early.sound.start();
-  assert.equal(early.sound.state, 'off');
-  assert.deepEqual(early.calls, []);
+  assert.equal(early.sound.state, 'on');
 });
 
 test('a frozen picture has no sound and no audio, whatever is pressed', () => {
