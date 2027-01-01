@@ -7,7 +7,8 @@ import {
   CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, LINE_STARTS, COMMAND, waveAt, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
 } from '../scenes/01-spectrum.tape.js';
 import { pieces, REEL_KIND } from '../scenes/01-spectrum.cabinets.js';
-import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK, pixelAt, FLYING } from '../scenes/01-spectrum.art.js';
+import { landscape, SCREEN_RATIO, METER_RATIO } from '../scenes/01-spectrum.layout.js';
+import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK, pixelAt, FLYING, charAt, homewards } from '../scenes/01-spectrum.art.js';
 import createScene, { composition, widen, SHOTS } from '../scenes/01-spectrum.js';
 import { pixels, hasGlyph } from '../scenes/01-spectrum.font.js';
 import { mixAt } from '../scenes/01-spectrum.sound.js';
@@ -238,4 +239,35 @@ test('with the screen up, packet, screen and control stand on one axis of a wide
     assert.ok(Math.abs(seen(cube[0], cube[2]) - seen(screen[0], screen[2])) < 0.01);
     assert.ok(cube[1] > meter[1] && size < 1);
   }
+});
+
+test('on a wide picture the screen, the packet, the control and the cassette have places apart', () => {
+  for (const [width, height] of [[1920, 1080], [1280, 720], [1280, 600], [1024, 768], [844, 390], [667, 375]]) {
+    const px = landscape({ width, height, top: 60, bottom: height - (height <= 520 ? 60 : 80) });
+    const box = ({ x, y, w }, ratio) => [x - w / 2, y - (w * ratio) / 2, x + w / 2, y + (w * ratio) / 2];
+    const things = {
+      screen: box(px.screen, SCREEN_RATIO), meter: box(px.meter, METER_RATIO), cassette: box(px.cassette, 102 / 160),
+      cube: [px.cube.x - px.cube.r, px.cube.y - px.cube.r, px.cube.x + px.cube.r, px.cube.y + px.cube.r],
+    };
+    const names = Object.keys(things);
+    for (let i = 0; i < names.length; i++) {
+      const a = things[names[i]];
+      assert.ok(a[0] >= 0 && a[1] >= 0 && a[2] <= width && a[3] <= height, `${names[i]} out at ${width}x${height}`);
+      for (const other of names.slice(i + 1)) {
+        const b = things[other];
+        assert.ok(Math.min(a[2], b[2]) <= Math.max(a[0], b[0]) || Math.min(a[3], b[3]) <= Math.max(a[1], b[1]), `${names[i]} on ${other} at ${width}x${height}`);
+      }
+    }
+    assert.ok(px.screen.w >= width * 0.3);
+  }
+});
+
+test('the bytes read set off when the load is done and are all in the packet before leaving', () => {
+  for (const level of [60, 15]) {
+    const p = plan(7, level);
+    const way = homewards(p);
+    assert.ok(way.from > (p.ok ? p.first : p.second).end && way.from + way.over + 0.75 <= 16.01);
+  }
+  assert.equal(homewards(null), null);
+  assert.deepEqual(charAt(0), [0.1 + (0.8 * 4) / 256, 0.1 + (0.8 * 28) / 192]);
 });

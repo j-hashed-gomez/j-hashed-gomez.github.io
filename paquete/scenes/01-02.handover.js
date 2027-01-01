@@ -11,9 +11,17 @@ const SOFT = 0.25; // and over how much of it the cube is slowed down
 // t is the time in the piece; the correction is nothing outside the change.
 export const handoverWeight = (t) => smooth(17.6, 18.7, t) * (1 - smooth(19.8, 21.2, t));
 
+// How much of half the picture's height the header takes on a wide picture: the packet comes
+// up under its buttons there.
+function headerShare() {
+  if (typeof document !== 'object' || innerHeight > innerWidth) return 0;
+  const button = document.getElementById('btn-cv');
+  return button ? (2 * button.getBoundingClientRect().bottom) / innerHeight : 0;
+}
+
 // `at` is where the cube would be in the world, and `camera` the one that will draw it, its
 // view offset and zoom set. Returns what to add to `at` so that the whole cube is in the frame.
-export function keepInFrame(camera, at, t) {
+export function keepInFrame(camera, at, t, head = headerShare()) {
   const weight = handoverWeight(t);
   if (weight <= 0) return [0, 0, 0];
   camera.updateMatrixWorld();
@@ -28,11 +36,14 @@ export function keepInFrame(camera, at, t) {
     // (away from the middle of the lens a ball is seen longer than it is)
     const stretch = Math.hypot(1, seen(axis) / depth);
     const room = Math.max(0, 1 - MARGIN - (RADIUS * stretch) / half);
+    // (upwards there are the header's buttons to keep clear of, not just the edge)
+    const up = axis === 1 ? Math.max(0, room - head) : room;
     const now = seen(axis) / half - shift;
-    const knee = Math.min(room, SOFT);
-    const over = Math.abs(now) - (room - knee);
-    if (over <= 0 || knee <= 0) return (clamp(now, -room, room) - now) * half * weight;
-    return (Math.sign(now) * (room - knee * Math.exp(-over / knee)) - now) * half * weight;
+    const limit = now > 0 ? up : room;
+    const knee = Math.min(limit, SOFT);
+    const over = Math.abs(now) - (limit - knee);
+    if (over <= 0 || knee <= 0) return (clamp(now, -room, up) - now) * half * weight;
+    return (Math.sign(now) * (limit - knee * Math.exp(-over / knee)) - now) * half * weight;
   };
   const x = back(0, lens[0], lens[8]);
   const y = back(1, lens[5], lens[9]);
