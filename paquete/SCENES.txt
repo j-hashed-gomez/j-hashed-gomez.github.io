@@ -46,6 +46,8 @@ The object you return (all members optional)
                      matter:false is honoured from the current stage and also from the one being
                      left, for as long as the transition lasts. A box that is identical in the two
                      forms of a boundary stays where it is (core/matter.js)
+                     It may also return light: the vector it lights its world from the packet
+                     with; the engine moves it along when it has to move the cube
   packet()           after update, optional: the packet in hand, if not packetAt(stage)
                      (a retransmission, say); same shape as packetAt
   leave()            off screen but still loaded: hide anything drawn outside group
