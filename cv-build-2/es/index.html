@@ -2,6 +2,12 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>(function(){var q=new URLSearchParams(location.search),p=q.get('lang');p=p==='es'||p==='en'?p:null;
+if(p){document.cookie='selectedLanguage='+p+';max-age=31536000;path=/;SameSite=Lax';q.delete('lang')}
+var c=document.cookie.match(/(?:^|; )selectedLanguage=(es|en)/),s=q.toString(),t=(s?'?'+s:'')+location.hash;
+var to=p==='en'?'../':null;
+if(to){document.documentElement.style.cssText='visibility:hidden;background:#04060d';location.replace(to+t)}
+else if(p)history.replaceState(history.state,'',location.pathname+t)})()</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
@@ -88,7 +94,7 @@
   <figure class="route" data-clip="route" data-kind="route" aria-label="El camino por cuarenta años, de 1986 a 2026">
     <div class="map">
       <picture><source media="(max-width: 760px)" srcset="../assets/media/route-p.webp" width="712" height="616"><img src="../assets/media/route-d.webp" width="1440" height="900" alt="El camino por cuarenta años, de 1986 a 2026" fetchpriority="high" decoding="async"></picture>
-      <nav class="stations" aria-label="El camino por cuarenta años, de 1986 a 2026"><a href="#root" style="--dx:45.4%;--dy:25%;--px:10.7%;--py:16.3%;--era:#3fe8ff">1986</a><a href="#ibm_2006" style="--dx:58.1%;--dy:21.5%;--px:29.9%;--py:7.7%;--era:#39ff7a">2006</a><a href="#valnera_2008" style="--dx:72%;--dy:25.5%;--px:25%;--py:23.8%;--era:#ffb04a">2008</a><a href="#ambar_2011" style="--dx:84.7%;--dy:22.5%;--px:42.4%;--py:21.6%;--era:#29c7ff">2011</a><a href="#atos_2016" style="--dx:91.4%;--dy:50%;--px:37.6%;--py:39.8%;--era:#ff4058">2016</a><a href="#ingram_cloud_2019" style="--dx:73.1%;--dy:54%;--px:56.2%;--py:37.7%;--era:#ffd9a0">2019</a><a href="#redhat_2021" style="--dx:58.5%;--dy:49.5%;--px:51.8%;--py:55.9%;--era:#ff6a5a">2021</a><a href="#ingram_sre_2022" style="--dx:48%;--dy:84%;--px:70.4%;--py:53.8%;--era:#4fa8ff">2022</a><a href="#cloudappi_2025" style="--dx:66.6%;--dy:87%;--px:68.2%;--py:75.2%;--era:#9a7bff">2025</a><a href="#cloudblue_2026" style="--dx:83.1%;--dy:89%;--px:75.9%;--py:85.9%;--era:#e8f1ff">2026</a></nav>
+      <nav class="stations" aria-label="El camino por cuarenta años, de 1986 a 2026"><a href="#root" style="--dx:44.4%;--dy:28.1%;--px:16%;--py:16.5%;--era:#3fe8ff">1986</a><a href="#ibm_2006" style="--dx:58.1%;--dy:24.9%;--px:41.2%;--py:6.8%;--era:#39ff7a">2006</a><a href="#valnera_2008" style="--dx:72%;--dy:29.9%;--px:14.9%;--py:27.1%;--era:#ffb04a">2008</a><a href="#ambar_2011" style="--dx:85.7%;--dy:26%;--px:55.3%;--py:19.1%;--era:#29c7ff">2011</a><a href="#atos_2016" style="--dx:90.9%;--dy:53.9%;--px:47.3%;--py:44.9%;--era:#ff4058">2016</a><a href="#ingram_cloud_2019" style="--dx:73.3%;--dy:54.6%;--px:68.7%;--py:36.8%;--era:#ffd9a0">2019</a><a href="#redhat_2021" style="--dx:58.5%;--dy:54.6%;--px:43.9%;--py:64.6%;--era:#ff6a5a">2021</a><a href="#ingram_sre_2022" style="--dx:46.1%;--dy:94%;--px:85.9%;--py:62.8%;--era:#4fa8ff">2022</a><a href="#cloudappi_2025" style="--dx:66.6%;--dy:89.5%;--px:61.4%;--py:75.2%;--era:#9a7bff">2025</a><a href="#cloudblue_2026" style="--dx:83.1%;--dy:93.9%;--px:80.5%;--py:90.1%;--era:#e8f1ff">2026</a></nav>
     </div>
     <figcaption>Recreación 3D</figcaption>
   </figure>

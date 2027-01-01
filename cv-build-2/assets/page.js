@@ -10,6 +10,7 @@
   // [first instant, last instant, seconds] (see render/clips.mjs)
   const CLOCK = { route: [177.5, 180, 5], arrival: [171.6, 174.2, 6], fleet: [153.8, 156, 6], city: [130.5, 132, 6], redhat: [113.5, 114, 6],
     monolith: [97.8, 97.8, 6], atos: [80, 82.2, 5], ambar: [55.2, 57, 5], ibm: [29.3, 29.9, 5], mail: [42.6, 44.4, 5], tape: [2.4, 3.5, 5] };
+  const LAMPS = ['city', 'ambar'];
   const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
   const H264 = 'video/mp4; codecs="avc1.640028"';
 
@@ -53,7 +54,7 @@
   // A held scene goes on living. Its bright parts are copied once onto a canvas over it, and the
   // stylesheet runs a band of light across them; nothing in the picture moves back.
   function enliven(figure, source) {
-    figure.querySelector('.life')?.remove();
+    quiet(figure);
     if (!allowed() || paused) return;
     const w = source.videoWidth || source.naturalWidth;
     const h = source.videoHeight || source.naturalHeight;
@@ -79,9 +80,30 @@
       for (let k = 0; k < 3; k++) p[i + k] = Math.min(255, figure.dataset.kind === 'tape' ? p[i + k] * 0.4 + 165 : p[i + k] * 1.5 + 24);
     }
     g.putImageData(image, 0, 0);
-    source.closest('picture')?.after(canvas) ?? source.after(canvas);
+    const lay = (node) => source.closest('picture')?.after(node) ?? source.after(node);
+    if (!LAMPS.includes(figure.dataset.kind)) { lay(canvas); return; }
+    // lamps: the small lights, shared out among three layers by where they are
+    const CELL = 12;
+    const layers = [0, 1, 2].map(() => {
+      const layer = Object.assign(canvas.cloneNode(), { className: 'life lamps' });
+      return [layer, layer.getContext('2d')];
+    });
+    for (let y = 0; y < canvas.height; y += CELL) {
+      for (let x = 0; x < canvas.width; x += CELL) {
+        let on = 0;
+        for (let dy = y; dy < Math.min(y + CELL, canvas.height); dy++) {
+          for (let dx = x; dx < Math.min(x + CELL, canvas.width); dx++) if (p[(dy * canvas.width + dx) * 4 + 3] > 60) on++;
+        }
+        // a large lit surface is not a lamp
+        if (!on || on > CELL * CELL * 0.45) continue;
+        const which = ((x / CELL * 7 + y / CELL * 13 + (x * y) / 97) | 0) % 3;
+        layers[which][1].drawImage(canvas, x, y, CELL, CELL, x, y, CELL, CELL);
+      }
+    }
+    // each goes right after the picture, so the last laid comes first: the three stay together
+    for (const [layer] of layers) lay(layer);
   }
-  const quiet = (figure) => figure?.querySelector('.life')?.remove();
+  const quiet = (figure) => { for (const n of figure?.querySelectorAll('.life') ?? []) n.remove(); };
 
   function seen(figure) {
     const r = figure.getBoundingClientRect();
@@ -262,10 +284,14 @@
 
   // The other language opens at the same job.
   const other = document.getElementById('lang');
+  // Choosing it is said in the address, so that the page that opens writes the cookie again (also
+  // in a new tab) before deciding anything.
+  other.search = `?lang=${other.lang}`;
   other.addEventListener('click', () => { if (spot && scrollY > innerHeight / 2) other.hash = spot; });
 
   // ---------- into the journey, and back ----------
   const KEY = 'cv-left';
+  const FRAME = 'cv-frame';
   const clipFigure = (link) => link.closest('figure') ?? link.closest('section')?.querySelector('figure');
 
   // The second the visitor is looking at, if the fragment is running.
@@ -313,6 +339,21 @@
     return node;
   }
 
+  // The journey shows it until its own first frame is drawn (see journey/journey.patch).
+  function handOver(figure) {
+    try {
+      sessionStorage.removeItem(FRAME);
+      if (!figure || !ready(figure)) return;
+      let picture = copyOf(figure);
+      if (picture.tagName === 'IMG') {
+        const img = figure.querySelector('img');
+        picture = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+        picture.getContext('2d').drawImage(img, 0, 0);
+      }
+      sessionStorage.setItem(FRAME, picture.toDataURL('image/jpeg', 0.85));
+    } catch { /* private mode, or no room: the journey shows its loading card */ }
+  }
+
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a.enter');
     if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -325,6 +366,7 @@
     try { sessionStorage.setItem(KEY, section.id); } catch { /* private mode */ }
     history.replaceState(null, '', !section.id || section.id === 'top' ? location.pathname : `#${section.id}`);
     event.preventDefault();
+    if (link.dataset.at !== '0') handOver(figure);
     if (still.matches || !figure) { location.assign(url); return; }
     move(figure, box(figure.getBoundingClientRect()), screen(), () => location.assign(url));
   });

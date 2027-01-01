@@ -2,7 +2,7 @@
 # Nothing is blended or looped: a fragment plays once. Dark clips are lifted as a whole, so that
 # the poster (frame 0) and the video are the same picture.
 import sys, os, subprocess, glob, math
-from PIL import Image
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 import imageio_ffmpeg
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
@@ -12,7 +12,7 @@ AV1_LIMIT, H264_LIMIT = 400_000, 485_000
 MEDIAN = 0.157          # luma the middle pixel of a poster should reach
 FIXED = {'route': (1.35, 1.1), 'arrival': (1.35, 1.1), 'redhat': (1.3, 1.05)}   # gamma, gain
 GROUND = (4, 6, 13)
-QUALITY = {'route': 44, 'arrival': 50, 'fleet': 48}      # posters the first view pays for
+QUALITY = {'route': 40, 'arrival': 50, 'fleet': 48}      # posters the first view pays for
 os.makedirs(OUT, exist_ok=True)
 
 def run(args):
@@ -41,13 +41,24 @@ for d in sys.argv[1:]:
         corner = sorted(list(zip(*[iter(first.crop((0, first.height // 2, 60, first.height)).tobytes())] * 3)), key=sum)  # the ground: the median pixel of the empty corner
         bg = corner[len(corner) // 2]
         lut = [round(g + (255 - g) * min(1, max(0, v - b - 9) / (255 - b - 9) * 1.18) ** (1 / 1.45)) for b, g in zip(bg, GROUND) for v in range(256)]
+    def grade(im):
+        im = im.point(lut)
+        if d != 'route-p':
+            return im
+        # on a phone the line is hair-thin: more colour, and a glow around it. Only what stands
+        # out of the ground glows, so the ground stays exactly the page's
+        im = ImageEnhance.Color(im).enhance(1.2)
+        lit = ImageChops.subtract(im, Image.new('RGB', im.size, (10, 12, 22)))
+        for radius, gain in ((3, 1.5), (14, 1.3)):
+            im = ImageChops.screen(im, lit.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: min(255, int(v * gain))))
+        return im
     if n == 1:
         first.save(f'{OUT}/{d}.webp', quality=72, method=6)
         print(d, 'still', os.path.getsize(f'{OUT}/{d}.webp'), flush=True)
         continue
     graded = f'frames/{d}/graded'; os.makedirs(graded, exist_ok=True)
     for i, f in enumerate(frames):
-        Image.open(f).convert('RGB').point(lut).save(f'{graded}/{i:04d}.png', compress_level=1)
+        grade(Image.open(f).convert('RGB')).save(f'{graded}/{i:04d}.png', compress_level=1)
     Image.open(f'{graded}/0000.png').save(f'{OUT}/{d}.webp', quality=QUALITY.get(name, 66), method=6)
     src = ['-framerate', str(FPS), '-i', f'{graded}/%04d.png', '-frames:v', str(n)]
     vf = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709',
@@ -55,11 +66,12 @@ for d in sys.argv[1:]:
     # AV1: the best quality that fits (binary search on CRF)
     av1 = f'{OUT}/{d}.av1.mp4'
     lo, hi, crf = 24, 63, None
+    attempt = f'frames/{d}/attempt.av1.mp4'  # in the work folder: nothing to leave behind
     while lo <= hi:
         mid = (lo + hi) // 2
-        run(src + vf + ['-c:v', 'libsvtav1', '-preset', '6', '-crf', str(mid), '-g', str(n), av1 + '.try.mp4'])
-        if os.path.getsize(av1 + '.try.mp4') <= AV1_LIMIT:
-            crf, hi = mid, mid - 1; os.replace(av1 + '.try.mp4', av1)
+        run(src + vf + ['-c:v', 'libsvtav1', '-preset', '6', '-crf', str(mid), '-g', str(n), attempt])
+        if os.path.getsize(attempt) <= AV1_LIMIT:
+            crf, hi = mid, mid - 1; os.replace(attempt, av1)
         else:
             lo = mid + 1
     assert crf is not None, d

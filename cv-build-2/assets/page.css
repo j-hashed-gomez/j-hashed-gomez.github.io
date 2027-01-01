@@ -113,7 +113,8 @@ figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mon
   .short .year::after { margin-top: 10px; }
   .short .period { margin-top: 12px; }
   .short .copy h3 { font-size: clamp(24px, 2vw, 36px); }
-  .short .company + p { margin-top: 14px; }
+  /* the same air under the company as in the recent jobs (the description starts its own block here) */
+  .short .told > p:first-child { margin-top: 18px; font-size: 1.06em; }
   .short .copy ul, .short .stack, .short .go { margin-top: 10px; }
 }
 .copy { padding: calc(var(--bar) + 4vh) clamp(24px, 4vw, 72px) calc(var(--foot) + 6vh); align-self: center; position: relative; z-index: 1; }
@@ -170,6 +171,12 @@ figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mon
   -webkit-mask: linear-gradient(100deg, transparent 43%, #000 50%, transparent 54%) no-repeat 100% 0 / 300% 100%;
   mask: linear-gradient(100deg, transparent 43%, #000 50%, transparent 54%) no-repeat 100% 0 / 300% 100%; animation: run 6s linear infinite; }
 @keyframes run { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+/* A city and a corridor of racks are lamps: they come on here and there, each lot at its own
+   pace. A band crossing them would read as a scanner. */
+.life.lamps { -webkit-mask: none; mask: none; opacity: 0; animation: lamp 5.3s ease-in-out infinite; }
+.life.lamps + .lamps { animation-duration: 7.1s; animation-delay: -2.6s; }
+.life.lamps + .lamps + .lamps { animation-duration: 8.9s; animation-delay: -6.1s; }
+@keyframes lamp { 0%, 25%, 85%, 100% { opacity: 0; } 40%, 68% { opacity: 1; } }
 /* out from a point: the cracks of the monolith, the throat of the tape */
 @property --reach { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 [data-kind='monolith'] .life, [data-kind='tape'] .life { --at-x: 50%; --at-y: 50%;
@@ -268,25 +275,31 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .company + p { font-size: 18px; }
   .bar { padding: 0 var(--edge); }
   .hero { height: auto; min-height: 100svh; display: flex; flex-direction: column; padding: var(--bar) 0 calc(var(--foot) + 8px); }
-  .route { position: relative; order: -1; inset: auto; min-height: 230px; flex: 1 1 0; container-type: size; display: grid; place-items: center; }
-  .map { position: relative; left: 0; top: 0; translate: none; width: min(100cqw, 115.58cqh); aspect-ratio: 712 / 616; }
+  .route { position: relative; order: -1; inset: auto; min-height: 230px; flex: 1 1 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
+  /* it may run a little past both edges: the drawing does not reach the sides of its frame */
+  .map { position: relative; left: 0; top: 0; translate: none; width: min(108cqw, 115.58cqh); aspect-ratio: 712 / 616; }
   .map picture, .map video, .map canvas { -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
-  .stations a { left: var(--px); top: var(--py); font-size: 10px; line-height: 1.25; padding: 0 3px; min-width: 0; margin-top: 0; }
+  .stations a { left: var(--px); top: var(--py); font-size: 11px; line-height: 1.25; padding: 0 3px; min-width: 0; margin-top: 0; }
   .route figcaption { right: auto; left: 8px; bottom: 0; font-size: 11px; }
   .bar nav { gap: 2px; }
   .bar a, .bar button { padding: 0 8px; }
   .past .bar p { display: none; }
   .past .bar nav { margin-left: auto; }
   .sheet { position: relative; inset: auto; width: auto; margin: 4px var(--edge) 0; padding: 0 16px 14px; flex: none; overflow: visible; }
-  .response { margin: 0 -16px; padding: 8px 16px; }
+  .response { margin: 0 -16px; padding: 4px 16px; }
+  .status { font-size: 15px; }
   .headers { display: none; }
-  h1 { font-size: clamp(30px, 9.4vw, 54px); margin-top: 0; padding-top: 10px; letter-spacing: -.02em; }
-  .role { margin-top: 4px; font-size: 17px; }
-  .sheet dl { margin-top: 8px; padding-top: 8px; gap: 1px 12px; font-size: 16px; line-height: 1.4; }
-  .contact-links { margin-top: 10px; row-gap: 2px; }
-  .contact-links .button { min-height: 46px; }
-  .door { margin-top: 0; min-height: 58px; }
-  .sheet .place { margin-bottom: 12px; }
+  h1 { font-size: clamp(24px, 7.5vw, 46px); margin-top: 0; padding-top: 8px; letter-spacing: -.025em; white-space: nowrap; }
+  .role { margin-top: 4px; font-size: 15px; }
+  .sheet dl { margin-top: 6px; padding-top: 6px; gap: 1px 10px; font-size: 14px; line-height: 1.35; }
+  .contact-links { margin-top: 8px; row-gap: 0; }
+  .contact-links a { min-height: 34px; }
+  /* a shade under white, so that the brightest thing on the screen is the map */
+  .contact-links .button { min-height: 42px; background: #c7d0e6; }
+  .door { margin-top: 0; min-height: 48px; }
+  .door b { font-size: 17px; }
+  .sheet { padding-bottom: 8px; }
+  .sheet .place { margin: 0 0 8px; font-size: 13px; line-height: 1.4; }
 
   .job.tall, .job.short { min-height: 0; }
   .job .frag { position: sticky; top: var(--bar); height: 38svh; z-index: 2; border-bottom: 2px solid var(--era); }
@@ -330,7 +343,8 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .short .year { font-size: 52px; }
   .short .year::after { display: none; }
   .short .period { margin-top: 8px; }
-  .short .company + p, .short .copy ul, .short .stack, .short .go { margin-top: 12px; }
+  .short .told > p:first-child { margin-top: 18px; font-size: 18px; }
+  .short .copy ul, .short .stack, .short .go { margin-top: 12px; }
 }
 
 @media (max-width: 760px) and (max-height: 700px) {
@@ -338,15 +352,16 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .response { padding-top: 5px; padding-bottom: 5px; }
   .status { font-size: 15px; margin: 0; }
   .sheet { padding-bottom: 6px; }
-  h1 { font-size: 27px; padding-top: 6px; }
-  .role { font-size: 15px; margin-top: 2px; }
-  .sheet dl { font-size: 14px; margin-top: 4px; padding-top: 4px; }
-  .contact-links { margin-top: 5px; row-gap: 0; }
-  .contact-links .button { min-height: 40px; }
-  .contact-links a { min-height: 30px; }
+  h1 { font-size: clamp(23px, 7.3vw, 40px); padding-top: 4px; }
+  .role { font-size: 13px; margin-top: 2px; }
+  .sheet dl { font-size: 13px; margin-top: 3px; padding-top: 3px; }
+  .contact-links { margin-top: 4px; }
+  .contact-links .button { min-height: 36px; }
+  .contact-links a { min-height: 28px; }
   .sheet .place { margin: 0 0 4px; font-size: 13px; line-height: 1.3; }
-  .door { min-height: 40px; }
-  .door b { font-size: 16px; }
+  .door { min-height: 38px; }
+  .door b { font-size: 15px; }
+  .door-mark { width: 20px; height: 22px; }
 }
 @media (max-width: 760px) and (max-height: 600px) {
   .route { min-height: 100px; }
@@ -411,7 +426,8 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .sheet::before { content: url(photo.jpg) / 'Jose Luis Gómez Marín'; float: right; zoom: .3; margin: 0 0 20pt 30pt; }
   h1 { font-size: 24pt; padding: 0; margin: 0; }
   .role { font-size: 12pt; margin-top: 2pt; }
-  .sheet dl { margin-top: 6pt; padding-top: 6pt; gap: 0 8pt; }
+  .sheet dl { margin-top: 6pt; padding-top: 6pt; gap: 0 8pt; font-size: 11pt; }
+  .sheet .place { margin: 0; font-size: 8.5pt; }
   .contact-links { display: block; margin-top: 4pt; }
   .contact-links a { min-height: 0; display: inline; }
   .contact-links .button { width: auto; padding: 0; background: none; color: #000; font-weight: 700; }
@@ -443,6 +459,8 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .about p { font-size: 9pt; max-width: none; margin-bottom: 3pt; }
   .day .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14pt; padding: 0; border: 0; }
   .day .facts section { padding: 0; }
+  .facts h2 { break-after: avoid; }
+  .day .facts section.skills, .day .facts section.langs { break-inside: avoid; }
   .facts h2 { margin: 7pt 0 3pt; font-size: 11pt; }
   .facts li, .skills dl div { padding: 0; line-height: 1.32; break-inside: avoid; }
   .certs li { grid-template-columns: 3em 1fr; }

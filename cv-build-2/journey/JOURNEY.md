@@ -33,6 +33,13 @@ page's is the summary, so the two cross-fade over the same rectangle.
 A browser may refuse a transition (for instance when the journey is left while loading). The page
 catches that; the patch adds no script for it.
 
+## The wall between the two pictures
+
+Entering from a job, the page leaves that scene's picture full screen and hands it over
+(`sessionStorage`, key `cv-frame`). `paquete.html` lays it over its own loading card until
+`body[data-ready]` says the first frame is drawn (20 s at most), so no black card comes between two
+pictures of the same thing. The door to the whole journey (`at=0`) hands over nothing.
+
 ## 2. Back to the job of the era
 
 - `#btn-cv` follows the journey: `cv-build-2/#<job id>` (`cv-build-2/es/#<job id>` in Spanish), the

@@ -29,7 +29,7 @@ The PDFs are the page printed with Chromium (`render/pages.mjs`). The tests do n
 
 ## Footage
 
-Nothing runs backwards and nothing loops: each fragment plays once, the scene forwards and the camera to a rest. Every fragment has a poster (its first frame), on screen before, during and after. A held scene then goes on living: `assets/page.js` copies the bright parts of its last frame onto a canvas, and a band of light runs across them, always the same way, starting and ending off the picture. Off with reduced motion and with the pause. The instants are in `render/clips.mjs`, and again in `CLOCK` in `assets/page.js` so that entering the journey starts where the visitor was looking.
+Nothing runs backwards and nothing loops: each fragment plays once, the scene forwards and the camera to a rest. Every fragment has a poster (its first frame), on screen before, during and after. A held scene then goes on living: `assets/page.js` copies the bright parts of its last frame onto canvases over it. In most scenes a band of light runs across them, always the same way, starting and ending off the picture; in the city and the corridor the small lights come on here and there instead. Off with reduced motion and with the pause. The instants are in `render/clips.mjs`, and again in `CLOCK` in `assets/page.js` so that entering the journey starts where the visitor was looking.
 
 To draw everything again, for instance when the scenes in polish are merged:
 
@@ -38,6 +38,14 @@ HOST=<loopback address> cv-build-2/render/all.sh <empty work dir> [branch with a
 ```
 
 It copies the journey (`MAIN`: `origin/feature/paquete-phase-7` while it is ahead of `main`, otherwise `origin/main`), lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 26 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. About 25 minutes. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
+
+## Languages
+
+English at `/`, Spanish at `/es/`. A small script at the top of both, before anything is painted,
+gives a visitor who comes back what they had: `?lang`, then the cookie `selectedLanguage` (the
+present site's and the journey's). The language link carries `?lang`, which is written to the cookie
+and taken off the address. A first visit, a search engine and a browser without script get `/` in
+English. `/es/` is asked for by name, so a cookie alone never takes anybody away from it.
 
 ## The change of era
 

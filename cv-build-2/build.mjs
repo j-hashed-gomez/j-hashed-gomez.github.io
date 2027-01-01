@@ -39,11 +39,11 @@ const ERAS = {
 // Where each era stands on the journey's last frame, in per cent of the picture (wide, then the
 // phone's crop of it).
 const STATIONS = [
-  [1986, [45.4, 25], [10.7, 16.3], 'root'], [2006, [58.1, 21.5], [29.9, 7.7], 'ibm_2006'],
-  [2008, [72, 25.5], [25, 23.8], 'valnera_2008'], [2011, [84.7, 22.5], [42.4, 21.6], 'ambar_2011'],
-  [2016, [91.4, 50], [37.6, 39.8], 'atos_2016'], [2019, [73.1, 54], [56.2, 37.7], 'ingram_cloud_2019'],
-  [2021, [58.5, 49.5], [51.8, 55.9], 'redhat_2021'], [2022, [48, 84], [70.4, 53.8], 'ingram_sre_2022'],
-  [2025, [66.6, 87], [68.2, 75.2], 'cloudappi_2025'], [2026, [83.1, 89], [75.9, 85.9], 'cloudblue_2026'],
+  [1986, [44.4, 28.1], [16, 16.5], 'root'], [2006, [58.1, 24.9], [41.2, 6.8], 'ibm_2006'],
+  [2008, [72, 29.9], [14.9, 27.1], 'valnera_2008'], [2011, [85.7, 26], [55.3, 19.1], 'ambar_2011'],
+  [2016, [90.9, 53.9], [47.3, 44.9], 'atos_2016'], [2019, [73.3, 54.6], [68.7, 36.8], 'ingram_cloud_2019'],
+  [2021, [58.5, 54.6], [43.9, 64.6], 'redhat_2021'], [2022, [46.1, 94], [85.9, 62.8], 'ingram_sre_2022'],
+  [2025, [66.6, 89.5], [61.4, 75.2], 'cloudappi_2025'], [2026, [83.1, 93.9], [80.5, 90.1], 'cloudblue_2026'],
 ];
 
 const T = {
@@ -78,6 +78,17 @@ const T = {
     alt: { city: 'La petición sobrevolando una ciudad de servicios', monolith: 'La petición ante un monolito enorme, con luz en sus grietas', mail: 'La petición ante una puerta cerrada sobre un río de correo', tape: 'La petición en un túnel de franjas de carga de cinta', arrival: 'La petición llegando al final de la línea', fleet: 'La petición sobre una flota de cinco armarios', redhat: 'La petición entre capas de contenedor flotantes', atos: 'La petición ante dos puertas de cortafuegos', ambar: 'La petición en un pasillo de un centro de datos', ibm: 'La petición junto a una unidad de cinta de mainframe', last: 'La petición en camino, con la línea detrás' },
   },
 };
+
+// Whoever comes back gets their language, as the present site gives it: ?lang, then the cookie
+// selectedLanguage, and English for everybody else (a first visit, a search engine, no script).
+// It runs before anything is painted. ?lang is a choice, so it is written down and then taken off
+// the address. /es/ is an address somebody asked for by name: only ?lang=en takes them from it.
+const language = (lang) => `<script>(function(){var q=new URLSearchParams(location.search),p=q.get('lang');p=p==='es'||p==='en'?p:null;
+if(p){document.cookie='selectedLanguage='+p+';max-age=31536000;path=/;SameSite=Lax';q.delete('lang')}
+var c=document.cookie.match(/(?:^|; )selectedLanguage=(es|en)/),s=q.toString(),t=(s?'?'+s:'')+location.hash;
+var to=${lang === 'en' ? "(p||(c&&c[1]))==='es'?'es/':null" : "p==='en'?'../':null"};
+if(to){document.documentElement.style.cssText='visibility:hidden;background:#04060d';location.replace(to+t)}
+else if(p)history.replaceState(history.state,'',location.pathname+t)})()</script>`;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -170,6 +181,7 @@ ${[...data.experience].reverse().map((j, i) => {
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
+${language(lang)}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${AT_ROOT ? '' : '<meta name="robots" content="noindex, nofollow">\n'}<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#04060D">
