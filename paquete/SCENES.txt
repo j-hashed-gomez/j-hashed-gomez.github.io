@@ -63,6 +63,7 @@ The object you return (all members optional)
                      Also: staged: true means the scene frames the shot and draws the cube's
                      path itself, so the engine neither composes words nor draws the tube
   sound(graph)       after update, for the current stage: { ctx, out } or null while sound is off
+                     (see Sound below)
   action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
   transitionOut(frame, k)   k goes 0..1 while the next world is built
   packet()           optional: the frame in hand, when it is not the stage's own
@@ -188,3 +189,19 @@ Reviewing (any mix of these)
       ?calm=1   ?q=0..2   ?hex=1    ?nogl=1
   ?fail=3  or  ?fail=3:update
   Tests, from the repository root: node --test paquete/_tests/*.test.mjs
+
+Sound
+  core/audio.js mixes everything, core/mix.js trims each stage, core/music.js holds the motif.
+  * graph.ctx is not the AudioContext itself: it makes the same nodes and remembers what was
+    started, so the engine can stop all of it on a jump, on leaving the stage, on mute, on a
+    hidden tab and after the end. The next graph has a new ctx: anything a scene caches (noise,
+    standing voices) must be rebuilt when graph.ctx changes. Connect to graph.out only, and
+    make nodes with graph.ctx (oscillator, buffer source, gain, filter, shaper, buffer, delay).
+  * Events are fired by the scene's own clock and skipped when it jumps. Keep it so.
+  * Levels: do not rewrite a scene to make it louder or softer; change its row in core/mix.js.
+    Rows 7 to 10 are set for the scene sounds on the review branches.
+  * The motif is data (MOTIF in core/music.js): score(stage, decision) is all of it. Stages 1
+    to 9 read their times and refusals from the scenes' own plans.
+  Measuring, from the repository root (needs chromium; writes outside the repository):
+    node paquete/_tests/sound-render.mjs /tmp/sound auto refused jumps --pictures
+

@@ -1,12 +1,21 @@
-// The button "download jose.pcap". Phase 6 fills this file and nothing else has to change:
-// set READY to true and make downloadCapture build the file and hand it to the browser.
+// The button "download jose.pcap" (and the console's tcpdump). The file is built in the
+// browser and handed over as a local Blob: nothing is sent anywhere.
 //
 // session: { lang, data, history }
 //   history  every decision of the visit, by key ('dport5': { value, at }, …)
-// The response frames to put in the capture come from 10-arrival.response.js
-// (responseFrames), and the root cause goes hidden inside it.
-export const READY = false;
+import { buildCapture } from '../capture/build.js';
 
-export function downloadCapture() {
-  return false;
+export const READY = true;
+
+export function downloadCapture(session) {
+  if (typeof document === 'undefined') return false;
+  const url = URL.createObjectURL(new Blob([buildCapture(session)], { type: 'application/x-pcapng' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'jose.pcap';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return true;
 }

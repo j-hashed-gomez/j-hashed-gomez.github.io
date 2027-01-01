@@ -17,6 +17,12 @@ reflects that world. About twenty of its bytes read at a time (the start of the 
 the rest are dust. The bytes panel holds them all. Opened, the headers leave as panes and
 the payload stays inside.
 
+One motif belongs to the cube: a fifth up and a step back (C G F), said again a step higher
+(D A G) and again (E B A), then begun once more and left on the ninth (G D). Each era plays
+it with its own means, never more than it has said before: two notes in 1986, almost silence
+before the blow, the whole of it only with the 200 OK. A refusal breaks it; the retry takes
+it up again. Sound is off until asked for.
+
 
 1. 1986 · SPECTRUM 128K · 19 s — you are sound
 Rhythm    Title 6 s, a pilot tone that builds, data, a held breath before leaving.

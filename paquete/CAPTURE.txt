@@ -1,0 +1,35 @@
+JOSE.PCAP
+
+A pcapng file built in the browser (capture/build.js), a pure function of the language and the
+visitor's decisions. It is handed over as a local Blob; nothing is sent anywhere.
+
+Where it is taken
+  Interface 0: the server side, behind the balancer that ends TLS, which keeps the client
+  address. That point can honestly hold one thing, the connection from the balancer to the
+  server: handshake, GET /jose as it arrives (the bytes on screen, TTL 57), the 200 OK of the
+  last scene, acknowledgements and close.
+  The earlier history cannot be seen from there, so it is not pretended to be: each point where
+  the journey put frames on a wire is another interface of the same file, dated in its year
+  (mail server, switch port, perimeter, replicas and destinations), as
+  mergecap would join them. What never was a frame (tape, EBCDIC, the blow, the layers) is a
+  comment on the GET, with its bytes where it had them.
+
+Frames the scenes did not draw (capture/complete.js)
+  Handshake, ACKs and close are added around a scene's frames, which are never altered. A SYN
+  nobody answered stays unanswered; a segment refused with a RST gets no handshake.
+
+What Wireshark says about it, on purpose
+  RST            port 23 refused
+  Retransmission the dropped VLAN's frame sent again, and unanswered SYNs
+  Port reused    the same connection seen at an earlier tap
+  Trailer        non-zero padding (there to be found)
+
+Checking it
+  node --test paquete/_tests/*.test.mjs
+  nice -n 10 node paquete/_tests/capture-tshark.mjs 1000      (needs tshark)
+
+What the scenes did not draw, and an expert would ask about
+  2016  The screen shows the sealed request. The TLS handshake before it is reconstructed
+        (capture/tls.js) with made-up keys and filler, and its first frame says so.
+  2011  A dropped VLAN: the connection's handshake is on VLAN 20 because it was opened before
+        the port moved; its SYN says so.
