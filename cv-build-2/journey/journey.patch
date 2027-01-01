@@ -1,3 +1,17 @@
+diff --git a/paquete/_tests/core.test.mjs b/paquete/_tests/core.test.mjs
+index f3bce9b..d0f87aa 100644
+--- a/paquete/_tests/core.test.mjs
++++ b/paquete/_tests/core.test.mjs
+@@ -198,7 +198,8 @@ test('no unseeded randomness, wall clock or outside requests in the piece', () =
+   }
+   const page = fs.readFileSync(path.join(root, 'paquete.html'), 'utf8');
+   assert.match(page, /<meta name="robots" content="noindex, nofollow">/);
+-  assert.doesNotMatch(page, /https?:\/\//);
++  // the card of a pasted address needs absolute ones; a meta tag asks for nothing
++  assert.doesNotMatch(page.replace(/<meta (property="og:|name="twitter:)[^>]*>/g, ''), /https?:\/\//);
+ });
+ 
+ test('the EBCDIC view holds the whole request, line ends included', () => {
 diff --git a/paquete/core/ui.js b/paquete/core/ui.js
 index 7336416..8dfc408 100644
 --- a/paquete/core/ui.js
