@@ -1,316 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Jose Luis Gómez Marín — DevOps · SRE · Tech Lead</title>
-  <meta name="description" content="Interactive CV — 20 years in DevOps, SRE, Cloud and Networking. Available for senior leadership." />
-  <link rel="canonical" href="https://joseluis.gomezmarin.es/resume.html" />
-
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="shortcut icon" href="favicon.svg">
-
-  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
-  <meta http-equiv="Pragma" content="no-cache">
-  <meta http-equiv="Expires" content="0">
-
-  <link rel="stylesheet" href="estilos.css">
-
-  <!-- External: jsPDF for the PDF download, Three.js for the orbital -->
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script defer src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-
-  <!-- App scripts (loaded in dependency order) -->
-  <script defer src="resume-data.js"></script>
-  <script defer src="resume-graphs.js"></script>
-  <script defer src="resume.js"></script>
-</head>
-
-<body>
-
-  <!-- Global overlays -->
-  <div class="fx-grid"      aria-hidden="true"></div>
-  <div class="fx-scanlines" aria-hidden="true"></div>
-  <div class="fx-vignette"  aria-hidden="true"></div>
-  <div class="fx-noise"     aria-hidden="true"></div>
-  <div class="cursor-block" id="cursor-block" aria-hidden="true"></div>
-
-  <!-- Top bar (fixed) -->
-  <header class="topbar" id="topbar" role="banner">
-    <div class="topbar-left">
-      <div class="topbar-brand">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="brand-name">JOSE.LUIS</span>
-        <span style="color: var(--green-dim);"> · </span>
-        <span id="brand-role">DevOps · SRE · Tech Lead</span>
-      </div>
-      <div class="topbar-sys">
-        <span id="sys-label">SYS</span>: <b id="sys-os">JOSE_OS v2.0.0</b>
-        | <span id="sys-uptime-label">UPTIME</span>: <b id="sys-uptime">00:00:00</b>
-        | <span id="sys-uid-label">UID</span>: <b id="sys-uid">jose.gomez</b>
-      </div>
-    </div>
-    <div class="topbar-right">
-      <button class="topbar-btn" id="btn-lang-es" data-lang="es" type="button">ES</button>
-      <button class="topbar-btn" id="btn-lang-en" data-lang="en" type="button">EN</button>
-      <button class="topbar-btn" id="btn-palette" type="button" aria-label="Open command palette">⌘K</button>
-      <button class="topbar-btn" id="btn-static"  type="button" aria-pressed="false">STATIC</button>
-    </div>
-  </header>
-
-  <!-- App body -->
-  <main class="app" id="app">
-
-    <!-- Hero -->
-    <section class="hero" id="hero">
-      <canvas class="fx-matrix" id="fx-matrix" aria-hidden="true"></canvas>
-      <div class="hero-inner">
-        <div class="hero-prompt" id="hero-prompt">&gt; SUBJECT.profile.load()_</div>
-        <h1 class="hero-name" id="hero-name" data-text="JOSE LUIS GÓMEZ MARÍN">JOSE LUIS GÓMEZ MARÍN</h1>
-        <div class="hero-sub"      id="hero-sub">DevOps · SRE · Tech Lead — 20 years in IT</div>
-        <div class="hero-tagline"  id="hero-tagline">&gt; jose.gnu@gmail.com<span class="blink">_</span></div>
-        <div class="hero-status"   id="hero-status"><span class="dot-amber"></span><span id="hero-status-text">AVAILABLE for senior leadership</span></div>
-        <div class="scroll-hint" id="scroll-hint">
-          <span class="arrow">↓</span>
-          <span id="scroll-hint-text">scroll</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 01: system_monitor.live -->
-    <section class="section" id="section-dashboard">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-01-label">SECTION 01: system_monitor.live</span>
-          <span class="badge"><span class="status active">● LIVE</span></span>
-        </div>
-        <div class="dashboard">
-          <article class="panel col-12" id="panel-timeline">
-            <header class="panel-head">
-              <span id="panel-01-label">PANEL_01: career_timeline.tsv</span>
-              <span class="status active">SPAN: 2006 → 2026 · ● LIVE</span>
-            </header>
-            <div id="timeline-content" class="career-timeline"><!-- rendered by JS --></div>
-          </article>
-
-          <article class="panel col-5" id="panel-telemetry">
-            <header class="panel-head">
-              <span id="panel-02-label">PANEL_02: telemetry.stream</span>
-              <span class="status" id="ts-clock">--:--:--</span>
-            </header>
-            <div id="telemetry-content" class="telemetry"><!-- rendered by JS --></div>
-          </article>
-
-          <article class="panel col-7" id="panel-heatmap">
-            <header class="panel-head">
-              <span id="panel-03-label">PANEL_03: stack_heatmap.matrix</span>
-              <span class="status" id="heatmap-samples">SAMPLES: 0</span>
-            </header>
-            <div id="heatmap-content" class="heatmap"><!-- rendered by JS --></div>
-          </article>
-
-          <article class="panel col-5" id="panel-neural">
-            <header class="panel-head">
-              <span id="panel-04-label">PANEL_04: neural.graph · jobs ↔ stack</span>
-              <span class="status active">drag · hover</span>
-            </header>
-            <div class="neural-wrap" id="neural-wrap">
-              <canvas id="neural-canvas"></canvas>
-              <div class="neural-tooltip" id="neural-tooltip"></div>
-            </div>
-          </article>
-
-          <article class="panel col-7" id="panel-log">
-            <header class="panel-head">
-              <span id="panel-05-label">PANEL_05: now_playing.log</span>
-              <span class="status tailing">● TAILING</span>
-            </header>
-            <div class="np" id="log-content"><!-- rendered by JS --></div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 02: experience.history -->
-    <section class="section" id="section-experience">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-02-label">SECTION 02: experience.history</span>
-          <span class="badge" id="exp-count"></span>
-        </div>
-        <div class="timeline" id="experience-content"><!-- rendered by JS --></div>
-      </div>
-    </section>
-
-    <!-- SECTION 03: active_integrations.orbital -->
-    <section class="section" id="section-orbital">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-03-label">SECTION 03: active_integrations.orbital</span>
-          <span class="badge"><span class="status active">3D · DRAG · SCROLL</span></span>
-        </div>
-        <div class="orbital-wrap" id="orbital-wrap">
-          <canvas id="orbital-canvas"></canvas>
-          <div class="orbital-hint">
-            <span>drag to rotate</span>
-            <span>scroll to zoom</span>
-          </div>
-        </div>
-        <div class="orbital-legend" id="orbital-legend"><!-- swatches rendered by JS --></div>
-        <div class="integ-grid"     id="integ-grid"><!-- per-tech cells rendered by JS --></div>
-      </div>
-    </section>
-
-    <!-- SECTION 04: skills.matrix -->
-    <section class="section" id="section-skills">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-04-label">SECTION 04: skills.matrix</span>
-          <span class="badge"><span class="status">SYNTHESIZED</span></span>
-        </div>
-        <div class="skills-grid" id="skills-content"><!-- rendered by JS --></div>
-      </div>
-    </section>
-
-    <!-- SECTION 05: projects.showcase -->
-    <section class="section" id="section-projects">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-05-label">SECTION 05: projects.showcase</span>
-          <span class="badge" id="projects-count"></span>
-        </div>
-        <div class="projects-grid" id="projects-content"><!-- rendered by JS --></div>
-      </div>
-    </section>
-
-    <!-- SECTION 06: certifications.ledger -->
-    <section class="section" id="section-certs">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-06-label">SECTION 06: certifications.ledger</span>
-          <span class="badge" id="certs-count"></span>
-        </div>
-        <article class="panel">
-          <div class="ledger" id="certifications-content"><!-- rendered by JS --></div>
-        </article>
-      </div>
-    </section>
-
-    <!-- SECTION 07: trainings.archive -->
-    <section class="section trainings" id="section-trainings">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-07-label">SECTION 07: trainings.archive</span>
-          <span class="badge" id="trainings-count"></span>
-        </div>
-        <article class="panel">
-          <div class="ledger" id="trainings-content"><!-- rendered by JS --></div>
-        </article>
-      </div>
-    </section>
-
-    <!-- SECTION 08: languages.dial / other.modules -->
-    <section class="section" id="section-languages">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-08-label">SECTION 08: languages.dial / other.modules</span>
-          <span class="badge"><span class="status">CALIBRATED</span></span>
-        </div>
-        <div class="langs-wrap" id="languages-content"><!-- rendered by JS --></div>
-      </div>
-    </section>
-
-    <!-- SECTION 09: subject.profile -->
-    <section class="section" id="section-about">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-09-label">SECTION 09: subject.profile</span>
-          <span class="badge"><span class="status">DECRYPTED</span></span>
-        </div>
-        <article class="profile-card" id="about-content"><!-- rendered by JS --></article>
-      </div>
-    </section>
-
-    <!-- SECTION 10: end_of_transmission -->
-    <section class="section" id="section-contact">
-      <div class="section-inner">
-        <div class="section-head">
-          <span id="section-10-label">SECTION 10: end_of_transmission</span>
-          <span class="badge"><span class="status">/EOT</span></span>
-        </div>
-        <div class="eot">
-          <article class="contact-card" id="contact-content"><!-- rendered by JS --></article>
-          <div class="eot-actions" id="eot-actions"><!-- rendered by JS --></div>
-          <pre class="eot-ascii" id="eot-ascii">
-   ╔════════════════════════════╗
-   ║  // end of transmission    ║
-   ║   thanks for reading.      ║
-   ╚════════════════════════════╝</pre>
-          <div class="eot-footer" id="eot-footer">
-            &gt; press <span class="blink">_</span> to start a new session
-          </div>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Command palette modal -->
-  <div class="palette-overlay hidden" id="palette-overlay" role="dialog" aria-modal="true" aria-label="Command palette">
-    <div class="palette">
-      <input class="palette-input" id="palette-input" type="text" autocomplete="off" placeholder="type a command…" aria-label="Filter commands" />
-      <ul class="palette-list" id="palette-list" role="listbox"></ul>
-      <div class="palette-hint">
-        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-        <span><kbd>↵</kbd> run</span>
-        <span><kbd>esc</kbd> close</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Konami: ACCESS GRANTED modal -->
-  <div class="grant-overlay hidden" id="grant-overlay" role="dialog" aria-modal="true">
-    <div class="grant-box">
-      <div class="grant-title" id="grant-title">ACCESS GRANTED</div>
-      <div class="grant-msg"   id="grant-msg">// session.transferred · welcome to the team</div>
-    </div>
-  </div>
-
-  <!-- Contact modal (preserved) -->
-  <div class="contact-modal hidden" id="contact-modal" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title">
-    <div class="contact-modal-content">
-      <div class="contact-modal-header">
-        <h3 id="contact-modal-title">CONTACT</h3>
-        <button class="contact-modal-close" id="contact-modal-close" type="button" aria-label="Close">×</button>
-      </div>
-
-      <form id="contact-form" class="contact-form">
-        <div class="form-group">
-          <label for="contact-name"><span id="label-name">NAME</span> *</label>
-          <input type="text" id="contact-name" name="name" required autocomplete="name" />
-        </div>
-
-        <div class="form-group">
-          <label for="contact-email">EMAIL *</label>
-          <input type="email" id="contact-email" name="email" required placeholder="you@email.com" autocomplete="email" />
-        </div>
-
-        <div class="form-group">
-          <label for="contact-message"><span id="label-message">MESSAGE</span> *</label>
-          <textarea id="contact-message" name="message" required></textarea>
-        </div>
-
-        <button type="submit" class="contact-submit-btn" id="contact-submit-btn">
-          <span id="contact-btn-text-submit">SEND_MESSAGE</span>
-          <span id="contact-btn-loading" style="display:none;">
-            <span class="contact-loading-spinner"></span><span id="btn-sending-text">SENDING…</span>
-          </span>
-        </button>
-
-        <div id="contact-form-message" class="contact-form-message"></div>
-      </form>
-    </div>
-  </div>
-
-</body>
+<meta charset="utf-8">
+<link rel="canonical" href="https://joseluis.gomezmarin.es/">
+<title>Jose Luis Gómez Marín</title>
+<meta property="og:type" content="profile">
+<meta property="og:site_name" content="Jose Luis Gómez Marín">
+<meta property="og:title" content="Jose Luis Gómez Marín — DevOps · SRE · Tech Lead">
+<meta property="og:description" content="Senior DevOps Engineer. Looking for senior leadership">
+<meta property="og:url" content="https://joseluis.gomezmarin.es/">
+<meta property="og:image" content="https://joseluis.gomezmarin.es/assets/card-en-v1.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, under a glowing cube of bytes">
+<meta property="og:locale" content="en_GB">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Jose Luis Gómez Marín — DevOps · SRE · Tech Lead">
+<meta name="twitter:description" content="Senior DevOps Engineer. Looking for senior leadership">
+<meta name="twitter:image" content="https://joseluis.gomezmarin.es/assets/card-en-v1.jpg">
+<meta name="twitter:image:alt" content="Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, under a glowing cube of bytes">
+<!-- What the site's resume.html becomes: old links keep working, its section anchors included. -->
+<script>
+  const OLD = { dashboard: 'top', experience: 'experience', orbital: 'experience', skills: 'skills', projects: 'project',
+    certs: 'certs', trainings: 'trainings', languages: 'languages', about: 'about', contact: 'contact' };
+  const hash = location.hash.replace(/^#section-(\w+)$/, (all, name) => (OLD[name] ? '#' + OLD[name] : ''));
+  // the language the old page would have shown: ?lang, its cookie, otherwise English
+  const cookie = document.cookie.match(/(?:^|; )selectedLanguage=(es|en)/);
+  const lang = new URLSearchParams(location.search).get('lang') || (cookie && cookie[1]);
+  location.replace((lang === 'es' ? './es/' : './') + location.search + hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=./"></noscript>
+<p><a href="./">The CV has moved here</a></p>
 </html>

@@ -16,6 +16,9 @@ export const TEXT = {
 };
 
 const CSS = `
+@font-face { font-family: CvHead; src: url(assets/fonts/archivo-700.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: CvText; src: url(assets/fonts/plex-sans-400.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: CvMono; src: url(assets/fonts/plex-mono-400.woff2) format('woff2'); font-weight: 400; }
 #arrival { position: fixed; inset: 0; pointer-events: none; }
 #arrival .tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 13px var(--mono); line-height: 1.25; text-align: center;
   text-shadow: 0 0 10px #000, 0 0 3px #000, 0 1px 2px #000; }
@@ -63,6 +66,20 @@ const CSS = `
 #response.narrow .actions > * { padding: 0 5px; font-size: 11.5px; }
 #response.narrow .actions em { margin-left: 4px; font-size: 9px; }
 #response.small .actions > * { min-height: 34px; padding: 0 8px; font-size: 12px; }
+/* the CV page's sheet: same ground, line, type and place */
+#response { background: #0b1020; border: 1px solid #252d45; border-radius: 10px; font-family: CvText, var(--sans); }
+/* the screen shows the status line alone; the headers stay in the response and in the capture */
+#response header span, #response.small header span { display: none; }
+#response header { padding: 14px 26px 12px; font: 12px/1.5 CvMono, var(--mono); color: #a9b3c7; border-bottom-color: #252d45; }
+#response header strong { font: 400 20px CvMono, var(--mono); color: #edf1fa; margin-bottom: 4px; }
+#response header strong b { font-weight: 400; color: #7dffa8; }
+#response .body { padding: 18px 26px; color: #edf1fa; font-family: CvText, var(--sans); }
+#response .body .name { font: 700 clamp(40px, min(4.4vw, 8.6vh), 84px)/.96 CvHead, var(--sans); letter-spacing: -.028em; text-wrap: balance; }
+#response .body .role { font-size: clamp(19px, 1.5vw, 26px); margin-top: 16px; }
+#response.below header { padding: 8px 16px; font-size: 12px; }
+#response.below .body { padding: 10px 16px; }
+#response.below .body .name { font-size: clamp(30px, 9.4vw, 54px); letter-spacing: -.02em; }
+#response.below .body .role { font-size: 17px; margin-top: 4px; }
 @media (max-width: 640px) {
   #arrival .tag { font-size: 11px; }
   #arrival .tag small { font-size: 9px; }
@@ -105,12 +122,14 @@ export function usable() {
 // The sheet's place: beside the line on wide screens, under it on tall ones.
 export function sheetRect({ width, height, top, bottom }) {
   if (height >= width * 0.95) {
-    const h = Math.round((bottom - top) * 0.5);
-    return { x: 8, y: bottom - h, w: width - 16, h, side: 'below', small: width < 640 };
+    // the CV page on a phone: bar 46, route 36% of the height (30% on short phones), sheet below
+    const y = 46 + Math.round(Math.max(height <= 700 ? 170 : 230, height * (height <= 700 ? 0.3 : 0.36))) + 4;
+    return { x: 10, y, w: width - 20, h: height - y - 58, side: 'below', small: width < 640 };
   }
   if (height <= 560) return { x: 8, y: top, w: Math.round(width * 0.52), h: bottom - top, side: 'left', small: true };
-  const x = Math.max(16, Math.round(width * 0.02));
-  return { x, y: top, w: Math.round(Math.min(480, width * 0.4)), h: bottom - top, side: 'left', small: height < 660 };
+  // the rectangle of the CV page's sheet, so that one turns into the other
+  const w = Math.round(Math.min(580, Math.max(400, width * 0.334)));
+  return { x: 18, y: 52, w, h: height - 52 - 68, side: 'left', small: height < 660 };
 }
 
 export function createSheet({ data, history, seen }) {
@@ -125,7 +144,7 @@ export function createSheet({ data, history, seen }) {
   body.tabIndex = 0;
   const actions = el('p', 'actions');
   const see = el('a');
-  see.href = 'resume.html';
+  see.href = './';
   see.style.cssText = 'display:inline-flex;align-items:center;background:var(--ink);color:#04070f;border:1px solid var(--ink);border-radius:6px;font-weight:600;text-decoration:none';
   const get = el('button');
   const again = el('button');
@@ -156,7 +175,10 @@ export function createSheet({ data, history, seen }) {
     lang = next;
     const t = TEXT[lang];
     const answer = httpResponse(data, lang);
-    header.replaceChildren(el('strong', null, answer.status), ...answer.headers.map(([k, v]) => el('span', null, `${k}: ${v}`)));
+    see.href = lang === 'es' ? 'es/' : './';
+    const status = el('strong', null, answer.status.replace(/ 200 OK$/, ' '));
+    status.append(el('b', null, '200 OK'));
+    header.replaceChildren(status, ...answer.headers.map(([k, v]) => el('span', null, `${k}: ${v}`)));
     body.replaceChildren(...answer.lines.map(([kind, text]) => el('p', kind, text)));
     body.scrollTop = 0;
     body.setAttribute('aria-label', t.label);
@@ -203,6 +225,7 @@ export function createSheet({ data, history, seen }) {
     for (const [name, on] of [['small', rect.small], ['below', below], ['left', !below], ['narrow', rect.w < 420]]) response.classList.toggle(name, on);
     cause.style.display = below ? 'block' : 'none';
     edge.style.background = `linear-gradient(${below ? 'to right' : 'to bottom'}, ${ERA_COLORS.map((c) => `#${c}`).join()})`;
+    edge.style.width = below ? '' : '2px';
     download(rect.w < 420);
     const foot = below
       ? { x: clamp(end?.x ?? rect.x + rect.w / 2, rect.x + 24, rect.x + rect.w - 24), y: rect.y }

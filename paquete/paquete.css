@@ -1,3 +1,15 @@
+/* the sheet turns into the CV page's sheet, and back. It has to be here, in a stylesheet that
+   is there before the first frame: a browser asks for the opt-in before any script has run.
+   (First in the file, so that the patch does not depend on how the file ends.) */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  #response { view-transition-name: sheet; }
+  /* the words of this page have their own names, so that they leave before those of the CV arrive */
+  #arrival { view-transition-name: years; }
+  body > header.bar { view-transition-name: head; }
+  #route { view-transition-name: foot; }
+}
+
 :root {
   --ink: #eef4ff;
   --dim: rgba(226, 236, 255, .66);

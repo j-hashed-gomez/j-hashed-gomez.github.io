@@ -198,7 +198,8 @@ test('no unseeded randomness, wall clock or outside requests in the piece', () =
   }
   const page = fs.readFileSync(path.join(root, 'paquete.html'), 'utf8');
   assert.match(page, /<meta name="robots" content="noindex, nofollow">/);
-  assert.doesNotMatch(page, /https?:\/\//);
+  // the card of a pasted address needs absolute ones; a meta tag asks for nothing
+  assert.doesNotMatch(page.replace(/<meta (property="og:|name="twitter:)[^>]*>/g, ''), /https?:\/\//);
 });
 
 test('the EBCDIC view holds the whole request, line ends included', () => {

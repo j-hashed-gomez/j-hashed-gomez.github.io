@@ -1,0 +1,497 @@
+@font-face { font-family: Archivo; src: url(fonts/archivo-700.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/plex-sans-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Plex Mono'; src: url(fonts/plex-mono-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+
+:root {
+  --ground: #04060d; --panel: #0b1020; --ink: #edf1fa; --dim: #a9b3c7; --line: #252d45; --ok: #7dffa8;
+  --sans: Plex, system-ui, sans-serif; --head: Archivo, var(--sans); --mono: 'Plex Mono', ui-monospace, monospace;
+  --cube: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2034%27%3E%3Cpath%20d%3D%27M16%201%2031%208v18l-15%207L1%2026V8z%27%20fill%3D%27%2306202b%27%20stroke%3D%27%237fe9ff%27%20stroke-width%3D%271.6%27/%3E%3Cpath%20d%3D%27M1%208l15%207%2015-7M16%2015v18%27%20fill%3D%27none%27%20stroke%3D%27%237fe9ff%27%20stroke-width%3D%271%27/%3E%3Cg%20fill%3D%27%23fff%27%20font-family%3D%27monospace%27%20font-size%3D%276%27%20text-anchor%3D%27middle%27%3E%3Ctext%20x%3D%278.5%27%20y%3D%2721%27%3E47%3C/text%3E%3Ctext%20x%3D%278.5%27%20y%3D%2728%27%3E45%3C/text%3E%3Ctext%20x%3D%2723.5%27%20y%3D%2721%27%3E54%3C/text%3E%3Ctext%20x%3D%2723.5%27%20y%3D%2728%27%3E20%3C/text%3E%3C/g%3E%3C/svg%3E");
+  --bar: 52px; --foot: 60px; --sheet: clamp(400px, 33.4vw, 580px); --copy: 42vw; --edge: 18px;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); scroll-padding: var(--bar) 0 var(--foot); }
+html, body { overflow-x: clip; }
+body { margin: 0; color: var(--ink); font: 400 clamp(17px, 1.04vw, 20px)/1.55 var(--sans); -webkit-text-size-adjust: 100%; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+:focus-visible { outline: 2px solid var(--ok); outline-offset: 3px; }
+picture, img, video { display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 8px; top: -80px; z-index: 30; background: var(--ink); color: var(--ground); padding: 10px 14px; }
+.skip:focus { top: 8px; }
+.print-only { display: none; }
+
+.bar { position: fixed; inset: 0 0 auto 0; z-index: 10; height: var(--bar); display: flex; align-items: center; justify-content: space-between;
+  padding: 0 calc(var(--edge) + 9px); font: 14px var(--mono); background: var(--ground); }
+.bar nav { display: flex; gap: 6px; }
+.bar a, .bar button { min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; font: inherit; color: var(--dim);
+  background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; text-decoration: none; }
+.bar a { border-color: var(--line); color: var(--ink); }
+.bar a:hover, .bar button:hover { color: var(--ink); }
+.bar button[hidden] { display: none; }
+.js body:not(.past) .to-contact { display: none; }
+
+/* ---------- first screen: the journey's last frame, and the sheet that never closed ---------- */
+.hero { position: relative; height: 100vh; height: 100svh; min-height: 620px; }
+.sheet { position: absolute; left: var(--edge); top: var(--bar); bottom: calc(var(--foot) + 8px); width: var(--sheet); z-index: 2;
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 26px 20px; overflow: auto; }
+/* the journey's sheet carries the colours of the line along its edge */
+.sheet::after { content: ''; position: absolute; top: 10px; bottom: 10px; right: 0; width: 2px;
+  background: linear-gradient(#3fe8ff, #39ff7a 12%, #ffb04a 24%, #29c7ff 36%, #ff4058 48%, #ffd9a0 60%, #ff6a5a 70%, #4fa8ff 80%, #9a7bff 90%, #fff); }
+.response { font: 12px/1.5 var(--mono); color: var(--dim); margin: 0 -26px; padding: 16px 26px 14px; border-bottom: 1px solid var(--line); }
+.status { font-size: 20px; color: var(--ink); }
+.status strong { color: var(--ok); font-weight: 400; }
+h1 { font: 700 clamp(40px, min(4.4vw, 8.6vh), 84px)/.96 var(--head); letter-spacing: -.028em; margin-top: auto; padding-top: 18px; text-wrap: balance; }
+.role { font-size: clamp(19px, 1.5vw, 26px); margin-top: 16px; }
+.sheet dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin-top: 22px; padding-top: 20px; font-size: clamp(17px, 1.15vw, 20px); border-top: 1px solid var(--line); }
+.sheet dt { color: var(--dim); }
+.sheet dd { font-family: var(--head); font-weight: 700; }
+.contact-links { display: flex; flex-wrap: wrap; column-gap: 20px; row-gap: 6px; align-items: center; margin-top: 20px; }
+.contact-links .mail { flex: 1 0 100%; }
+.contact-links a { display: inline-flex; min-height: 40px; align-items: center; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 6px; border: 0;
+  background: var(--ink); color: var(--ground); font: 700 1em var(--head); text-decoration: none; cursor: pointer; }
+.contact-links .button { width: 100%; min-height: 48px; }
+.place { color: var(--dim); font-size: .9em; margin-top: 8px; }
+.trace { display: none; }
+@media (min-width: 761px) and (min-height: 860px) {
+  .trace { display: block; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .86em; }
+  .trace p { font: 12px var(--mono); color: var(--dim); margin-bottom: 4px; }
+  .trace ol { display: grid; grid-template: repeat(5, auto) / 1fr 1fr; grid-auto-flow: column; column-gap: 12px; }
+  .trace li { min-width: 0; }
+  .trace a { display: flex; gap: 12px; align-items: center; min-height: 24px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trace a:hover { text-decoration: underline; }
+  .trace span { font: .9em var(--mono); color: var(--dim); }
+  .trace li { border-left: 2px solid var(--era); padding-left: 10px; }
+  .sheet h1 { padding-top: 14px; }
+}
+@media (min-width: 761px) and (min-height: 860px) and (max-height: 960px) {
+  .sheet h1 { padding-top: 6px; }
+  .sheet .role { margin-top: 8px; }
+  .sheet dl { margin-top: 12px; padding-top: 12px; }
+  .sheet .contact-links { margin-top: 10px; row-gap: 0; }
+  .sheet .place { margin-top: 2px; }
+  .sheet .trace { margin-top: 10px; padding-top: 10px; }
+  .sheet .door { min-height: 52px; }
+}
+.door { flex-shrink: 0; }
+.door { display: flex; align-items: center; gap: 14px; margin-top: auto; min-height: 68px; flex: none; padding: 0 18px; border: 1px solid #5b6890; border-radius: 8px; text-decoration: none; }
+.door:hover { border-color: var(--ink); }
+.door b { font: 700 20px var(--head); }
+.door > span:last-child { margin-left: auto; font-size: 22px; }
+/* the packet, waiting at the door */
+.door-mark { width: 24px; height: 26px; flex: none; background: var(--cube) center / contain no-repeat; }
+
+.route { position: absolute; inset: 0; overflow: hidden; }
+/* the journey framed it for a sheet at the left: cover the screen, as it does */
+.map { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, 160svh); aspect-ratio: 1440 / 900; }
+.map picture, .map img, .map video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* the whole drawing between the bar and the ruler: it sits between 9% and 97% of the frame */
+@media screen and (min-width: 761px) {
+  .route { top: var(--bar); bottom: var(--foot); --h: calc(max(100svh, 620px) - var(--bar) - var(--foot)); --mw: min(100vw, var(--h) * 1.7778); }
+  .map { left: auto; right: 0; translate: none; width: var(--mw); top: calc((var(--h) - var(--mw) * .6625) / 2); }
+}
+@media screen and (min-width: 761px) and (max-aspect-ratio: 7/5) {
+  .route { --mw: calc((100vw - var(--sheet)) / .57); }
+  .map { right: auto; left: calc(var(--sheet) - (100vw - var(--sheet)) * .72); }
+}
+.stations a { position: absolute; left: var(--dx); top: var(--dy); translate: -50% -50%; padding: 3px 8px; min-width: 44px; text-align: center;
+  font: 14px/1.3 var(--mono); color: var(--ink); background: var(--ground); border-bottom: 2px solid var(--era); text-decoration: none; }
+.stations a:hover { background: var(--ink); color: var(--ground); }
+figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mono); color: var(--ink); background: var(--ground); padding: 2px 8px; border-radius: 3px; pointer-events: none; }
+.route figcaption { bottom: 8px; color: var(--dim); }
+
+/* ---------- a job: words on solid ground, its era filling the rest ---------- */
+.job { display: grid; grid-template-columns: var(--copy) 1fr; position: relative; border-top: 1px solid var(--line); }
+.job.tall { min-height: 100vh; min-height: 100svh; }
+.job.short { min-height: 60vh; min-height: 60svh; }
+/* an older job says less and gets more air around it, in the same type as the recent ones */
+@media screen and (min-width: 761px) {
+  .short .copy { padding: 32px clamp(24px, 4vw, 72px); }
+  .short .year { font-size: clamp(56px, 5.6vw, 96px); }
+  .short .year::after { margin-top: 10px; }
+  .short .period { margin-top: 12px; }
+  .short .copy h3 { font-size: clamp(24px, 2vw, 36px); }
+  /* the same air under the company as in the recent jobs (the description starts its own block here) */
+  .short .told > p:first-child { margin-top: 18px; font-size: 1.06em; }
+  .short .copy ul, .short .stack, .short .go { margin-top: 10px; }
+}
+.copy { padding: calc(var(--bar) + 4vh) clamp(24px, 4vw, 72px) calc(var(--foot) + 6vh); align-self: center; position: relative; z-index: 1; }
+.copy > * { max-width: 34em; }
+.year { font: 700 clamp(76px, 9vw, 160px)/.9 var(--head); letter-spacing: -.035em; }
+.year::after { content: ''; display: block; width: 56px; height: 4px; background: var(--era); margin-top: 18px; }
+.period { font: 14px var(--mono); color: var(--dim); margin-top: 18px; }
+.copy h3 { font: 700 clamp(24px, 2.2vw, 42px)/1.15 var(--head); margin-top: 8px; text-wrap: balance; }
+.company { color: var(--dim); margin-top: 4px; }
+.company + p { margin-top: 18px; font-size: 1.06em; }
+.copy ul { margin-top: 14px; }
+.copy li { padding-left: 20px; position: relative; margin-top: 6px; }
+.copy li::before { content: ''; position: absolute; left: 0; top: .68em; width: 8px; height: 2px; background: var(--era); }
+.stack { font: .78em/1.8 var(--mono); color: var(--dim); margin-top: 18px; }
+.go { margin-top: 22px; }
+.go a { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; font-family: var(--head); font-weight: 700; text-decoration: underline; text-decoration-color: var(--era); text-decoration-thickness: 2px; }
+/* the present says little in the data: it says it larger, on less ground */
+/* the present says little in the data: it says it larger */
+.job.now h3 { font-size: clamp(28px, 2.9vw, 54px); }
+.job.now .company + p { font-size: 1.4em; }
+
+.job .frag { position: sticky; top: 0; height: 100vh; height: 100svh; align-self: start; overflow: hidden; }
+.job.short .frag { position: relative; height: 100%; align-self: stretch; }
+.frag > a, .frag picture, .frag img, .frag video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.frag video, .map video, .tape video { pointer-events: none; }
+.tall .frag figcaption { bottom: calc(var(--foot) + 10px); }
+
+/* ---------- two jobs that break the pattern ---------- */
+/* the other side */
+.job.flip { grid-template-columns: 1fr var(--copy); }
+.flip .copy { order: 2; }
+.flip .frag { order: 1; }
+/* edge to edge first, with nothing on it; then the text rises over one side on solid ground.
+   The page scrolls as ever: the picture only stays while its words go by. */
+.job.bleed { display: flex; flex-direction: column; min-height: 0; }
+.bleed .frag { order: -1; position: sticky; top: var(--bar); width: 100%; height: calc(100vh - var(--bar) - var(--foot)); height: calc(100svh - var(--bar) - var(--foot)); }
+.bleed .copy { width: var(--copy); min-height: calc(100svh - var(--bar) - var(--foot)); display: flex; flex-direction: column; justify-content: center;
+  align-self: flex-start; padding-top: 4vh; padding-bottom: 4vh; background: var(--ground); border-right: 2px solid var(--era); }
+.bleed .frag figcaption { bottom: 10px; }
+
+/* a still far below is not fetched until it comes near; the words are always laid out */
+@media screen { .job .frag picture, .tape picture { content-visibility: auto; } }
+
+/* the thread between words and footage, with the packet on it */
+.thread { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--copy) - 2px); width: 2px; background: var(--era); }
+.flip .thread { left: calc(100% - var(--copy)); }
+.thread b { display: block; position: sticky; top: calc(var(--bar) + var(--at, 0) * (100svh - var(--bar) - var(--foot) - 30px)); margin-left: -13px; width: 28px; height: 30px; background: var(--cube) center / contain no-repeat; visibility: hidden; }
+.job.here .thread b { visibility: visible; }
+
+/* ---------- a held scene: light runs over what is already lit in it ----------
+   The canvas holds only the bright parts of the last frame; a band of the mask uncovers them. It
+   starts and ends off the picture, so beginning again cannot be seen. */
+.life { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; mix-blend-mode: screen;
+  -webkit-mask: linear-gradient(100deg, transparent 43%, #000 50%, transparent 54%) no-repeat 100% 0 / 300% 100%;
+  mask: linear-gradient(100deg, transparent 43%, #000 50%, transparent 54%) no-repeat 100% 0 / 300% 100%; animation: run 6s linear infinite; }
+@keyframes run { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+/* A city and a corridor of racks are lamps: they come on here and there, each lot at its own
+   pace. A band crossing them would read as a scanner. */
+.life.lamps { -webkit-mask: none; mask: none; opacity: 0; animation: lamp 5.3s ease-in-out infinite; }
+.life.lamps + .lamps { animation-duration: 7.1s; animation-delay: -2.6s; }
+.life.lamps + .lamps + .lamps { animation-duration: 8.9s; animation-delay: -6.1s; }
+@keyframes lamp { 0%, 25%, 85%, 100% { opacity: 0; } 40%, 68% { opacity: 1; } }
+/* out from a point: the cracks of the monolith, the throat of the tape */
+@property --reach { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+[data-kind='monolith'] .life, [data-kind='tape'] .life { --at-x: 50%; --at-y: 50%;
+  -webkit-mask: radial-gradient(circle at var(--at-x) var(--at-y), transparent calc(var(--reach) - 16%), #000 calc(var(--reach) - 4%), transparent var(--reach));
+  mask: radial-gradient(circle at var(--at-x) var(--at-y), transparent calc(var(--reach) - 16%), #000 calc(var(--reach) - 4%), transparent var(--reach));
+  animation: spread 5s linear infinite; }
+[data-kind='monolith'] .life { --at-y: 66%; }
+@keyframes spread { from { --reach: 0%; } to { --reach: 125%; } }
+
+/* ---------- root cause ---------- */
+.tape { position: relative; height: 43vh; min-height: 300px; overflow: hidden; border-top: 1px solid var(--line); }
+.tape > a, .tape picture, .tape img, .tape video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cause { padding: 7vh clamp(20px, 7vw, 140px) 14vh; }
+.cause h2 { font: 700 clamp(40px, 7vw, 124px)/1 var(--head); letter-spacing: -.03em; max-width: 13em; text-wrap: balance; }
+.cause p { max-width: 36em; margin-top: 32px; font-size: 1.18em; }
+
+/* ---------- daylight ---------- */
+.day { --ink: #10141f; --dim: #394052; --line: #cfc9bb; --pad: clamp(20px, 7vw, 140px); background: #f4f1ea; color: var(--ink); padding: 0 var(--pad); color-scheme: light; font-size: .92em; }
+.day :focus-visible { outline-color: #0a4fa8; }
+.day section { padding: 44px 0; }
+.day h2 { font: 700 clamp(22px, 1.9vw, 30px)/1.15 var(--head); letter-spacing: -.015em; margin-bottom: 14px; }
+.about { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; border-bottom: 1px solid var(--line); }
+.about h2 { grid-column: 1 / -1; font-size: clamp(30px, 3.4vw, 52px); }
+.about p { max-width: 36em; }
+.facts { display: grid; grid-template-columns: 1fr 1.15fr; column-gap: 56px; border-bottom: 1px solid var(--line); padding: 14px 0; }
+.day .facts section { padding: 20px 0; }
+.facts li { line-height: 1.4; padding: 3px 0; }
+.certs li { display: grid; grid-template-columns: 3.4em 1fr; }
+.certs li span { font: .85em/1.65 var(--mono); color: var(--dim); }
+.trainings li span { color: var(--dim); font: .82em var(--mono); white-space: nowrap; }
+.skills dl div { padding: 3px 0; line-height: 1.4; }
+.skills dt { display: inline; font-family: var(--head); font-weight: 700; }
+.skills dt::after { content: ':'; }
+.skills dd { display: inline; }
+.langs b { font: 700 1.3em var(--head); }
+.langs span { color: var(--dim); }
+.langs li + li { margin-top: 6px; }
+/* the project's picture runs to the edge, as the scenes do */
+.day section.project { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 48px; align-items: center; padding: 0; margin: 0 calc(-1 * var(--pad)) 0 0; }
+.project .shot { order: 2; }
+.project img { width: 100%; height: auto; }
+.project h2 { margin-bottom: 10px; }
+.project p + p { margin-top: 10px; }
+.kicker { font: 13px var(--mono); color: var(--dim); }
+.contact { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 48px; align-items: start; }
+.contact h2, .contact .big { grid-column: 1 / -1; }
+.contact .big { font: 700 min(112px, calc((100vw - 2 * var(--pad)) / 10.4))/1.05 var(--head); letter-spacing: -.035em; margin-bottom: 24px; overflow-wrap: anywhere; }
+.contact .big a { text-decoration-thickness: 3px; text-underline-offset: .12em; }
+.day section.contact { padding: 56px 0; }
+.contact li a { display: inline-flex; min-height: 40px; align-items: center; }
+.contact ul + p { margin-top: 12px; }
+form { display: grid; gap: 14px; align-content: start; }
+form[hidden] { display: none; }
+label { display: grid; gap: 4px; font-family: var(--head); font-weight: 700; font-size: 15px; }
+input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; border: 1px solid #6b7080; border-radius: 6px; padding: 10px 12px; width: 100%; }
+.day .button { justify-self: start; color: #fff; }
+.end { background: var(--ground); padding: 18px var(--edge) calc(var(--foot) + 18px); text-align: center; font: 14px var(--mono); }
+/* the last picture: the journey goes on */
+.last { position: relative; height: calc(100svh - var(--bar) - var(--foot)); min-height: 360px; overflow: hidden; }
+.last a, .last picture, .last img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.last a > span { position: absolute; left: 50%; bottom: 44px; translate: -50% 0; white-space: nowrap; font: 700 20px var(--head); background: var(--ground); border: 1px solid #5b6890; border-radius: 8px; padding: 14px 22px; }
+.last a:hover > span { border-color: var(--ink); }
+
+/* ---------- the ruler: forty years to scale ---------- */
+.ruler { position: fixed; inset: auto 0 0 0; z-index: 10; height: var(--foot); background: var(--ground); padding: 0 calc(var(--edge) + 9px); border-top: 1px solid var(--line); }
+.ruler ol { position: relative; height: 100%; }
+.ruler li { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 1%); width: calc(var(--w) * 1%); }
+.ruler li::after { content: ''; position: absolute; left: 0; right: 2px; top: 28px; height: 3px; background: var(--era); opacity: .55; }
+.ruler li.gap::after { background: repeating-linear-gradient(90deg, #59627c 0 6px, transparent 6px 12px); opacity: 1; height: 1px; top: 29px; }
+.ruler a { position: absolute; inset: 0; text-decoration: none; font: 12px var(--mono); color: var(--dim); }
+.ruler span { position: absolute; left: 0; top: 7px; }
+.ruler .low span { top: 37px; }
+.ruler a:hover span, .ruler [aria-current] span { color: var(--ink); }
+.ruler [aria-current] span { background: var(--ink); color: var(--ground); padding: 0 4px; margin-left: -4px; z-index: 1; }
+.ruler li:has([aria-current])::after { opacity: 1; height: 7px; top: 26px; }
+.ruler li:last-child span { left: auto; right: 0; }
+
+/* the fragment on its way to fill the screen, and back */
+.grow { position: fixed; z-index: 40; object-fit: cover; margin: 0; pointer-events: none; }
+
+@media (max-width: 1100px) and (min-width: 761px) {
+  :root { --copy: 48vw; --sheet: 400px; }
+}
+@media (max-height: 760px) and (min-width: 761px) {
+  h1 { font-size: 42px; padding-top: 10px; }
+  .role { margin-top: 8px; }
+  .headers { display: none; }
+  .door { min-height: 52px; }
+  .sheet dl { margin-top: 10px; padding-top: 10px; }
+  .contact-links { margin-top: 10px; }
+}
+
+@media (max-width: 760px) {
+  :root { --bar: 46px; --foot: 50px; --edge: 10px; }
+  body { font-size: 17px; }
+  .company + p { font-size: 18px; }
+  .bar { padding: 0 var(--edge); }
+  .hero { height: auto; min-height: 100svh; display: flex; flex-direction: column; padding: var(--bar) 0 calc(var(--foot) + 8px); }
+  .route { position: relative; order: -1; inset: auto; min-height: 230px; flex: 1 1 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
+  /* it may run a little past both edges: the drawing does not reach the sides of its frame */
+  .map { position: relative; left: 0; top: 0; translate: none; width: min(108cqw, 115.58cqh); aspect-ratio: 712 / 616; }
+  .map picture, .map video, .map canvas { -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+  .stations a { left: var(--px); top: var(--py); font-size: 11px; line-height: 1.25; padding: 0 3px; min-width: 0; margin-top: 0; }
+  .route figcaption { right: auto; left: 8px; bottom: 0; font-size: 11px; }
+  .bar nav { gap: 2px; }
+  .bar a, .bar button { padding: 0 8px; }
+  .past .bar p { display: none; }
+  .past .bar nav { margin-left: auto; }
+  .sheet { position: relative; inset: auto; width: auto; margin: 4px var(--edge) 0; padding: 0 16px 14px; flex: none; overflow: visible; }
+  .response { margin: 0 -16px; padding: 4px 16px; }
+  .status { font-size: 15px; }
+  .headers { display: none; }
+  h1 { font-size: clamp(24px, 7.5vw, 46px); margin-top: 0; padding-top: 8px; letter-spacing: -.025em; white-space: nowrap; }
+  .role { margin-top: 4px; font-size: 15px; }
+  .sheet dl { margin-top: 6px; padding-top: 6px; gap: 1px 10px; font-size: 14px; line-height: 1.35; }
+  .contact-links { margin-top: 8px; row-gap: 0; }
+  .contact-links a { min-height: 34px; }
+  /* a shade under white, so that the brightest thing on the screen is the map */
+  .contact-links .button { min-height: 42px; background: #c7d0e6; }
+  .door { margin-top: 0; min-height: 48px; }
+  .door b { font-size: 17px; }
+  .sheet { padding-bottom: 8px; }
+  .sheet .place { margin: 0 0 8px; font-size: 13px; line-height: 1.4; }
+
+  .job.tall, .job.short { min-height: 0; }
+  /* the refused card sits high in the 2016 scene: the phone's strip must not cut it off */
+  .job [data-kind='atos'] :is(img, video, canvas) { object-position: 50% 15%; }
+  .job .frag { position: sticky; top: var(--bar); height: 38svh; z-index: 2; border-bottom: 2px solid var(--era); }
+  .job.short .frag { position: relative; top: 0; height: 20svh; }
+  /* the words come first in the document and second on the screen */
+  .job, .job.tall, .job.short { display: flex; flex-direction: column; }
+  /* edge to edge first here too: the whole height, then the words over it */
+  .job.bleed .frag { height: calc(100svh - var(--bar) - var(--foot)); }
+  .bleed .copy { width: 100%; min-height: 0; border: 0; border-top: 2px solid var(--era); z-index: 3; }
+  .job .frag { order: -1; align-self: stretch; }
+  .copy { z-index: 0; padding: 26px 20px 48px; }
+  .job.tall .copy { min-height: 58svh; }
+  .year { font-size: 76px; }
+  .job.now h3 { font-size: 28px; }
+  .job.now .company + p { font-size: 20px; }
+  .year::after { margin-top: 12px; }
+  .tall .frag figcaption { bottom: 10px; }
+  .thread { display: none; }
+
+  .tape { height: 44svh; }
+  .cause { padding: 40px 20px 72px; }
+  .cause h2 { font-size: clamp(38px, 11.6vw, 64px); }
+  .cause p { font-size: 18px; margin-top: 22px; }
+  .about, .facts, .contact { grid-template-columns: minmax(0, 1fr); }
+  .day section.project { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin: 0 calc(-1 * var(--pad)); padding: 0 0 28px; }
+  .project .shot { order: 0; }
+  .project > div { padding: 20px var(--pad) 0; }
+  .day section.contact { padding: 36px 0; }
+  .contact h2 { margin-bottom: 8px; }
+  .ruler { padding: 0 var(--edge); }
+  /* no room for nine years: the bar is to scale, and only the ends and where you are carry one */
+  .ruler li span { display: none; }
+  .ruler li.origin span, .ruler li:last-child span, .ruler [aria-current] span { display: block; top: 5px; }
+  /* the neighbours of the present would print over it */
+  .ruler ol:has(li:nth-last-child(2) [aria-current], li:nth-last-child(3) [aria-current], li:nth-last-child(4) [aria-current]) li:last-child span { display: none; }
+  .ruler li:nth-last-child(2) span, .ruler li:nth-last-child(3) span { left: auto; right: 0; margin: 0; }
+}
+
+@media screen and (max-width: 760px) {
+  .short .copy { padding: 18px 20px 28px; }
+  .short .year { font-size: 52px; }
+  .short .year::after { display: none; }
+  .short .period { margin-top: 8px; }
+  .short .told > p:first-child { margin-top: 18px; font-size: 18px; }
+  .short .copy ul, .short .stack, .short .go { margin-top: 12px; }
+}
+
+@media (max-width: 760px) and (max-height: 700px) {
+  .route { min-height: 150px; }
+  .response { padding-top: 5px; padding-bottom: 5px; }
+  .status { font-size: 15px; margin: 0; }
+  .sheet { padding-bottom: 6px; }
+  h1 { font-size: clamp(23px, 7.3vw, 40px); padding-top: 4px; }
+  .role { font-size: 13px; margin-top: 2px; }
+  .sheet dl { font-size: 13px; margin-top: 3px; padding-top: 3px; }
+  .contact-links { margin-top: 4px; }
+  .contact-links .button { min-height: 36px; }
+  .contact-links a { min-height: 28px; }
+  .sheet .place { margin: 0 0 4px; font-size: 13px; line-height: 1.3; }
+  .door { min-height: 38px; }
+  .door b { font-size: 15px; }
+  .door-mark { width: 20px; height: 22px; }
+}
+@media (max-width: 760px) and (max-height: 600px) {
+  .route { min-height: 100px; }
+  .stations, .route figcaption { display: none; }
+  h1 { font-size: 23px; }
+  .contact-links .button { min-height: 36px; }
+}
+/* a telephone on its side: the sheet beside the map */
+@media screen and (orientation: landscape) and (max-height: 500px) {
+  :root { --bar: 42px; --foot: 42px; --edge: 8px; }
+  .hero { display: block; height: 100svh; min-height: 0; padding: 0; }
+  .sheet { position: absolute; inset: var(--bar) auto calc(var(--foot) + 4px) var(--edge); width: 54%; margin: 0; padding: 0 14px 8px; overflow: auto; display: flex; }
+  .route { position: absolute; order: 0; left: calc(54% + 8px); right: 0; top: var(--bar); bottom: var(--foot); height: auto; min-height: 0; display: grid; place-items: center; container-type: size; }
+  .map { position: relative; left: 0; top: 0; translate: none; width: min(100cqw, 160cqh); aspect-ratio: 1440 / 900; }
+  .stations, .headers { display: none; }
+  .response { padding: 3px 14px; margin: 0 -14px; }
+  .status { font-size: 13px; margin: 0; }
+  h1 { font-size: 22px; padding-top: 4px; margin: 0; }
+  .role { font-size: 13px; margin: 0; }
+  .sheet dl { font-size: 13px; line-height: 1.3; margin-top: 3px; padding-top: 3px; gap: 0 10px; }
+  .contact-links { margin-top: 4px; row-gap: 0; column-gap: 14px; flex: none; }
+  .contact-links .mail { flex: 1 0 100%; }
+  .contact-links .button { min-height: 34px; }
+  .contact-links a { min-height: 30px; }
+  .place { display: none; }
+  .door { min-height: 36px; margin-top: 4px; }
+  .door b { font-size: 15px; }
+}
+/* ---------- the change of era: small, exact, and never over a word ---------- */
+.year i { font-style: normal; display: inline-block; }
+.year b { font-weight: inherit; display: inline-block; }
+.year .roll { position: relative; vertical-align: top; }
+.year .roll::before { content: attr(data-from); content: attr(data-from) / ''; position: absolute; left: 0; top: 0; opacity: 0; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .turns .job::before { content: ''; position: absolute; z-index: 3; left: 0; right: 0; top: -1px; height: 3px; background: var(--era); transform-origin: left; scale: 0 1; }
+  /* an edge of the era's light crosses the scene; the scene is there before, during and after */
+  .turns .job .frag::after { content: ''; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 100%; translate: -101% 0; pointer-events: none;
+    border-right: 3px solid var(--era); background: linear-gradient(90deg, transparent 55%, color-mix(in srgb, var(--era) 28%, transparent)); }
+  .turns .job.there::before { scale: 1 1; }
+  .turns .job.turn::before { animation: era-line .6s cubic-bezier(.6,0,.2,1) forwards; }
+  .turns .job.turn .frag::after { animation: era-sweep .6s cubic-bezier(.6,0,.2,1) forwards; }
+  .turns .job.turn .roll::before { animation: digit-out .18s ease-in both; }
+  .turns .job.turn .roll b { animation: digit-in .3s .2s ease-out both; }
+}
+@keyframes era-line { to { scale: 1 1; } }
+@keyframes era-sweep { to { translate: 101% 0; } }
+@keyframes digit-out { from { opacity: 1; } to { opacity: 0; translate: 0 -16%; } }
+@keyframes digit-in { from { opacity: 0; translate: 0 16%; } }
+
+/* ---------- print: light, and whole addresses ---------- */
+@page { size: A4; margin: 13mm 14mm; }
+@media print {
+  html, body, .day { background: #fff; color: #000; }
+  :root { --ink: #000; --dim: #333; --line: #bbb; }
+  body { font-size: 9pt; line-height: 1.32; }
+  .bar, .ruler, .thread, .skip, .trace, figure, .last, .door, .go, .response, form, noscript, .end, .shot, button.button { display: none !important; }
+  .print-only { display: inline; overflow-wrap: anywhere; }
+  .hero { display: block; height: auto; min-height: 0; padding: 0; }
+  .sheet { position: static; width: auto; margin: 0; border: 0; background: none; padding: 0; overflow: visible; display: block; }
+  /* the photograph the printed CV has always carried */
+  .sheet::after { display: none; }
+  .sheet::before { content: url(photo.jpg) / 'Jose Luis Gómez Marín'; float: right; zoom: .3; margin: 0 0 20pt 30pt; }
+  h1 { font-size: 24pt; padding: 0; margin: 0; }
+  .role { font-size: 12pt; margin-top: 2pt; }
+  .sheet dl { margin-top: 6pt; padding-top: 6pt; gap: 0 8pt; font-size: 11pt; }
+  .sheet .place { margin: 0; font-size: 8.5pt; }
+  .contact-links { display: block; margin-top: 4pt; }
+  .contact-links a { min-height: 0; display: inline; }
+  .contact-links .button { width: auto; padding: 0; background: none; color: #000; font-weight: 700; }
+  .contact-links .mail a::before { content: 'Email: '; }
+  .contact-links li:not(.mail) a::after { content: ': ' attr(href); }
+  .contact-links li a[download] { display: none; }
+  .contact-links li:last-child { display: none; }
+  .job, .job.tall, .job.short, .job.bleed, .job.flip { display: block; min-height: 0; border: 0; border-top: .5pt solid #bbb; margin-top: 8pt; padding-top: 6pt; break-inside: avoid; }
+  .head, .told { display: contents; }
+  .copy, .bleed .copy { padding: 0 !important; min-height: 0 !important; width: auto; border: 0; background: none; font-size: inherit; display: block; }
+  .copy > * { max-width: none; }
+  .year { display: none; }
+  .period { margin: 0; font-size: 8.5pt; }
+  .copy h3 { font-size: 11.5pt; margin: 0; }
+  .company, .company + p, .copy ul, .stack { margin-top: 0; font-size: 9pt; }
+  .copy li { margin: 0; }
+  .job.now h3 { font-size: 11.5pt; }
+  .job.now .company + p { font-size: 9pt; }
+  .stack { font-size: 7.6pt; line-height: 1.4; }
+  .cause { padding: 10pt 0 0; break-inside: avoid; }
+  .cause h2 { font-size: 13pt; max-width: none; }
+  .cause p { font-size: 9pt; margin-top: 3pt; max-width: none; }
+  .day { padding: 0; }
+  .day section { padding: 7pt 0; display: block; }
+  .day section.contact { border: 0; }
+  .contact ul + p { margin: 0; }
+  .day h2 { font-size: 12pt; margin: 0 0 4pt; }
+  .about h2 { font-size: 12pt; }
+  .about p { font-size: 9pt; max-width: none; margin-bottom: 3pt; }
+  .day .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14pt; padding: 0; border: 0; }
+  .day .facts section { padding: 0; }
+  .facts h2 { break-after: avoid; }
+  .day .facts section.skills, .day .facts section.langs { break-inside: avoid; }
+  .facts h2 { margin: 7pt 0 3pt; font-size: 11pt; }
+  .facts li, .skills dl div { padding: 0; line-height: 1.32; break-inside: avoid; }
+  .certs li { grid-template-columns: 3em 1fr; }
+  .certs li span, .trainings li span { font: 8pt var(--sans); white-space: normal; }
+  .langs b { font-size: 9pt; }
+  .day section.project { display: block; margin: 0; padding: 7pt 0; }
+  .project > div { padding: 0; }
+  .contact h2 { margin: 7pt 0 3pt; }
+  .contact .big { line-height: 1.3; letter-spacing: 0; }
+  .project, .contact { break-inside: avoid; }
+  .contact .big { font-size: 10pt; margin: 0; }
+  .contact li a { min-height: 0; }
+  .contact li a[download] { display: none; }
+}
+
+/* ---------- from the end of the journey: its 200 OK sheet becomes this one (see JOURNEY.md) ---------- */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .sheet { view-transition-name: sheet; }
+  .stations { view-transition-name: years; }
+  .bar { view-transition-name: head; }
+  .ruler { view-transition-name: foot; }
+  ::view-transition-group(*) { animation-duration: .6s; }
+  ::view-transition-old(sheet), ::view-transition-old(years), ::view-transition-old(head), ::view-transition-old(foot) { animation: vt-out .2s ease-out both; }
+  ::view-transition-new(sheet), ::view-transition-new(years), ::view-transition-new(head), ::view-transition-new(foot) { animation: vt-in .3s .26s ease-in both; }
+}
+
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+
+/* tight tracking makes a PDF reader drop the spaces between words */
+@media print { * { letter-spacing: normal !important; } h1, h2, h3, dd { word-spacing: .06em; } }

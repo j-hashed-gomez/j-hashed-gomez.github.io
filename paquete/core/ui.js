@@ -276,8 +276,17 @@ export function createUI({ data, on, touch }) {
     };
   }
 
+  const clean = new URLSearchParams(location.search).has('clean');
+  if (clean) {
+    const only = document.createElement('style');
+    only.textContent = 'body > :not(#stage):not(#boot):not(script) { visibility: hidden !important; } body > :not(#stage) * { visibility: hidden !important; }';
+    document.head.append(only);
+  }
+
   // The words that need room at this instant, as { k, box, centred }, and the usable height.
   function reserved(at, { failed, unfold, hint }) {
+    // clean mode, for rendering: no words, and the picture uses the whole frame
+    if (clean) return { top: 0, bottom: innerHeight, words: null };
     const root = document.documentElement.style;
     const header = $('btn-cv').getBoundingClientRect().bottom;
     const route = $('route').getBoundingClientRect().top;
@@ -328,6 +337,11 @@ export function createUI({ data, on, touch }) {
       const { t, i, u, dur } = at;
       const stage = STAGES[heading];
       $('where-year').textContent = String(stage.year);
+      // "CV" goes back to the job of the era being looked at
+      const job = data?.experience.find((j) => j.start.startsWith(String(stage.year)));
+      const cv = `./${lang === 'es' ? 'es/' : ''}#${job?.id ?? 'root'}`;
+      if ($('btn-cv').getAttribute('href') !== cv) $('btn-cv').setAttribute('href', cv);
+      $('btn-see').setAttribute('href', cv.split('#')[0]);
       $('where-place').textContent = stage.place;
 
       const when = timing(at, failed);
