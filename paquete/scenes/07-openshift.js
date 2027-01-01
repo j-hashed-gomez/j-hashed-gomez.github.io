@@ -327,7 +327,7 @@ export default function createScene(ctx) {
     const top = smooth(run - 4.2, run - 0.9, u);
     let az = lerp(0.24, -0.14, n / 5);
     let el = lerp(0.29, narrow ? 0.7 : 0.62, n / 5);
-    let dist = narrow ? lerp(23.5, 22, inward) : lerp(19.5, 17, inward);
+    let dist = narrow ? lerp(23.5, 23.8, inward) : lerp(19.5, 17, inward);
     let ay = narrow ? lerp(4.2 + 1.4 * smooth(0.4, 2.2, n), 1.9, inward) : lerp(0.7, -0.6, inward);
     if (calm) az *= 0.4;
     // the waiting layers stand either side: squarer and very long screens need more distance

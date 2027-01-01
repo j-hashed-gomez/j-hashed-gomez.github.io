@@ -180,7 +180,7 @@ export const needAt = (events, u) => Math.min(5, events.filter((e) => e.ok && e.
 const ORDER_WIDE = [3, 4, 5, 1, 2];
 const ORDER_TALL = [4, 1, 5, 2, 3];
 const WIDE = [[-6.6, 3, -1], [-6.6, -1.5, 0.6], [6.4, 4.7, -2], [6.4, 2.1, -1], [6.2, -1.5, 0]];
-const TALL = [[-2.25, 2.7, 0.4], [1.4, 4.7, -0.4], [-2.2, 7, -0.8], [1.7, 9, -1.4], [-0.4, 11.2, -2]];
+const TALL = [[-2.25, 3.5, 0.4], [1.4, 5.1, -0.4], [-2.2, 6.9, -0.8], [1.7, 8.5, -1.4], [-0.4, 10.1, -2]];
 
 export function station(id, tall) {
   const i = (tall ? ORDER_TALL : ORDER_WIDE).indexOf(id);
