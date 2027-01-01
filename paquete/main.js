@@ -685,7 +685,13 @@ function start() {
     get memory() { return { ...renderer.info.memory }; },
     get level() { return level; },
     // the packet in hand, and every frame sent at a stage (a retransmission keeps both)
-    packet: () => stages.call(locate(state.t).i, 'packet') ?? packetAt(locate(state.t).i, choices()),
+    // (a scene's own packet in hand keeps what the model recorded along the way)
+    packet: () => {
+      const { i } = locate(state.t);
+      const model = packetAt(i, choices());
+      const own = stages.call(i, 'packet');
+      return own ? { ...(model.record && { record: model.record }), ...(model.image && { image: model.image }), ...own } : model;
+    },
     frames: (stage = locate(state.t).i) => framesAt(stage, choices()),
   };
 
