@@ -1,5 +1,6 @@
 #!/bin/sh
 # HOST=<loopback address> render/all.sh <empty work dir> [branch with a newer scene ...]
+# ONLY="atos tape" draws those clips alone (names in clips.mjs); MAIN=<commit> pins the journey.
 set -eu
 : "${HOST:?set HOST to the loopback address to serve the render copy on}"
 PORT=${PORT:-8000}
@@ -38,12 +39,13 @@ server=$!
 trap 'kill $server' EXIT
 sleep 1
 cd "$WORK/out"
-names=$(node -e "import('./clips.mjs').then((m)=>console.log(Object.keys(m.CLIPS).join(' ')))")
+names=$(node -e "import('./clips.mjs').then((m)=>{const all=Object.keys(m.CLIPS),only=(process.env.ONLY||'').split(' ').filter(Boolean),bad=only.filter((n)=>!all.includes(n));if(bad.length){console.error('no such clip: '+bad+'; there are: '+all);process.exit(1)}console.log((only.length?only:all).join(' '))})")
 for set in d p; do BASE="http://$HOST:$PORT" nice node loops.mjs "$set" $names; done
 echo "rendered after $(( $(date +%s) - start )) s"
 sets=""
 for n in $names; do sets="$sets $n-d $n-p"; done
 nice "$PY" encode.py $sets
-"$PY" motion.py media/*.av1.mp4
-cp media/*.mp4 media/*.webp "$ASSETS/media/"
+# the closing picture is a still: alone, there is no video to measure
+if ls media/*.av1.mp4 >/dev/null 2>&1; then "$PY" motion.py media/*.av1.mp4; fi
+cp media/* "$ASSETS/media/"
 echo "all done after $(( $(date +%s) - start )) s"

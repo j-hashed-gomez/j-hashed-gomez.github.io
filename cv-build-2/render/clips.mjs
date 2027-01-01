@@ -20,6 +20,10 @@ export const CLIPS = {
   mail:      { a: 42.6, b: 44.4, len: 5, from: [-0.6, 0, 0.6, 0, 0], to: still, ...short },
   'mail-en': { a: 42.6, b: 44.4, len: 5, from: [-0.6, 0, 0.6, 0, 0], to: still, lang: 'en', ...short },
   tape:      { a: 2.4, b: 3.5, len: 5, d: [1600, 600], p: [780, 600] },
+};
+// the other scenes with words in them, as the English page shows them
+for (const n of ['redhat', 'atos', 'ibm']) CLIPS[`${n}-en`] = { ...CLIPS[n], lang: 'en' };
+Object.assign(CLIPS, {
   // the closing picture: the packet riding the braided line out into the dark
   last:      { a: 161, b: 161, len: 1 / FPS, still: true, d: [1600, 680], p: [700, 1300] },
-};
+});

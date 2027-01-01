@@ -26,7 +26,7 @@ def median(im):
         if c >= n / 2: return v / 255
 
 for d in sys.argv[1:]:
-    name = d.rsplit('-', 1)[0]
+    name = d.rsplit('-', 1)[0].removesuffix('-en')   # a language's footage is graded like the other
     frames = sorted(glob.glob(f'frames/{d}/[0-9]*.jpg'))
     n = len(frames)
     first = Image.open(frames[0]).convert('RGB')

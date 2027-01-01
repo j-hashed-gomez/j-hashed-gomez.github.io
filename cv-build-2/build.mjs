@@ -115,7 +115,8 @@ export function page(data, lang) {
   const pdf = `${b}assets/pdf/cv-${lang}.pdf`;
 
   // The clip a page in this language shows: the mail river has words painted in it.
-  const clipName = (c) => (c === 'mail' && lang === 'en' ? 'mail-en' : c);
+  // these scenes have words in them, so the English page has its own footage
+  const clipName = (c) => (lang === 'en' && ['ibm', 'mail', 'atos', 'redhat'].includes(c) ? `${c}-en` : c);
   const picture = (name, alt, { eager = false, w = 960, h = 960, pw = 780, ph = 600 } = {}) => `<picture><source media="(max-width: 760px)" srcset="${media}/${name}-p.webp" width="${pw}" height="${ph}"><img src="${media}/${name}-d.webp" width="${w}" height="${h}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture>`;
 
   const job = (j, i) => {

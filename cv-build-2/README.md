@@ -37,7 +37,9 @@ To draw everything again, for instance when the scenes in polish are merged:
 HOST=<loopback address> cv-build-2/render/all.sh <empty work dir> [branch with a newer scene ...]
 ```
 
-It copies the journey (`MAIN`: `origin/feature/paquete-phase-7` while it is ahead of `main`, otherwise `origin/main`), lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 26 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. About 25 minutes. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
+One scene alone: `ONLY="atos" HOST=… cv-build-2/render/all.sh <empty work dir>`, with the names of `render/clips.mjs` (`tape` is 1986, `atos` 2016, `monolith` 2019; `ibm`, `mail`, `atos` and `redhat` have words in them, so each also has an `-en` clip). `MAIN=<commit>` pins the journey it draws.
+
+It copies the journey (`MAIN`: `origin/feature/paquete-phase-7` while it is ahead of `main`, otherwise `origin/main`), lays the branches over it, applies `journey/journey.patch` and `render/hooks.patch`, serves the copy, renders 32 sets, encodes them (ffmpeg from the `imageio-ffmpeg` package, Pillow, numpy: set `PY` to a Python that has them), estimates flashes and copies the result into `assets/media/`. About 25 minutes. `render/pages.mjs` then makes the PDFs and the images of shared links from the built page.
 
 ## Languages
 

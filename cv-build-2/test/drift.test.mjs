@@ -35,7 +35,7 @@ for (const [file, lang] of OUTPUTS) {
 }
 
 test('every fragment has both shapes, both codecs and a poster, under 500 KB each', () => {
-  for (const clip of ['route', 'arrival', 'fleet', 'city', 'redhat', 'monolith', 'atos', 'ambar', 'mail', 'mail-en', 'ibm', 'tape']) {
+  for (const clip of ['route', 'arrival', 'fleet', 'city', 'redhat', 'monolith', 'atos', 'ambar', 'mail', 'mail-en', 'ibm', 'ibm-en', 'atos-en', 'redhat-en', 'tape']) {
     for (const shape of ['d', 'p']) {
       for (const ext of ['.av1.mp4', '.mp4', '.webp']) {
         const { size } = statSync(root(`assets/media/${clip}-${shape}${ext}`));
