@@ -149,7 +149,7 @@ export default function createScene(ctx) {
     if (!calm) {
       // the ground takes the fall of the building, and the landing
       // (one dip and back, never a rattle: a shaking camera over lit windows strobes)
-      for (const [at, force] of [[IMPACT, 0.01], [s.land, 0.014]]) {
+      for (const [at, force] of [[IMPACT, 0.04], [s.land, 0.014]]) {
         const q = (u - at) / 0.55;
         if (q < 0 || q > 1) continue;
         const k = force * Math.sin(Math.PI * Math.sqrt(q)) * (1 - q);
