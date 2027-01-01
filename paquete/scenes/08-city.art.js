@@ -35,9 +35,12 @@ const CITY_VERT = /* glsl */`
 precision highp float;
 ${COMMON}
 attribute vec4 aPos, aSize, aInfo, aGo;
-attribute float aInfoLane;
+attribute vec2 aInfoLane; // the lane, and the middle of this piece's clump along it
 uniform float uU, uRebuild, uWakeAll, uMirror, uCalm, uFrom;
 uniform vec3 uNext;
+uniform vec4 uClusters[${CLUSTERS}]; // where each packet of the next world is now, and how large
+uniform float uSpread;
+varying float vBit;
 uniform vec3 uCube, uCam;
 varying vec3 vPos, vN, vLocal, vBox;
 varying vec2 vUv;
@@ -90,52 +93,79 @@ void main() {
   }
   vec3 p = c + local * size;
 
-  // ---- leaving: the block shrinks to a solid packet and takes its place in a formation ----
+  // ---- leaving: what stands out of the way stays while the rest files past it, then goes down;
+  // the rest breaks into pieces that fly, part into clumps and close into the next world's packets
   float d = clamp((uU - aGo.x) / 1.1, 0.0, 1.0);
-  float k = d * d * d * (d * (d * 6.0 - 15.0) + 10.0);
   vPacket = 0.0;
   vLane = 0.0;
-  if (d > 0.0) {
-    float tight = smoothstep(17.6, 19.0, uU);
-    // its place in the file: two abreast and two deep, down a lane that begins right here,
-    // in front of the camera, and runs on into the next world's five
+  vBit = 0.0;
+  if (aInfo.y > 0.5) {
+    float sink = smoothstep(17.3, 18.6, uU);
+    // (down and in to nothing: a flat roof left on the ground would read as a black tile)
+    p.xz = mix(p.xz, c.xz, sink * sink);
+    p.y = mix(p.y, GROUND, sink);
+    if (uU > 18.6) p = vec3(0.0, -99.0, 0.0);
+  } else if (d > 0.0) {
+    float lane = aInfoLane.x, idx = aGo.z;
+    float h1 = hash(vec2(aGo.w * 0.73, lane + 5.0)), h2 = hash(vec2(aGo.w * 1.91, lane + 11.0)), h3 = hash(vec2(lane + 3.0, aGo.w * 2.37));
+    // its place in a loose file, two abreast and two deep, flying on ahead
     float place = floor(aGo.w / 4.0);
-    float z = -2.0 - place * 0.74 - max(uU - 15.9, 0.0) * 8.0;
-    float zf = z - uNext.z;
+    float gone = max(uU - 15.9, 0.0) * 1.6;
+    // (it begins just ahead of the eye, and stays ahead of it as the eye flies on)
+    float front = min(-2.0, uCam.z - 9.0) - gone;
+    float z = front - place * 0.82 - (h3 - 0.5) * 0.24;
+    // the file parts into the clumps that will be the packets
+    float split = smoothstep(17.0, 17.8, uU);
+    float mid = front - aInfoLane.y * 0.82;
+    z = mix(z, mid + (z - mid) * 0.42, split);
+    // the lanes are centred on the cube: they lie in the upright plane through the eye and it
+    float reach = max(uCam.z - z, 0.0) / max(uCam.z - uCube.z, 3.0);
+    float middle = mix(uCube.x, uCam.x + (uCube.x - uCam.x) * reach, smoothstep(14.8, 15.8, uU));
     float on = smoothstep(-6.0, uNext.z + 14.0, z);
-    vec3 file = vec3(mix(0.0, uNext.x, on) + aInfoLane * mix(2.3, 1.3 + max(0.0, -zf) * 0.2, on), mix(-3.8, uNext.y - 2.3, on), z)
-      + vec3((mod(aGo.w, 2.0) - 0.5) * 0.52, (mod(floor(aGo.w / 2.0), 2.0) - 0.5) * 0.52, 0.0);
-    // and on into the next world's own lanes, still in file: the rail becomes the lane
-    float gather = smoothstep(17.4, 19.0, uU);
-    float zg = uNext.z + 12.0 - place * 0.45;
-    float zh = zg - uNext.z;
-    vec3 home = vec3(uNext.x + aInfoLane * (1.3 + max(0.0, -zh) * 0.2), uNext.y - 2.4, zg)
-      + vec3((mod(aGo.w, 2.0) - 0.5) * 0.52, (mod(floor(aGo.w / 2.0), 2.0) - 0.5) * 0.08, 0.0) * (1.0 - gather * 0.6);
-    float fade = mix(1.0, smoothstep(-44.0, -34.0, mix(zf, zh, gather)), smoothstep(0.5, 1.0, d) * gather);
-    vec3 goal = mix(file, home, gather);
-    // up and across into its lane first, then along the lane in file: never a cloud
-    float into = smoothstep(0.0, 0.5, d);
+    float two = mod(aGo.w, 2.0) - 0.5, deep = mod(floor(aGo.w / 2.0), 2.0) - 0.5;
+    vec3 file = vec3(middle + lane * uSpread + two * 0.66 + (h1 - 0.5) * 0.2 * (1.0 - split),
+      mix(-4.6, uNext.y - 2.3, on) + deep * 0.5 + (h2 - 0.5) * 0.26 * (1.0 - split), z);
+    // and each clump closes into its packet of the next world
+    vec4 home = uClusters[int(aGo.y + 0.5)];
+    float turnIn = fract(aGo.y * 0.618);
+    float gather = smoothstep(17.6 + turnIn * 0.4, 18.5 + turnIn * 0.55, uU);
+    float tight = smoothstep(17.8, 19.0, uU);
+    vec3 cell = vec3(mod(idx, 3.0), mod(floor(idx / 3.0), 3.0), mod(floor(idx / 9.0), 3.0)) - 1.0;
+    vec3 goal = mix(file, home.xyz + cell * mix(0.3, 0.115, tight), gather);
+    // up and across into its lane first, then along it: never a cloud
+    float into = smoothstep(0.0, 0.55, d);
     float ahead = smoothstep(0.2, 1.0, d);
     float s = smoothstep(0.0, 0.5, d);
-    vec3 body = mix(local * size, local * 0.5, s);
+    vec3 bit = vec3(0.32 + 0.3 * h1, 0.16 + 0.4 * h2 * h2, 0.3 + 0.32 * h3);
+    float big = uSpread > 2.0 ? 1.25 : 1.0;
+    bit = mix(bit * big, vec3(0.105) * step(0.02, home.w), tight);
+    vec3 body = mix(local * size, local * bit * 1.5, s);
     vec3 way = vec3(mix(c.x, goal.x, into),
-      mix(c.y, goal.y, into) + sin(3.14159265 * into) * (1.5 + 0.3 * aInfoLane),
+      mix(c.y, goal.y, into) + sin(3.14159265 * into) * (1.5 + 0.3 * lane),
       mix(c.z, goal.z, ahead));
-    // thinning to the lanes' own dashes
-    vec3 rail = mix(vec3(0.5, 0.5, 0.76), vec3(0.06, 0.06, 0.76), tight);
-    p = way + mix(body, local * rail * fade, smoothstep(0.75, 1.0, d));
+    vec3 own = mix(body, local * bit, smoothstep(0.7, 1.0, d));
+    // each turned its own way, and still turning
+    float yaw = ((h1 - 0.5) * 0.9 + sin(uU * 1.3 + h2 * 6.283) * 0.25) * (1.0 - tight) * s;
+    float roll = ((h2 - 0.5) * 0.7 + sin(uU * 1.1 + h3 * 6.283) * 0.2) * (1.0 - tight) * s;
+    mat2 ry = mat2(cos(yaw), sin(yaw), -sin(yaw), cos(yaw)), rz = mat2(cos(roll), sin(roll), -sin(roll), cos(roll));
+    own.xy = rz * own.xy;
+    own.xz = ry * own.xz;
     n = normalize(mix(n, normal, s));
+    n.xy = rz * n.xy;
+    n.xz = ry * n.xz;
+    p = way + own;
     vPacket = smoothstep(0.08, 0.45, d);
-    vLane = aInfoLane + 2.0;
-    // nothing through the packet, nothing in the lens
+    vLane = lane + 2.0;
+    vBit = h1 * 31.0 + h3 * 7.0;
+    // nothing through the cube, nothing in the lens
     vec3 away = p - uCube;
     float l = length(away);
-    float room = 2.4 * smoothstep(0.0, 0.5, d) * (1.0 - gather);
+    float room = 2.0 * smoothstep(0.0, 0.5, d) * (1.0 - gather);
     if (l < room) p += away / max(l, 0.001) * (room - l);
-    p = mix(way, p, smoothstep(1.5, 6.0, distance(way, uCam)));
+    p = mix(way, p, smoothstep(1.5, 5.0, distance(way, uCam)));
+    // the next world's own packets are there by now
+    if (uU > 19.2) p = vec3(0.0, -99.0, 0.0);
   }
-  // the next world's own lanes are there by now
-  if (uU > 19.2) p = vec3(0.0, -99.0, 0.0);
 
   vBox = size;
   vLocal = position;
@@ -157,6 +187,7 @@ const CITY_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
 uniform float uU, uClock, uAlarm, uHeal, uMirror, uLand, uRebuild, uHush;
+varying float vBit;
 uniform vec3 uCam, uCube;
 uniform vec2 uTargets;
 varying vec3 vPos, vN, vLocal, vBox;
@@ -165,6 +196,8 @@ varying vec4 vInfo;
 varying float vPacket, vKind, vLane, vFloor, vHalf, vDist;
 
 void main() {
+  // the pieces in flight have no reflection: it would be a black hole once the ground fades
+  if (uMirror > 0.5 && vPacket > 0.3) discard;
   vec3 n = normalize(vN);
   vec3 to = uCam - vec3(vPos.x, uMirror > 0.5 ? 2.0 * GROUND - vPos.y : vPos.y, vPos.z);
   vec3 V = normalize(to);
@@ -285,7 +318,8 @@ void main() {
     // and more of them are at work than before
     lit = max(lit, alive * step(run, 0.74) * 0.8);
     // as the city empties into packets its lights go down
-    power *= 1.0 - 0.85 * smoothstep(13.4, 15.4, uU);
+    // (what stays standing keeps most of them, so that the city is there to be left)
+    power *= 1.0 - (0.85 - 0.6 * vInfo.y) * smoothstep(13.4, 15.4, uU);
     col += light * lit * win * power * (1.0 + alive * 0.15 + crest * 0.75);
     col += RED * mix(step(0.72, one), 0.28, far) * win * hit * 0.75;
     col += vec3(0.3, 0.75, 1.0) * win * pulse * 0.05;
@@ -316,14 +350,24 @@ void main() {
   // while the packet is in the air the city holds its breath
   col *= 1.0 - uHush * 0.8 * (1.0 - tower) * (1.0 - alive);
 
-  // on its way: solid, its own edges lit
+  // what stood to the sides goes dark as it goes down
+  col *= 1.0 - 0.5 * vInfo.y * smoothstep(17.4, 18.4, uU);
+
+  // on its way it is still a piece of the city: dark stone, a few windows, an edge in the
+  // colour of the lane it goes to, each face lit its own way and less the farther off it is
   if (vPacket > 0.0) {
     vec3 tint = mod(floor(vLane + 0.5), 2.0) > 0.5 ? vec3(0.25, 0.15, 1.0) : vec3(0.03, 0.85, 0.58);
-    vec3 solid = tint * (0.17 + 0.3 * diff + 0.15 * fres) + vec3(0.004, 0.007, 0.012);
-    solid += tint * line * 0.55 * smoothstep(17.6, 18.4, uU);
-    // bright once they are a rail; quieter while they are loose pieces crossing one another
-    float rail_ = smoothstep(15.2, 16.0, uU) * (1.0 - smoothstep(17.6, 18.2, uU));
-    solid *= mix(0.3, 1.0, rail_);
+    vec3 a_ = abs(vLocal);
+    vec2 q = a_.y > 0.499 ? vLocal.xz : a_.x > 0.499 ? vLocal.zy : vLocal.xy;
+    vec2 at_ = (q + 0.5) * 3.0, in2 = fract(at_);
+    float pane = step(0.18, in2.x) * step(in2.x, 0.82) * step(0.2, in2.y) * step(in2.y, 0.78)
+      * step(0.58, hash(floor(at_) + vBit)) * step(a_.y, 0.499);
+    float edge = smoothstep(0.38, 0.47, max(abs(q.x), abs(q.y)));
+    float tight = smoothstep(17.8, 19.0, uU);
+    vec3 solid = tint * (0.018 + 0.26 * diff * diff + 0.05 * fres) + vec3(0.004, 0.007, 0.012) * (0.4 + diff);
+    solid += tint * edge * (0.24 + 0.3 * tight);
+    solid += mix(vec3(1.0, 0.7, 0.36), tint * 1.4, step(0.6, fract(vBit * 0.37))) * pane * 0.85 * (1.0 - tight);
+    solid *= mix(1.0, 0.16, smoothstep(11.0, 60.0, length(uCam - vPos)) * (1.0 - tight));
     col = mix(col, solid, vPacket);
   }
 
@@ -373,7 +417,7 @@ void main() {
   float city = 1.0 - smoothstep(55.0, 75.0, abs(p.x));
   float which = hash(floor(p / ${f(PITCH)}) * 7.0 + step(0.0, q) * 3.0);
   float working = step(0.3, which) * (0.45 + which * 0.75) * (1.0 - smoothstep(25.0, 85.0, length(uCam.xz - p)) * 0.75);
-  col += SODIUM * (1.0 + 0.7 * smoothstep(0.0, 40.0, uHeal)) * (pool * 0.034 * (0.5 + wet) + bulb * 0.7) * (1.0 - plaza) * city * working * (1.0 - smoothstep(14.6, 16.4, uU));
+  col += SODIUM * (1.0 + 0.7 * smoothstep(0.0, 40.0, uHeal)) * (pool * 0.034 * (0.5 + wet) + bulb * 0.7) * (1.0 - plaza) * city * working * (1.0 - smoothstep(17.0, 18.5, uU));
 
   // the all clear runs through the streets from under the roof it landed on, and stays
   float far = abs(p.x - uFrom) + abs(p.y - TRIO_Z);
@@ -634,7 +678,7 @@ void main() {
 
 // lanes: for each packet of the next world, which of its five lanes it runs in; next: where
 // that world is, seen from this one.
-export function createArt(THREE, { blocks, list, portrait, lanes, next }) {
+export function createArt(THREE, { blocks, list, portrait, lanes, depth, next }) {
   const towers = trio(portrait);
   const geos = [], mats = [], objects = [];
   const keep = (g) => { geos.push(g); return g; };
@@ -661,6 +705,7 @@ export function createArt(THREE, { blocks, list, portrait, lanes, next }) {
     uRebuild: { value: -1 }, uWakeAll: { value: 2 }, uCalm: { value: 0 }, uPresence: { value: 1 }, uDown: { value: 0 },
     uSince: { value: -1 }, uNext: { value: new THREE.Vector3(...next) }, uCam: { value: new THREE.Vector3() }, uCube: { value: new THREE.Vector3() },
     uTargets: { value: new THREE.Vector2() },
+    uClusters: { value: Array.from({ length: CLUSTERS }, () => new THREE.Vector4()) }, uSpread: { value: portrait ? 1.5 : 2.9 },
     uHush: { value: 0 }, uFrom: { value: 0 }, uSwitch: { value: 0 }, uRoot: { value: new THREE.Vector3() }, uTarget: { value: new THREE.Vector3() }, uHalo: { value: 0 },
   };
 
@@ -679,27 +724,30 @@ export function createArt(THREE, { blocks, list, portrait, lanes, next }) {
   // what leaves first is what stands nearest the way on; each goes to one packet of the next world
   const all = [...floors, ...blocks];
   const order = all.map((b, i) => [Math.hypot(b.x - 4, (b.z + 12) * 0.8) + (GROUND + 30 - b.y) * 0.35, i]).sort((a, b) => a[0] - b[0]);
-  const rank = new Array(total);
-  order.forEach(([, i], n) => { rank[i] = n; });
-  const aLane = attr(cityGeo, 'aInfoLane', total, 1);
-  const filed = [0, 0, 0, 0, 0];
-  // in the order they leave, each takes the next place in its file
-  for (const [, i] of order) {
-    const cluster = (rank[i] * 37) % CLUSTERS;
-    const lane = lanes[cluster];
-    aLane.array[i] = lane;
-    aGo.array[i * 4 + 3] = filed[lane + 2]++;
-  }
+  const aLane = attr(cityGeo, 'aInfoLane', total, 2);
+  // what is well to either side of the way on stays standing while the rest leaves past it
+  const stays = (b) => b.kind < 0.5 && b.z < 6 && Math.abs(b.x - 13 * Math.min(1, Math.max(0, (-b.z - 10) / 60))) > 11;
+  const movers = order.map(([, i]) => i).filter((i) => !stays(all[i]));
+  // the movers are dealt among the lanes by how many packets each has; along a lane the file
+  // is cut into one run for each of them, the nearest run for the packet that will be nearest
+  const mine = [0, 1, 2, 3, 4].map((n) => Array.from({ length: CLUSTERS }, (_, c) => c).filter((c) => lanes[c] === n - 2).sort((a, b) => depth[b] - depth[a]));
+  const queue = [[], [], [], [], []];
+  movers.forEach((i, n) => queue[lanes[(n * 37) % CLUSTERS] + 2].push([i, n]));
+  queue.forEach((list_, l) => {
+    const per = list_.length / Math.max(1, mine[l].length);
+    list_.forEach(([i, n], place) => {
+      const run = Math.min(mine[l].length - 1, Math.floor(place / per));
+      aLane.array.set([l - 2, (run + 0.5) * per / 4], i * 2);
+      aGo.array.set([14.2 + (n / movers.length) * 0.6, mine[l][run], Math.floor(place - run * per), place], i * 4);
+    });
+  });
   all.forEach((b, i) => {
     const plot = b.kind >= 2 ? null : list[b.b];
     const near = Math.hypot(b.x, b.z - TRIO_Z);
     aPos.array.set([b.x, b.y, b.z, b.kind], i * 4);
     // woken from the replicas outwards
     aSize.array.set([b.w, b.h, b.d, 1.18 + Math.min(1, near / 95) * 0.34], i * 4);
-    aInfo.array.set([plot ? plot.seed : b.seed, 0, plot ? hops.get(b.b) ?? 0 : 0, b.floor ?? 0], i * 4);
-    const k = rank[i] / total;
-    const cluster = (rank[i] * 37) % CLUSTERS;
-    aGo.array.set([14.2 + k * 0.6, cluster, Math.floor(rank[i] / CLUSTERS) % 27], i * 4);
+    aInfo.array.set([plot ? plot.seed : b.seed, stays(b) ? 1 : 0, plot ? hops.get(b.b) ?? 0 : 0, b.floor ?? 0], i * 4);
   });
   const cityUniforms = (mirror) => ({ ...U, uMirror: { value: mirror } });
   const city = add(new THREE.Mesh(cityGeo, material({ vertexShader: CITY_VERT, fragmentShader: CITY_FRAG, uniforms: cityUniforms(0) })));
