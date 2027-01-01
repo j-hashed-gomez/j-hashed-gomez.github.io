@@ -23,7 +23,7 @@ export const CUE_FROM = 10.5;
 export const AUTO = 13.6;
 export const ANSWER = 2.1; // how long the answer takes to run from 1986 to here
 export const OPENS = 1.9; // and how long after the action the response starts to unfold
-export const BACK = 8.4; // seconds of the way back to 1986
+export const BACK = 9.6; // seconds of the way back to 1986
 export const BACK_CALM = 1.8; // with less movement: the first picture just comes up
 export const CARD = [2.2, 9]; // the job card: whole for more than five seconds
 

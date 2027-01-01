@@ -145,5 +145,5 @@ Record    The whole journey seen at once, from outside, as one line of light.
 Sound     Every era's note in turn, then one open chord; a falling tone on the way back.
 Ends      HTTP/1.1 200 OK with the CV as its body, and the root cause beside the line;
           view CV, download jose.pcap (phase 6), replay.
-Way back  8.4 s over the road, each era named as it passes, then into the 1986 tunnel, at
+Way back  9.6 s over the road, each era named as it passes, then into the 1986 tunnel, at
           whose end the real opening waits. With less movement it simply comes up.
