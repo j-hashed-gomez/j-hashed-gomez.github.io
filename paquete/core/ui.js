@@ -7,11 +7,12 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 9.2, 2.8, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
+export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
 // Stages whose card leaves early; in the others it stays until the world changes.
-const CARD_UNTIL = { 2: 9.4, 7: 10 };
+// One that lasts longer than its stage stays on while the next world lands.
+const CARD_UNTIL = { 2: 16.8, 3: 15.6, 4: 18.4, 7: 10 };
 // Seconds a card takes to come and to go, where it is not the usual.
-const CARD_FADE = {};
+const CARD_FADE = { 4: 0.4 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -105,6 +106,7 @@ export function createUI({ data, on, touch }) {
     cardKey = key;
     const c = stageCard(data, STAGES[i], lang);
     $('card').replaceChildren();
+    $('card').dataset.stage = i + 1;
     if (!c) return false;
     const tags = el('ul', 'stack');
     c.stack.forEach((t) => tags.append(el('li', '', t)));
@@ -133,7 +135,7 @@ export function createUI({ data, on, touch }) {
 
   function hexView(packet) {
     const width = innerWidth < 600 ? 8 : 16;
-    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}`;
+    const key = `${lang}:${width}:${packet.encoding}:${packet.bytes.join()}:${packet.unknown ?? ''}`;
     if (key === hexKey) return;
     hexKey = key;
     const colorAt = (i) => layerColor(packet, packet.layers.findIndex((l) => i >= l.start && i < l.start + l.length));
@@ -149,12 +151,14 @@ export function createUI({ data, on, touch }) {
       row.append(el('b', '', line.offset.toString(16).padStart(4, '0')));
       const bytes = el('span');
       line.bytes.forEach((b, k) => {
-        const cell = el('i', '', hex(b));
+        // a byte not decided yet (a port still to be chosen) is shown as such
+        const cell = el('i', '', packet.unknown?.includes(line.offset + k) ? '??' : hex(b));
         cell.style.color = colorAt(line.offset + k);
         bytes.append(cell);
       });
       // The text column is the ASCII reading of each byte, as in any hex dump, whatever the encoding.
-      row.append(bytes, el('em', '', line.text));
+      const text = Array.from(line.text, (c, k) => (packet.unknown?.includes(line.offset + k) ? '?' : c)).join('');
+      row.append(bytes, el('em', '', text));
       return row;
     }));
   }
@@ -212,7 +216,8 @@ export function createUI({ data, on, touch }) {
     const when = cardAt(at.i, at.u, at.card);
     const has = !failed && card(when.i);
     return {
-      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
+      // the headline and its line go first; the controls and the notice stay on as a strip
+      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(5.8, 6.4, t) },
       card: { v: has ? when.v : 0, k: has ? when.k : 0 },
     };
   }
@@ -227,7 +232,9 @@ export function createUI({ data, on, touch }) {
     // a hint that is not acted on goes away before the card or the next world; it does not nag
     const next = card > start ? card - 1.1 : at.dur - OUT - 0.2;
     const end = Math.min(action.auto, start + 4.6, next);
-    const clear = 1 - timing(at, false).intro.v;
+    const clear = 1 - timing(at, false).intro.strip;
+    $('hint').classList.toggle('high', !!action.high);
+    $('hint').classList.toggle('aside', !!action.aside);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
@@ -288,8 +295,10 @@ export function createUI({ data, on, touch }) {
       $('where-place').textContent = stage.place;
 
       const when = timing(at, failed);
-      const intro = when.intro.v;
-      show($('intro'), intro);
+      const { v, strip } = when.intro;
+      show($('intro'), strip);
+      for (const node of [$('intro').querySelector('h1'), $('intro-you')]) node.style.opacity = v;
+      $('intro').classList.toggle('strip', v < 0.01);
       show($('card'), when.card.v);
       $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
 

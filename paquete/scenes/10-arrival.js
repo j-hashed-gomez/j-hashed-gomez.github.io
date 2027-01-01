@@ -350,7 +350,7 @@ export default function createScene(ctx) {
       const after = frame.after ?? 0;
       history = frame.history ?? {};
       less = !!calm;
-      const knots = knotsOf(history);
+      const knots = knotsOf(ctx.packetAt(9, frame.choices).record);
       dress(knots);
       const onStage = u >= TAKE;
       const decision = frame.decision;

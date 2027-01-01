@@ -54,20 +54,23 @@ test('the response goes on the wire in order, whole, with correct checksums', ()
   assert.deepEqual(sent, httpResponse(data, 'es').bytes);
 });
 
-const did = (o) => Object.fromEntries(Object.entries(o).map(([k, value], i) => [k, { value, at: i }]));
+// what the packet in hand at the end records of these choices
+const did = (choices) => packetAt(9, choices).record;
 
 test('what the visitor did shows as knots, and nothing they did not do', () => {
   const ids = (h) => knotsOf(h).map((k) => k.id);
   assert.deepEqual(ids({}), ['greylist']); // the 451 always happens
-  assert.deepEqual(ids(did({ volume1: 90, prio2: 3, vlan4: 30, dport5: 23, place7: 21345, replica8: 1, share9: 2 })),
+  assert.deepEqual(ids(did({ volume: 90, prio: 3, vlan: 30, dport: 23, place: { value: 21345, at: 5 }, replica: 1, share: 2 })),
     ['tape', 'wait', 'greylist', 'vlan', 'port', 'build', 'replica', 'queue']);
-  assert.deepEqual(ids(did({ volume1: 60, prio2: 1, vlan4: 10, dport5: 443, place7: 12345, replica8: 2, share9: 6 })), ['greylist']);
+  assert.deepEqual(ids(did({ volume: 60, prio: 1, vlan: 10, dport: 443, place: { value: 12345, at: 5 }, replica: 2, share: 6 })), ['greylist']);
+  // a wrong layer clicked when there is no longer time to try it leaves no trace
+  assert.deepEqual(ids(did({ place: { value: 5, at: 9.2 } })), ['greylist']);
 });
 
 test('the road is one line, in the order of the years, that loops only where there is a knot', () => {
   for (const tall of [false, true]) {
     const plain = thread(tall, []);
-    const knotted = thread(tall, knotsOf(did({ dport5: 23 })));
+    const knotted = thread(tall, knotsOf(did({ dport: 23 })));
     assert.ok(knotted.length > thread(tall, knotsOf({})).length);
     for (const line of [plain, knotted]) {
       for (let i = 1; i < line.length; i++) {

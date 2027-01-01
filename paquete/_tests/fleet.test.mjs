@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CUE_FROM, AUTO, DEPART, SPLIT, EVEN, COPIES, plan, story, assign, pose, clients, heroAt, socket, inLine,
+  CUE_FROM, AUTO, DEPART, SPLIT, EVEN, COPIES, plan, story, assign, pose, clients, heroAt, socket, inLine, hush,
 } from '../scenes/09-fleet.layout.js';
 import { capture, packetNow, readout, face, frame, sportOf, seqOf, DEST } from '../scenes/09-fleet.wire.js';
 import { events } from '../scenes/09-fleet.sound.js';
@@ -47,8 +47,8 @@ test('all are served on the same instant, whatever was chosen', () => {
   for (const d of branches) {
     const s = story(d);
     for (const p of both) {
-      assert.ok(clients(s.land - 0.05, s, p).every((c) => c.served === 0));
-      assert.ok(clients(s.land + 0.3, s, p).every((c) => c.served > 0.99 && c.filled.every((f) => f === 1) && c.strain === 0));
+      assert.ok(clients(s.hit - 0.05, s, p).every((c) => c.served === 0));
+      assert.ok(clients(s.hit + 0.15, s, p).every((c) => c.served > 0.99 && c.filled.every((f) => f === 1) && c.strain === 0));
       assign(s).forEach((a, i) => {
         const at = pose(i, s.land, s, p, true).p;
         assert.ok(Math.hypot(...at.map((v, n) => v - socket(p, a.client, a.level)[n])) < 1e-6);
@@ -67,7 +67,7 @@ test('no copy ever jumps, and each comes out of the one cube and goes back into 
           const c = pose(i, u, s, p);
           if (c.size === 0) { last = null; continue; }
           if (last) assert.ok(Math.hypot(...c.p.map((v, n) => v - last[n])) < 0.75, `copy ${i} at ${u.toFixed(2)}`);
-          else if (u < 5) assert.ok(Math.hypot(...c.p.map((v, n) => v - p.hero[n])) < 0.6, 'born at the cube');
+          else if (u < 5) assert.ok(c.p[1] < p.hero[1] - 1.5 && Math.abs(c.p[2] - p.hero[2]) < 1, 'born just under the cube');
           last = c.p;
         }
         assert.equal(pose(i, 14.5, s, p).size, 0);
@@ -150,6 +150,14 @@ test('a queue stands at the door of the flooded tower and is held there', () => 
     for (const client of [0, 4]) {
       for (let q = 0; q < 12; q++) assert.ok(Math.abs(inLine(p, client, q)[0] - p.clients[client].x) < p.width / 2 + 0.01);
     }
+  }
+});
+
+test('one hit after a held breath, with the card out before the next year', () => {
+  for (const d of branches) {
+    const s = story(d);
+    assert.ok(s.hit - s.land >= 0.25 && hush(s, s.hit - 0.08) > 0.99 && hush(s, s.hit + 0.05) === 0 && hush(s, s.land - 0.2) === 0);
+    assert.ok(s.leave >= s.hit + 0.5 && s.leave <= DEPART + 0.5);
   }
 });
 
