@@ -5,7 +5,7 @@ import { makeForm } from '../core/form.js';
 import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, monotone } from '../core/math.js';
 import {
-  CUE_FROM, AUTO, EARLIEST, FIRST, SECOND, BURST, ORDER, SETTLED, BLOCK, GROUND, STRIKE,
+  CUE_FROM, AUTO, EARLIEST, FIRST, SECOND, BURST, ORDER, SETTLED, BLOCK, GROUND, STRIKE, LEAVE, CARRY, SWAP, BUILT,
   cubes, throwOf, services, slots, assign, links,
 } from './06-monolith.layout.js';
 import { WORLDS } from './worlds.js';
@@ -21,16 +21,16 @@ const rgb = (hex) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i, 2), 16
 // Before the blow the time is that of the scene; after it, seconds since the strike.
 const SHOTS = {
   wide: {
-    silence: [[1.6, [-27, -4.5, 20], [-1.5, 14.5, -13], 48], [8, [-20, -4.2, 16], [0.5, 11.5, -12], 48]],
-    action: [[0, [11, -1.6, 17], [-1.5, 4.2, -14], 42], [2.05, [10, -1.9, 13.5], [-1.5, 3.2, -14], 42], [3.2, [9, -1.2, 16.5], [-0.8, 3.8, -14], 44],
+    silence: [[1.6, [-30, -1.2, 31], [-2, 5.5, -14], 49], [8, [-23, -2, 24], [0, 5.2, -13], 49]],
+    action: [[0, [8, -0.6, 7], [-1, 3.2, -14], 42], [2.05, [7, -0.9, 4], [-1, 2.6, -14], 42], [3.2, [9, -1.2, 16.5], [-0.8, 3.8, -14], 44],
       // back, and then slowly round the system
       [4.6, [5, 3, 39], [-1, 10, -22], 46], [7.6, [19, 5, 27], [-2, 10, -22], 45], [11, [4, 7, 33], [-2, 10.5, -22], 45],
       [14.5, [-16, 8, 28], [-1, 10.5, -22], 45], [18, [-21, 9, 24], [0, 11, -22], 45]],
     calm: [[0, [-13, -2, 26], [-4, 11, -16], 46], [1, [-6, 5, 44], [-2, 10.5, -22], 46]],
   },
   tall: {
-    silence: [[1.6, [-30, -4.6, 52], [-12, 20, -16], 56], [8, [-24, -4.4, 45], [-10, 18, -16], 56]],
-    action: [[0, [6, -1.8, 23], [-0.5, 4, -14], 52], [2.05, [5.5, -2.1, 19], [-0.5, 3, -14], 52], [3.2, [4, -1.2, 23], [0, 3.6, -14], 54],
+    silence: [[1.6, [-30, -2.6, 55], [-6, 12, -16], 57], [8, [-24, -2.8, 48], [-5, 10.5, -16], 57]],
+    action: [[0, [4.5, -0.8, 13], [-0.3, 3.2, -14], 52], [2.05, [4, -1.2, 10], [-0.3, 2.6, -14], 52], [3.2, [4, -1.2, 23], [0, 3.6, -14], 54],
       [4.6, [3, 14, 62], [0, 15, -24], 55], [7.6, [9, 21, 56], [0, 14, -24], 53], [11, [3, 23, 57], [0, 14.5, -24], 53],
       [14.5, [-8, 22, 55], [0, 14.5, -24], 53], [18, [-11, 22, 53], [0, 14.5, -24], 53]],
     calm: [[0, [-10, -2, 44], [-2, 16, -18], 54], [1, [-4, 6, 61], [0, 16, -24], 54]],
@@ -145,7 +145,7 @@ export default function createScene(ctx) {
   // The camera: the engine's own path on the way in and out, this scene's in between.
   function direct(frame, u, tau, real) {
     const { camera, calm } = frame;
-    const weight = smooth(0.1, 3.6, u) * (1 - smooth(18, 21.8, u));
+    const weight = smooth(-1.4, 1.5, u) * (1 - smooth(21.2, 23.5, u));
     if (weight <= 0) return;
     const tall = camera.aspect < 1;
     const set = RIGS[tall ? 'tall' : 'wide'];
@@ -154,6 +154,15 @@ export default function createScene(ctx) {
     const after = calm ? set.calm.map((c) => c(smooth(BURST - 1, BURST + 3, tau))) : set.action.map((c) => c(tau));
     const turn = calm ? smooth(0, 2.5, tau) : smooth(-0.05, 1.1, tau);
     const v = before.map((x, n) => lerp(x, after[n], turn));
+    // leaving: it stays with the packet, far enough back to see services and layers at once
+    const depart = smooth(LEAVE - 0.3, LEAVE + 1.9, u);
+    if (depart > 0) {
+      const home = pointAt(stageCoord(frame.t)).map((x, n) => x - anchor[n]);
+      const close = smooth(LEAVE + 2, CARRY[0] + 0.6, u);
+      const from = tall ? [lerp(8, 4, close), lerp(21, 13, close), lerp(52, 27, close)] : [lerp(13, 8, close), lerp(14, 11, close), lerp(32, 21, close)];
+      const to = [...home.map((x, n) => x + from[n]), home[0], home[1] + 0.5, home[2] - 1, tall ? 54 : 45];
+      to.forEach((x, n) => { v[n] = lerp(v[n], x, depart); });
+    }
 
     // the same shot the engine took, to keep the visitor's own glance and its framing
     const shot = shotAt(frame.t, { calm, portrait: tall, aspect: camera.aspect });
@@ -176,6 +185,12 @@ export default function createScene(ctx) {
     rig.rotateY(Math.atan(0.22 * card * tan * camera.aspect));
     rig.rotateX(-Math.atan(0.25 * card * tan));
     if (!calm) {
+      // the columns striking home shake the ground
+      for (const at of [-0.25, 0.53, 1.3]) {
+        const s = u - at;
+        if (s < 0 || s > 0.45) continue;
+        rig.rotateX(Math.cos(s * 30) * 0.008 * Math.exp(-s * 9) * smooth(0, 0.03, s) * (1 - s / 0.45));
+      }
       // each blow throws the camera back and rattles it, hardest at the moment of contact
       for (const [at, size, back] of [[FIRST, 0.022, 1.1], [SECOND, 0.036, 2], [BURST, 0.02, 1.2]]) {
         const s = real - at;
@@ -246,14 +261,13 @@ export default function createScene(ctx) {
       U.uCam.value.set(camera.position.x - anchor[0], camera.position.y - anchor[1], camera.position.z - anchor[2]);
 
       const crack = crackAt(tau, calm);
+      // asked early, the stone answers with a hairline of light where it will be hit
+      const heard = early !== null && tau < FIRST ? smooth(early, early + 0.35, u) : 0;
+      if (heard > 0) Object.assign(crack, { grow: 0.085 * heard, width: 0.07, heat: heard * 1.1 });
       U.uTime.value = time;
       U.uGrow.value = crack.grow;
       U.uWidth.value = crack.width;
       U.uHeat.value = crack.heat * (broken ? Math.exp(-tb * 1.4) : 1);
-      const ring = tau >= SECOND ? (tau - SECOND) / 0.9 : (tau - FIRST) / 0.9;
-      // an early strike is also answered by the stone: one ripple while the packet holds back
-      const heard = early !== null && tau < FIRST ? (u - early) / 0.9 : 0;
-      U.uRing.value = calm ? 0 : ring > 0 && ring < 1 ? ring : heard > 0 && heard < 1 ? heard : 0;
       U.uBurst.value = broken ? tb : -1;
       U.uArrive.value = u;
       U.uStrike.value = calm ? -1 : tau;
@@ -262,11 +276,15 @@ export default function createScene(ctx) {
       U.uCalm.value = calm ? 1 : 0;
       U.uBright.value = camera.aspect < 1 ? 0.6 : 1;
       U.uBlue.value = broken ? smooth(ORDER, SETTLED, tb) : 0;
-      U.uPresence.value = smooth(-2.8, 0.6, u) * (1 - smooth(19, 22.8, u));
       U.uSolid.value = arriving ? smooth(0.2, 1.4, u) : broken ? 1 - smooth(0, 0.35, tb) : 1;
-      // folded into the next world's layers by the time it takes over, then gone beneath it
-      U.uLeave.value = smooth(ctx.dur - 4.4, ctx.dur - 1.4, u);
-      U.uGone.value = smooth(ctx.dur - 0.2, ctx.dur + 0.4, u);
+      // the frames of the next world form round the packet and are set down where it keeps them
+      U.uDepart.value = u;
+      U.uSpin.value = (calm ? t * 0.3 : t) * 0.035;
+      const set_ = smooth(CARRY[0], CARRY[1], u);
+      U.uCarry.value.set(...home.map((x, n) => (x - ANCHORS[ctx.index + 1][n]) * (1 - set_)));
+      U.uGone.value = smooth(SWAP, SWAP + 0.4, u);
+      U.uFloor.value = 1 - smooth(LEAVE + 0.6, LEAVE + 2.6, u);
+      U.uPresence.value = smooth(-2.8, 0.6, u) * (1 - smooth(21.4, 23.4, u));
       const quality = frame.quality ?? 2;
       U.uMist.value = 1 - (broken ? smooth(0, 2.5, tb) * 0.72 : 0);
       // on the lowest level, only the band that lies on the ground
@@ -281,7 +299,7 @@ export default function createScene(ctx) {
       const shake = !calm && !broken && tau > SECOND ? Math.pow(clamp((tau - SECOND) / (BURST - SECOND)), 3) * 0.07 : 0;
       art.block.position.set(BLOCK.centre[0] + Math.sin(tau * 71) * shake, BLOCK.centre[1], BLOCK.centre[2] + Math.sin(tau * 53) * shake);
       art.pieces.visible = (arriving || broken) && U.uGone.value < 1;
-      art.mirror.visible = broken && quality > 0 && U.uLeave.value < 0.3;
+      art.mirror.visible = broken && quality > 0 && u < LEAVE;
       art.trails.visible = broken && quality > 0 && tb > ORDER && tb < SETTLED + 0.3;
       art.mist.visible = U.uPresence.value > 0;
       art.sky.visible = art.ground.visible = art.lamps.visible = U.uPresence.value > 0;
@@ -289,14 +307,15 @@ export default function createScene(ctx) {
       art.dust.geometry.setDrawRange(0, quality > 0 ? Infinity : 700);
       art.shards.visible = !calm && tau > FIRST && tau < SECOND + 3.2;
       art.puffs.visible = !calm && (arriving || (tau > FIRST && tau < SECOND + 3.2));
-      art.lines.visible = broken && tb > ORDER && U.uLeave.value < 0.5;
+      art.lines.visible = broken && tb > ORDER && u < BUILT;
+      art.lands.visible = broken && tb > ORDER && u < LEAVE;
       art.heart.visible = broken && tb < 4;
-      art.asks.visible = broken && tb > SETTLED - 0.9 && U.uLeave.value < 0.1;
+      art.asks.visible = broken && tb > SETTLED + 0.4 && u < LEAVE;
       if (art.asks.visible) art.ask(tb, calm ? 0.5 : 1);
       else U.uHit.value.forEach((v) => v.set(-9, 0));
 
       // the next world's matter is shown only once the cubes lie exactly where it is
-      return { open: 0, cube: offset, squash: calm ? null : squash(tau), matter: frame.mix > 0 && (u < 6 || u > ctx.dur - 0.2) };
+      return { open: 0, cube: offset, squash: calm ? null : squash(tau), matter: frame.mix > 0 && (u < 0.6 || u > SWAP) };
     },
 
     sound(graph) { sound?.play(graph, lastU, lastStrike); },

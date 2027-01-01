@@ -2,7 +2,8 @@
 // plain it stands on, its sky and mist, the dust, and the links between the services.
 import { rng } from '../core/math.js';
 import {
-  BLOCK, GROUND, STRIKE, ORDER, NODE, SKEW, TRAVEL, FIRST, SECOND, TIERS, ASK, EVERY, LEG, LAYER_TONES, snaps, replicas, asked, route, folds,
+  BLOCK, GROUND, STRIKE, ORDER, NODE, SKEW, TRAVEL, STAGGER, BEAT, FIRST, SECOND, TIERS, ASK, EVERY, LEG, LAYER_TONES, FLY, LAY, LEAVE,
+  snaps, replicas, asked, route, folds,
 } from './06-monolith.layout.js';
 import { CRACK_REACH } from './06-monolith.maps.js';
 import { ANCHORS } from '../core/path.js';
@@ -12,6 +13,7 @@ import { FLOOR, INNER_Z, INNER } from './05-atos.plan.js';
 const PERIMETER = ANCHORS[4].map((v, n) => v - ANCHORS[5][n]);
 
 const f = (n) => n.toFixed(4);
+const NEXT = [10, 3, -70]; // the next stage's anchor, seen from this one
 const linear = (hex, k = 1) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i, 2), 16) / 255, 2.2) * k);
 const lin = (hex, k) => linear(hex, k).map(f).join(', ');
 
@@ -22,7 +24,7 @@ const COMMON = /* glsl */`
 #define FRONT ${f(BLOCK.front)}
 #define BACK ${f(BLOCK.front - BLOCK.d)}
 uniform sampler2D uNoise, uCrack, uFacet;
-uniform float uTime, uGrow, uWidth, uHeat, uRing, uBlue, uPresence;
+uniform float uTime, uGrow, uWidth, uHeat, uBlue, uPresence, uFloor;
 uniform vec3 uCubePos, uCam;
 const vec3 WARM = vec3(1.0, 0.46, 0.13);
 const vec3 CYAN = vec3(0.05, 0.62, 0.9);
@@ -151,7 +153,7 @@ float struck(float since, vec2 at, float deep, float wide) {
   if (since < 0.0) return 0.0;
   float r = length(at - vec2(${f(STRIKE[0])}, ${f(STRIKE[1])}));
   float x = r - since * 26.0;
-  return deep * exp(-r * r / wide) + uLive * 0.5 * sin(x * 1.5) * exp(-x * x / 16.0) * exp(-since * 2.2);
+  return deep * exp(-r * r / wide) + uLive * 0.08 * sin(x * 1.5) * exp(-x * x / 16.0) * exp(-since * 3.0);
 }
 float dented(vec2 at) { return struck(uDent - ${f(FIRST)}, at, 1.1, 26.0) + struck(uDent - ${f(SECOND)}, at, 1.4, 48.0); }
 `;
@@ -206,10 +208,6 @@ void main() {
     col = crackRelief(col, vPos.xy);
     vec3 V = normalize(uCam - vPos);
     col += crackLight(vPos.xy, rough, -V.xy * 0.22);
-    // the shock of a blow runs across the face
-    float r = length(from);
-    float ring = exp(-pow((r - uRing * 30.0) * 0.8, 2.0)) * (1.0 - uRing) * step(0.001, uRing);
-    col += vec3(0.5, 0.62, 0.85) * ring * (0.025 + rough * 0.05);
   }
   gl_FragColor = vec4(haze(col, vPos), 1.0);
 }`;
@@ -246,19 +244,23 @@ vec3 flight(float tb, out float o, out float e, out float freed, out float angle
   vec3 v = aVel.xyz * mix(1.0, 0.24, uCalm) + uCalm * 7.0 * vec3(sin(seed * 91.0), cos(seed * 57.0), sin(seed * 33.0));
   vec3 drift = rest + v * gone + vec3(sin(seed * 40.0 + tb * 0.7), cos(seed * 70.0 + tb * 0.6), sin(seed * 23.0 + tb * 0.5)) * 0.3 * smoothstep(0.4, 1.6, freed);
   drift.y = max(drift.y, GROUND + full * 0.5);
+  // once the burst has been seen, nothing is left tumbling right in front of the lens
+  float back = smoothstep(0.7, 1.8, tb);
+  drift.z = mix(drift.z, min(drift.z, -19.0 + max(drift.z + 19.0, 0.0) * 0.08), back);
+  float waiting = mix(full, min(full, 1.9), smoothstep(0.8, 2.0, tb));
   angle = (aVel.w * gone + 0.05 * freed) * mix(1.0, 0.15, uCalm) * (1.0 - smoothstep(0.0, 0.7, o));
   vec3 goal = aSlot.xyz + vec3(0.0, sin(uTime * 0.7 + aSlot.x * 0.23 + aSlot.y * 0.11) * 0.14, sin(uTime * 0.53 + aSlot.x * 0.17) * 0.25);
   vec3 p = mix(drift, goal, e);
   // each service flies as one stream, on its own arc towards the viewer
   float g = aSvc.z;
-  vec3 arc = vec3(sin(g * 2.4) * 8.0, 2.0 + 5.0 * fract(g * 0.37), 3.0 + 4.0 * cos(g * 1.7)) + (seed - 0.5) * 1.6;
+  vec3 arc = vec3(sin(g * 2.4) * 9.0, 5.0 + 6.0 * fract(g * 0.37), 3.0 + 3.0 * cos(g * 1.7)) + (seed - 0.5) * 0.8;
   p += arc * sin(e * 3.14159265) * (1.0 - uCalm);
   // it leaves room for the packet
   vec3 d = p - uCubePos;
   float l = length(d);
   float room = (2.6 + full * 0.7) * smoothstep(0.0, 0.35, freed);
   if (l < room) p = uCubePos + d / max(l, 0.001) * room;
-  size = mix(full * (1.0 - 0.06 * smoothstep(0.0, 0.2, freed)), ${f(NODE)} * aSvc.x, smoothstep(0.3, 0.95, o));
+  size = mix(waiting * (1.0 - 0.06 * smoothstep(0.0, 0.2, freed)), ${f(NODE)} * aSvc.x, smoothstep(0.0, 0.7, o));
   return p;
 }
 `;
@@ -268,11 +270,13 @@ precision highp float;
 ${FLIGHT}
 attribute vec3 aBevel;
 attribute vec4 aMove, aFold;
-uniform float uBurst, uArrive, uLeave, uGone, uMirror;
+attribute float aGo;
+uniform float uBurst, uArrive, uDepart, uGone, uMirror, uSpin;
+uniform vec3 uCarry;
 uniform vec2 uHit[12];
 ${DENT}
-varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone;
-varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vHeat;
+varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone, vLay;
+varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat;
 
 vec3 spinned(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
 
@@ -332,16 +336,24 @@ void main() {
   // the dent it took goes with the stone for an instant after it breaks
   if (uBurst > 0.0 && aRest.w > 0.0 && rest.z + full * 0.5 > ${f(BLOCK.front - 0.01)}) p.z -= dented(rest.xy) * exp(-tb * 7.0);
 
-  // leaving: each service glides, whole, to a layer of the next world, and lays itself out in it
-  float w = clamp(uLeave * 1.4 - aSvc.y * 0.08, 0.0, 1.0);
-  float e1 = smoothstep(0.0, 0.68, w), e2 = smoothstep(0.4, 1.0, w);
-  p = mix(p + aMove.xyz * e1, aFold.xyz, e2);
-  vec3 slab = aFold.w == 0.0 ? vec3(0.0) : aFold.w > 0.0 ? vec3(aFold.w, 0.11, 1.68) : vec3(1.68, 0.11, -aFold.w);
-  vec3 scale = mix(vec3(size) * slim, slab, e2);
+  // leaving: each service flies, whole, to its stretch of a layer of the next world and
+  // lays itself down there; the layers form round the packet and travel with it
+  float g1 = clamp((uDepart - aGo) / ${f(FLY)}, 0.0, 1.0);
+  float e1 = g1 * g1 * (3.0 - 2.0 * g1);
+  float e2 = smoothstep(aGo + ${f(FLY - 0.2)}, aGo + ${f(FLY - 0.2 + LAY)}, uDepart);
+  p += (aMove.xyz + uCarry * step(0.0001, e1)) * e1 + vec3(0.0, 4.0, 3.0) * sin(e1 * 3.14159265);
+  // the next world's rings turn as its matter does (core/matter.js, motion 'orbit'): each
+  // ring one way, and its boxes against it
+  vec3 ring = vec3(${f(NEXT[0])}, ${f(NEXT[1])}, ${f(NEXT[2])});
+  vec3 r = aFold.xyz - ring;
+  float turned = uSpin * (mod(floor(r.y * 1.1), 2.0) < 0.5 ? 1.0 : -1.0);
+  vec3 seat = ring + vec3(cos(turned) * r.x + sin(turned) * r.z, r.y, cos(turned) * r.z - sin(turned) * r.x);
+  p = mix(p, seat + uCarry, e2);
+  vec3 slab = aFold.w == 0.0 ? vec3(0.0) : aFold.w > 0.0 ? vec3(aFold.w, 0.12, 1.68) : vec3(1.68, 0.12, -aFold.w);
+  vec3 scale = mix(vec3(size), slab, e2);
   // once the engine draws the layers, ours narrow away inside its rows
   scale *= aFold.w > 0.0 ? vec3(1.0, 1.0 - uGone, 1.0 - uGone) : vec3(1.0 - uGone, 1.0 - uGone, 1.0);
   scale *= 1.0 - step(0.999, uGone);
-
   float bevel = min(size * 0.09, 0.1) * smoothstep(0.0, 0.5, tb - 0.25) * step(0.0001, size) * (1.0 - e2);
   vec3 local = position * scale - aBevel * bevel;
   // the corner this vertex belongs to: irregular while it is stone
@@ -349,7 +361,7 @@ void main() {
   // the arrises go off square only as the rods close into stone
   if (aRest.w > 0.0) local.xy += skew(corner.xy) * (1.0 - smoothstep(0.0, 0.6, o)) * smoothstep(0.8, 1.0, min(slim.x, 1.0));
   vec3 axis = aAxis.xyz;
-  float yaw = aSvc.w * e * (1.0 - e2);
+  float yaw = aSvc.w * e * (1.0 - e1) + turned * e2;
   if (aRest.w < 0.0) angle = 0.0;
   vec3 up = vec3(0.0, 1.0, 0.0);
   vec3 n = spinned(spinned(normal, axis, angle), up, yaw);
@@ -372,6 +384,12 @@ void main() {
   vSeed = seed;
   vKind = fract(aSvc.z * 0.618);
   vFold = e2;
+  vGoing = smoothstep(0.0, 0.12, uDepart - aGo) * (1.0 - e2);
+  // where this point lies in its frame: across the three rows, and along the side
+  vec3 q = position * slab;
+  float along = aFold.w > 0.0 ? aFold.x + q.x : aFold.z + q.z;
+  float across = aFold.w > 0.0 ? q.z * sign(r.z + 0.6) : q.x * sign(r.x);
+  vLay = vec3(along, across / 1.68 + 0.5, turned);
   vTone = aMove.w < 0.5 ? vec3(${lin(LAYER_TONES[0])}) : aMove.w < 1.5 ? vec3(${lin(LAYER_TONES[1])}) : aMove.w < 2.5 ? vec3(${lin(LAYER_TONES[2])}) : vec3(${lin(LAYER_TONES[3], 0.45)});
   // a face that was inside the block has never seen the light
   vec3 plane = rest + face * full * 0.5;
@@ -386,7 +404,13 @@ void main() {
   if (aRest.w < 0.0) docked = tb - aSlot.w - 0.45;
   // a replica that has just been added stays lit for a few seconds
   if (aRest.w < 0.0) act += step(0.0, docked) * exp(-docked * 0.45) * 1.1;
-  vAct = (min(act, 1.4) * (0.35 + 0.65 * mine) + step(0.0, docked) * exp(-docked * 5.0) * 0.9) * smoothstep(0.85, 1.0, o) * (1.0 - e2);
+  // the beat: once all are in their places, the whole system lights at once
+  float beat = tb - ${f(BEAT)};
+  float together = step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-beat * 2.4) * step(0.001, uBurst);
+  // and it lights again as it arrives in its layer
+  float home = uDepart - aGo - ${f(FLY)};
+  vAct = (min(act, 1.4) * (0.35 + 0.65 * mine) + step(0.0, docked) * exp(-docked * 4.0) * 0.9 + together * 1.2
+    + step(0.0, home) * exp(-home * 4.0) * 0.8) * smoothstep(0.85, 1.0, o) * (1.0 - e2);
   gl_Position = projectionMatrix * viewMatrix * vec4(world + modelMatrix[3].xyz, 1.0);
 }`;
 
@@ -394,20 +418,20 @@ void main() {
 const TRAIL_VERT = /* glsl */`
 precision highp float;
 ${FLIGHT}
-uniform float uBurst, uPx, uLeave, uBright;
+uniform float uBurst, uPx, uDepart, uBright;
 uniform vec3 uCam;
 varying float vA, vSide;
 void main() {
   float o, e, freed, angle, size;
   float tb = max(uBurst, 0.0);
   flight(tb, o, e, freed, angle, size);
-  float flying = sin(o * 3.14159265) * step(0.0, aRest.w) * step(0.5, fract(aAxis.w * 5.17));
+  float flying = sin(o * 3.14159265) * step(0.0, aRest.w) * step(0.68, fract(aAxis.w * 5.17));
   vec3 head = flight(tb - 0.02, o, e, freed, angle, size);
-  vec3 p = flight(tb - 0.02 - position.x * 0.2, o, e, freed, angle, size);
+  vec3 p = flight(tb - 0.02 - position.x * 0.34, o, e, freed, angle, size);
   vec3 side = normalize(cross(head - p + vec3(1e-4), uCam - p));
   float d = length(uCam - p);
-  p += side * position.y * max(0.22, d * uPx * 2.0) * (1.0 - position.x * 0.8);
-  vA = flying * (1.0 - position.x) * (1.0 - uCalm) * (1.0 - step(0.001, uLeave)) * (uBright > 0.9 ? 1.7 : 1.0);
+  p += side * position.y * max(0.34, d * uPx * 3.2) * (1.0 - position.x * 0.8);
+  vA = flying * (1.0 - position.x) * (1.0 - uCalm) * step(uDepart, ${f(LEAVE)}) * (uBright > 0.9 ? 1.5 : 1.0);
   vSide = position.y * 2.0;
   gl_Position = vA > 0.0 ? projectionMatrix * modelViewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -415,7 +439,30 @@ void main() {
 const TRAIL_FRAG = /* glsl */`
 precision highp float;
 varying float vA, vSide;
-void main() { gl_FragColor = vec4(vec3(0.08, 0.3, 0.75) * vA * (1.0 - abs(vSide)) * 0.8, 1.0); }`;
+void main() { gl_FragColor = vec4(vec3(0.1, 0.38, 0.9) * vA * (1.0 - abs(vSide)), 1.0); }`;
+
+// a small light where each service lands, and once more for all of them together
+const LAND_VERT = /* glsl */`
+attribute vec2 aAt; // when it lands, seconds after the burst; how big
+uniform float uBurst, uScale, uDepart;
+varying float vA;
+void main() {
+  float t = uBurst - aAt.x;
+  float beat = uBurst - ${f(BEAT)};
+  vA = (step(0.0, t) * smoothstep(0.0, 0.1, t) * exp(-t * 4.5) * 0.5 + step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-beat * 3.0) * 0.28)
+    * step(uDepart, ${f(LEAVE)});
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = vA > 0.004 ? min(aAt.y * uScale / -mv.z, 160.0) : 0.0;
+}`;
+
+const LAND_FRAG = /* glsl */`
+precision highp float;
+varying float vA;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  gl_FragColor = vec4(vec3(0.25, 0.6, 1.0) * vA * max(1.0 - d, 0.0) * max(1.0 - d, 0.0), 1.0);
+}`;
 
 // the requests: points of light that leave the packet, cross the system and come back
 const ASK_VERT = /* glsl */`
@@ -470,8 +517,7 @@ void main() {
   float key = max(dot(n, normalize(vec3(-0.62, 0.55, 0.56))), 0.0);
   float back = max(dot(n, normalize(vec3(0.0, 1.6, -14.0) - vPos)), 0.0);
   float rim = pow(1.0 - abs(dot(n, normalize(uCam - vPos))), 3.0);
-  float grain = 0.6 + 0.8 * fract(sin(dot(floor(vPos * 3.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-  vec3 col = vec3(0.55, 0.62, 0.78) * (0.008 + key * key * 0.085) * grain + vec3(1.0, 0.46, 0.13) * back * back * uHeat * 0.16 + vec3(0.06, 0.09, 0.15) * rim;
+  vec3 col = vec3(0.55, 0.62, 0.78) * (0.012 + key * key * 0.06) + vec3(1.0, 0.46, 0.13) * back * back * uHeat * 0.16 + vec3(0.025, 0.04, 0.07) * rim;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -512,15 +558,15 @@ precision highp float;
 ${COMMON}
 ${STONE}
 uniform float uBurst, uArrive, uMirror, uBright;
-varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone;
-varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vHeat;
+varying vec3 vPos, vN, vT, vB, vRest, vRestN, vLocal, vTone, vLay;
+varying float vO, vSize, vSeed, vAct, vInner, vFold, vKind, vAway, vGoing, vHeat;
 void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(uCam - vPos);
   float tb = max(uBurst, 0.0);
   vec3 col = stone(vRest, vRestN, n, vT, vB, vPos);
   if (vInner < 0.5) col += vec3(0.08, 0.11, 0.17) * edgeLight(vRest, vRestN) * (1.0 - smoothstep(0.0, 0.4, tb));
-  if (vRestN.z > 0.5 && vInner < 0.5) col += crackLight(vRest.xy, texture2D(uNoise, vRest.xy / 3.1).b, -V.xy * 0.22) * exp(-tb * (2.2 + (1.0 - uBright) * 2.4)) * step(1.6, uArrive);
+  if (vRestN.z > 0.5 && vInner < 0.5) col += crackLight(vRest.xy, texture2D(uNoise, vRest.xy / 3.1).b, -V.xy * 0.22) * exp(-tb * (2.2 + (1.0 - uBright) * 2.4));
   // there was light inside: it shows as the stone opens, strongest near the blow, then dies
   if (tb > 0.0) {
     vec3 heart = vec3(${f(STRIKE[0])}, ${f(STRIKE[1] + 4)}, ${f(STRIKE[2] - 6)});
@@ -564,8 +610,11 @@ void main() {
     vec3 R = reflect(-V, n);
     float fres = pow(1.0 - max(dot(n, V), 0.0), 4.0);
     float lit = max(dot(n, normalize(vec3(-0.5, 0.7, 0.5))), 0.0);
-    vec3 body = vec3(0.0025, 0.005, 0.012) + cool * lit * 0.03 + max(n.y, 0.0) * cool * 0.035
-      + cool * fres * 0.2 + vec3(0.5, 0.7, 1.0) * pow(max(dot(R, normalize(vec3(-0.4, 0.5, 0.75))), 0.0), 30.0) * 0.5;
+    vec3 body = vec3(0.006, 0.011, 0.026) + cool * (0.075 + lit * 0.15) + max(n.y, 0.0) * cool * 0.12
+      + cool * fres * 0.3 + vec3(0.5, 0.7, 1.0) * pow(max(dot(R, normalize(vec3(-0.4, 0.5, 0.75))), 0.0), 30.0) * 0.5;
+    // (on its way out of the system it is not lit any harder: dozens of bright blocks
+    // crossing the frame would flicker; where it is small it is even a little quieter)
+    body *= 1.0 - 0.25 * vGoing * (1.0 - step(0.9, uBright));
     // the face turned to us has a lit window with a status light in it
     vec3 m = abs(vLocal);
     float onFace = step(0.45, m.z);
@@ -583,10 +632,20 @@ void main() {
     col *= 1.0 - 0.4 * flying * (1.0 - fine);
     col += cool * flying * (line * mix(0.3, 0.85, step(0.9, uBright)) + 0.025) * mix(0.4, 1.0, fine);
   }
-  // lying down as a layer of the next world: its colour, lit as its matter is
+  // lying down as a layer of the next world: drawn as its matter is, three rows of small
+  // boxes with lit edges, the inner row brightest
   if (vFold > 0.0) {
     float lit = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
-    col = mix(col, vTone * (0.14 + lit * 0.55) + vTone * line * 1.1, smoothstep(0.0, 0.7, vFold));
+    float row = vLay.y * 3.0;
+    float seam = min(abs(fract(row + 0.5) - 0.5) * 0.56, abs(fract(vLay.x / 0.25 + 0.5) - 0.5) * 0.25);
+    float wide = max(fwidth(vLay.x), 0.012);
+    float edge = (1.0 - smoothstep(wide, wide * 2.2, seam)) * clamp(0.05 / wide, 0.3, 1.0);
+    float glow = row < 1.0 ? 0.3 : 0.02;
+    // its boxes stand turned across the row, which leaves gaps between the rows
+    float span = 0.25 * abs(sin(2.0 * vLay.z)) + 0.55 * abs(cos(2.0 * vLay.z));
+    if (vFold > 0.85 && abs(fract(row) - 0.5) * 0.56 > span * 0.5) discard;
+    vec3 layer = vTone * (0.1 + lit * 0.5) + vTone * glow * (1.0 + edge) + (vTone * 1.6 + vec3(0.035, 0.008, 0.008)) * edge * (0.35 + 0.65 * lit);
+    col = mix(col, layer, smoothstep(0.0, 0.8, vFold));
   }
   col = haze(col, vPos);
   if (uMirror > 0.5) col *= 0.75 * exp(-max(GROUND - vPos.y, 0.0) * 0.07);
@@ -640,14 +699,16 @@ void main() {
   // where the block meets the ground: shadow, and light leaking under its face
   vec2 q = abs(vPos.xz - vec2(0.0, (FRONT + BACK) * 0.5)) - vec2(HALF_W, (FRONT - BACK) * 0.5);
   float away = length(max(q, 0.0));
-  col *= 1.0 - uSolid * 0.96 * exp(-away * 0.2);
+  // a cold light lies on the ground before it, and the block's own shade cuts it off
+  col += vec3(0.022, 0.030, 0.052) * uSolid * exp(-away * 0.07) * (0.45 + fine.b * pool);
+  col *= 1.0 - uSolid * 0.97 * exp(-away * 0.33);
   col += WARM * uHeat * uGrow * uWidth * 1.1 * exp(-away * 0.3) * step(FRONT - 0.2, vPos.z) * (0.4 + fine.b);
   vec3 d = uCubePos - vPos;
   col += CYAN * (0.55 / (1.0 + dot(d, d) * 0.16)) * (0.02 + fine.b * 0.028);
   float far = length(vPos.xz - uCam.xz);
   col = mix(col, skyColor(vec3(0.0, 0.05, -1.0)) * 0.7, smoothstep(50.0, 420.0, far));
   float solidness = mix(0.8, 1.0, smoothstep(30.0, 90.0, far));
-  gl_FragColor = vec4(col, solidness * uPresence);
+  gl_FragColor = vec4(col, solidness * uPresence * uFloor);
 }`;
 
 const SKY_VERT = /* glsl */`
@@ -700,7 +761,7 @@ void main() {
   vec3 col = skyColor(vec3(0.0, 0.07, -1.0)) * 2.1 + crackLight(clamp(vPos.xy, vec2(-HALF_W, GROUND), vec2(HALF_W, GROUND + TALL)), 0.5, vec2(0.0)) * 0.03;
   vec3 d = uCubePos - vPos;
   col += CYAN * 0.25 / (1.0 + dot(d, d) * 0.1);
-  gl_FragColor = vec4(col, a * uPresence * uMist);
+  gl_FragColor = vec4(col, a * uPresence * uMist * uFloor);
 }`;
 
 // ---------- dust and grit ----------
@@ -741,14 +802,14 @@ void main() {
 
 const LAMP_VERT = /* glsl */`
 attribute float aTone;
-uniform float uScale, uPresence;
+uniform float uScale, uPresence, uFloor;
 varying float vA;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
   float px = 0.16 * uScale / -mv.z;
   gl_PointSize = clamp(px * 2.6, 2.0, 20.0);
-  vA = aTone * uPresence * min(1.0, 0.35 + px * 0.5);
+  vA = aTone * uPresence * uFloor * min(1.0, 0.35 + px * 0.5);
 }`;
 
 const LAMP_FRAG = /* glsl */`
@@ -790,8 +851,9 @@ void main() {
 // ---------- the links ----------
 const LINK_VERT = /* glsl */`
 attribute vec3 aA, aB;
+attribute float aGo;
 attribute vec4 aInfo; // when it is drawn, phase, depth of the far end, 1 tree / 0.5 shortcut / 2 to the packet
-uniform float uBurst, uPx, uLeave, uTime;
+uniform float uBurst, uPx, uDepart, uTime;
 uniform vec3 uCubePos, uCam;
 varying float vS, vGrow, vSide;
 varying vec4 vInfo;
@@ -810,7 +872,7 @@ void main() {
   p += side * position.y * width;
   vS = s;
   vSide = position.y * 2.0;
-  vGrow = step(0.001, grow) * (1.0 - smoothstep(0.0, 0.5, uLeave));
+  vGrow = step(0.001, grow) * (1.0 - smoothstep(aGo - 0.05, aGo + 0.3, uDepart));
   vInfo = aInfo;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
@@ -828,10 +890,12 @@ float pulse(float q, float s) {
 void main() {
   float core = 1.0 - abs(vSide);
   float tree = vInfo.w < 0.75 ? 0.45 : 1.0;
-  vec3 col = vec3(0.022, 0.11, 0.34) * tree * (0.5 + core) * (vInfo.w > 1.75 ? 3.0 : vInfo.w > 1.25 ? 2.0 : 0.8);
+  vec3 col = vec3(0.015, 0.075, 0.23) * tree * (0.5 + core) * (vInfo.w > 1.75 ? 3.0 : vInfo.w > 1.25 ? 2.0 : 0.8);
   // the snap of closing
   float age = uBurst - vInfo.x;
   col += vec3(0.35, 0.65, 0.9) * step(0.0, age) * exp(-age * 6.0) * core;
+  float beat = uBurst - ${f(BEAT)};
+  col += vec3(0.2, 0.45, 0.75) * step(0.0, beat) * smoothstep(0.0, 0.12, beat) * exp(-beat * 2.4) * core;
   float p = pulse(fract(uTime * 0.42 - vInfo.z * 0.14 + vInfo.y), vS) * (vInfo.w < 0.75 ? 0.0 : 1.0);
   float p2 = pulse(fract(uTime * 0.27 - vInfo.z * 0.14 + vInfo.y * 2.7 + 0.5), vS);
   col += vec3(0.45, 0.8, 1.0) * p * core * 0.7 + vec3(0.1, 0.9, 0.65) * p2 * core * 0.4;
@@ -914,8 +978,8 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
 
   const u = {
     uFacet: { value: facetMap }, uNoise: { value: grainMap }, uCrack: { value: crackMap }, uTime: { value: 0 }, uGrow: { value: 0 }, uWidth: { value: 0.03 },
-    uHeat: { value: 0 }, uRing: { value: 0 }, uBlue: { value: 0 }, uPresence: { value: 0 }, uCubePos: { value: new THREE.Vector3() },
-    uCam: { value: new THREE.Vector3() }, uBurst: { value: -1 }, uArrive: { value: 9 }, uLeave: { value: 0 }, uGone: { value: 0 }, uCalm: { value: 0 },
+    uHeat: { value: 0 }, uFloor: { value: 1 }, uBlue: { value: 0 }, uPresence: { value: 0 }, uCubePos: { value: new THREE.Vector3() },
+    uCam: { value: new THREE.Vector3() }, uBurst: { value: -1 }, uArrive: { value: 9 }, uDepart: { value: 0 }, uSpin: { value: 0 }, uCarry: { value: new THREE.Vector3() }, uGone: { value: 0 }, uCalm: { value: 0 },
     uSolid: { value: 1 }, uBright: { value: 1 }, uMist: { value: 1 }, uStrike: { value: -1 }, uDent: { value: -9 }, uLive: { value: 1 }, uScale: { value: 800 }, uPx: { value: 0.001 },
     uHit: { value: Array.from({ length: 12 }, () => new THREE.Vector2(-9, 0)) },
   };
@@ -938,33 +1002,43 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
   const targets = folds(groups, places);
   const count = list.length + born.length;
   const names = ['aRest', 'aVel', 'aAxis', 'aSlot', 'aSvc', 'aMove', 'aFold'];
+  const goes = new Float32Array(count);
   const data = names.map(() => new Float32Array(count * 4));
-  const next = [10, 3, -70]; // the next stage, seen from this one
+  const next = NEXT;
   const stagger = rng(6906);
-  // the middle of the layer each service goes to, and the tone of that layer
-  const layerOf = [];
-  places.forEach((place, i) => { layerOf[place.service] = targets[i]; });
+  // the middle of the stretch each service goes to, and the tone of its layer
+  const stretch = groups.map(() => ({ p: [0, 0, 0], n: 0, tone: 0 }));
+  places.forEach((place, i) => {
+    const s = stretch[place.service];
+    targets[i].p.forEach((v, k) => { s.p[k] += v; });
+    s.n += 1;
+    s.tone = targets[i].tone;
+  });
   const move = (service) => {
-    const to = layerOf[service], c = groups[service].c;
-    return [next[0] - c[0], next[1] + to.p[1] - c[1], next[2] - 0.6 - c[2], to.tone];
+    const to = stretch[service], c = groups[service].c;
+    return [...to.p.map((v, k) => next[k] + v / to.n - c[k]), to.tone];
   };
   const put = (i, values) => values.forEach((v, k) => data[k].set(v, i * 4));
   list.forEach((c, i) => {
     const t = throws[i], place = places[i], service = groups[place.service], to = targets[i];
-    put(i, [[...c.p, c.size], [...t.v, t.spin], [...t.axis, t.seed], [...place.p, service.delay + stagger() * 0.35],
+    goes[i] = targets.go[place.service];
+    put(i, [[...c.p, c.size], [...t.v, t.spin], [...t.axis, t.seed], [...place.p, service.delay + stagger() * STAGGER],
       [TIERS[service.tier], service.wave, place.service, place.yaw], move(place.service),
       [next[0] + to.p[0], next[1] + to.p[1], next[2] + to.p[2], to.along]]);
   });
   born.forEach((b, k) => {
     const service = groups[b.service], m = move(b.service);
+    goes[list.length + k] = targets.go[b.service];
     put(list.length + k, [[...b.p, -1], [...b.from, 0], [0, 1, 0, stagger()], [...b.p, b.at],
       [TIERS[service.tier], service.wave, b.service, b.yaw], m, [b.p[0] + m[0], b.p[1] + m[1], b.p[2] + m[2], 0]]);
   });
   const attributes = names.map((name, k) => [name, new THREE.InstancedBufferAttribute(data[k], 4)]);
+  const goAttribute = new THREE.InstancedBufferAttribute(goes, 1);
   const instanced = (source) => {
     const geo = new THREE.InstancedBufferGeometry();
     for (const [name, value] of source) geo.setAttribute(name, value);
     for (const [name, value] of attributes) geo.setAttribute(name, value);
+    geo.setAttribute('aGo', goAttribute);
     geo.instanceCount = count;
     return geo;
   };
@@ -989,7 +1063,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
   const quad = new THREE.PlaneGeometry(2, 2);
   mistGeo.index = quad.index;
   mistGeo.setAttribute('position', quad.getAttribute('position'));
-  const bands = new Float32Array([-4.4, -10.5, 3.6, 0.85, -3.0, -5, 2.6, 0.4, 9.5, -12.4, 2.4, 0.3, 18.5, -11.6, 3.4, 0.34, 33.0, -11.0, 5.5, 0.3]);
+  const bands = new Float32Array([-4.4, -10.5, 3.0, 0.8, -3.6, -5, 2.0, 0.35, 8.0, -36.0, 7.0, 0.55, 24.0, -40.0, 9.0, 0.45, 40.0, -44.0, 10.0, 0.35]);
   mistGeo.setAttribute('aBand', new THREE.InstancedBufferAttribute(bands, 4));
   mistGeo.instanceCount = 5;
   const mist = mesh(mistGeo, material(MIST_VERT, MIST_FRAG, { transparent: true, depthWrite: false }), 3);
@@ -1010,17 +1084,30 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
   const kinds = { trunk: 1.5, tree: 1, extra: 0.5 };
   const all = [...net.links.map((l, i) => ({ a: groups[l.a].c, b: groups[l.b].c, child: groups[l.b], kind: kinds[l.kind], at: closes[i] })),
     { a: [0, 0, 0], b: groups[net.gate].c, child: groups[net.gate], kind: 2, at: ORDER + TRAVEL + 0.2 }];
+  const lg = new Float32Array(all.length);
   const la = new Float32Array(all.length * 3), lb = new Float32Array(all.length * 3), li = new Float32Array(all.length * 4);
   all.forEach((l, i) => {
     la.set(l.a, i * 3);
     lb.set(l.b, i * 3);
     li.set([l.at, (i * 0.381966) % 1, l.child.depth, l.kind], i * 4);
+    lg[i] = targets.go[groups.indexOf(l.child)];
   });
   linkGeo.setAttribute('aA', new THREE.InstancedBufferAttribute(la, 3));
   linkGeo.setAttribute('aB', new THREE.InstancedBufferAttribute(lb, 3));
+  linkGeo.setAttribute('aGo', new THREE.InstancedBufferAttribute(lg, 1));
   linkGeo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(li, 4));
   linkGeo.instanceCount = all.length;
   const lines = mesh(linkGeo, material(LINK_VERT, LINK_FRAG, { ...additive, side: THREE.DoubleSide }), 2);
+
+  // the lights of landing
+  const landAt = new Float32Array(groups.length * 2);
+  groups.forEach((g, i) => landAt.set([ORDER + g.delay + STAGGER + TRAVEL, 4.5 + g.n * 0.16], i * 2));
+  const landGeo = new THREE.BufferGeometry();
+  landGeo.setAttribute('position', new THREE.Float32BufferAttribute(groups.flatMap((g) => g.c), 3));
+  landGeo.setAttribute('aAt', new THREE.BufferAttribute(landAt, 2));
+  const lands = new THREE.Points(landGeo, material(LAND_VERT, LAND_FRAG, additive));
+  lands.frustumCulled = false;
+  lands.renderOrder = 3;
 
   // the requests
   const FLIGHTS = 10, TAIL = 30;
@@ -1063,7 +1150,7 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
         askPos.set(p, (n * TAIL + j) * 3);
         const fade = Math.pow(1 - j / TAIL, 1.6);
         const colour = back ? [0.25, 1.1, 0.7] : [0.8, 1.15, 1.5];
-        askLit.set([...colour.map((c) => c * fade * (j === 0 ? 1.6 : 0.42)), (j === 0 ? 3.2 : 1.7) * (0.35 + 0.65 * fade)], (n * TAIL + j) * 4);
+        askLit.set([...colour.map((c) => c * fade * (j === 0 ? 1.4 : 0.4)), (j === 0 ? 2.1 : 1.15) * (0.35 + 0.65 * fade)], (n * TAIL + j) * 4);
       }
     }
     askGeo.attributes.position.needsUpdate = true;
@@ -1074,8 +1161,8 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
 
   return {
     uniforms: u, ask,
-    block, pieces, mirror, ground, sky, mist, dust, shards, puffs, lines, trails, asks, lamps, heart,
-    objects: [sky, ground, block, pieces, mirror, mist, puffs, shards, dust, lines, trails, asks, lamps, heart],
+    block, pieces, mirror, ground, sky, mist, dust, shards, puffs, lines, trails, asks, lands, lamps, heart,
+    objects: [sky, ground, block, pieces, mirror, mist, puffs, shards, dust, lines, trails, asks, lands, lamps, heart],
     // the group only frees geometries and materials; the textures are ours to free
     dispose() { grainMap.dispose(); facetMap.dispose(); crackMap.dispose(); },
   };
@@ -1085,13 +1172,13 @@ export function createArt(THREE, { noise, rock, crack, list, throws, groups, pla
 function createShards(THREE, material) {
   const r = rng(6660);
   const from = [], way = [], when = [];
-  [[FIRST, 70, 0.8], [SECOND, 130, 1]].forEach(([at, n, hard]) => {
+  [[FIRST, 75, 0.9], [SECOND, 140, 1.1]].forEach(([at, n, hard]) => {
     for (let k = 0; k < n; k++) {
       const a = r() * Math.PI * 2, out = 0.6 + r() * 2.6;
       from.push(STRIKE[0] + Math.cos(a) * out, STRIKE[1] + Math.sin(a) * out, STRIKE[2] + 0.2);
       const speed = (7 + r() * r() * 30) * hard;
       way.push(Math.cos(a) * (3 + r() * 13) + speed * 0.28, Math.sin(a) * (3 + r() * 11) + 3, speed);
-      when.push(at, (at < SECOND ? 1.6 : 0.75) + r() * (at < SECOND ? 1.4 : 0.4), 0.12 + Math.pow(r(), 3) * 0.7 * hard, r());
+      when.push(at, (at < SECOND ? 1.6 : 0.75) + r() * (at < SECOND ? 1.4 : 0.4), 0.16 + Math.pow(r(), 3) * 0.85 * hard, r());
     }
   });
   // a lump with no two faces alike
@@ -1119,7 +1206,7 @@ function createPuffs(THREE, material, quad) {
   const r = rng(6670);
   const from = [], way = [], when = [];
   const add = (p, v, start, life, size, clock) => { from.push(...p); way.push(...v); when.push(start, life, size, clock); };
-  [[FIRST, 30, 0.8], [SECOND, 46, 1.15]].forEach(([at, n, hard]) => {
+  [[FIRST, 44, 0.85], [SECOND, 70, 1.2]].forEach(([at, n, hard]) => {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + r() * 0.5, out = (6 + r() * 14) * hard;
       add([STRIKE[0] + Math.cos(a) * 1.4, STRIKE[1] + Math.sin(a) * 1.4, STRIKE[2] + 0.6 + r()],
