@@ -816,7 +816,8 @@ export function createArt(THREE, { portrait }) {
   for (const b of tall) solid([b.x, FLOOR + b.h / 2, b.z], [b.w, b.h, b.d], { yaw: b.yaw, type: 1, radius: 0.12, seed: r() });
   const farWall = solid([0, FLOOR + (portrait ? 17 : 13), WALL.z], [46, portrait ? 34 : 26, 1], { type: 2, radius: 0.1, seed: 0.4 });
   // cable trays that cross the nave overhead, like the ribs of a vault
-  for (let k = 0; k < 7; k++) solid([0, 24 + (k % 2) * 0.25, -7 - k * 6.2], [36, 0.3, 0.8], { type: 3, radius: 0.05, seed: r(), early: 2 });
+  // (higher on a tall screen: looking up at the wall, they crossed what is written over it)
+  for (let k = 0; k < 7; k++) solid([0, (portrait ? 31 : 24) + (k % 2) * 0.25, -7 - k * 6.2], [36, 0.3, 0.8], { type: 3, radius: 0.05, seed: r(), early: 2 });
 
   // ---------- your desk: the terminal and the read head on its arm ----------
   // ---------- the cartridge station beside your drive ----------
@@ -1064,16 +1065,19 @@ export function createArt(THREE, { portrait }) {
       });
       // the cartridge goes in as your job starts
       const start = choice === null ? null : startOf(choice, at);
-      const gone = calm ? 0 : loading(u, start);
+      // (in the calm version it is not thrown in: it makes the same way at a walking pace,
+      // while the camera comes round to your drive)
+      const gone = calm ? (start === null ? 0 : smooth(start - 0.2, start + 2.4, u)) : loading(u, start);
       let leg = 0;
       while (leg < route.length - 2 && gone > route[leg + 1][0]) leg++;
       const part = clamp((gone - route[leg][0]) / (route[leg + 1][0] - route[leg][0]));
       // (the last push gathers speed and stops dead: it has weight)
-      const eased = leg === route.length - 2 ? part * part * part : smooth(0, 1, part);
+      const eased = leg === route.length - 2 && !calm ? part * part * part : smooth(0, 1, part);
       const pos = boxGeo.attributes.iPos;
       for (let k = 0; k < 3; k++) pos.array[flyingAt * 3 + k] = lerp(route[leg][1][k], route[leg + 1][1][k], eased);
       pos.needsUpdate = true;
-      data.array[solids.indexOf(drive5) * 4 + 2] = start === null ? 0 : smooth(start + THUD - 0.05, start + THUD + 0.1, u);
+      const home = calm ? 2.4 : THUD;
+      data.array[solids.indexOf(drive5) * 4 + 2] = start === null ? 0 : smooth(start + home - 0.05, start + home + 0.1, u);
 
       // (the far wall goes first: it stands where the camera is heading)
       loop.array[solids.indexOf(farWall) * 4 + 3] = 1; // the path out runs on towards it
@@ -1094,7 +1098,12 @@ export function createArt(THREE, { portrait }) {
         const time = clockAt(start, choice, at).slice(0, 5);
         writeRecord(lang === 'en' ? [`${OWN} · STARTED ${time}`, `PRTY ${runs[place - 1].prty} · No. ${place} OF ${runs.length}`]
           : [`${OWN} · INICIO ${time}`, `PRTY ${runs[place - 1].prty} · ${place}.º DE ${runs.length}`]);
-        note.material.opacity = smooth(start + 1.9, start + 2.6, u) * (1 - smooth(0.2, 0.45, mix));
+        // only while the camera rests on the wall: on the way there and back it ran under the
+        // buttons and the header
+        const wallAt = clamp(start + 2.4, 10.4, 10.6);
+        note.material.opacity = calm
+          ? smooth(start + 3.2, start + 3.8, u) * (1 - smooth(13.8, 14.4, u))
+          : smooth(wallAt + 0.75, wallAt + 1.25, u) * (1 - smooth(13.0, 13.4, u));
         note.visible = note.material.opacity > 0.01;
       }
 

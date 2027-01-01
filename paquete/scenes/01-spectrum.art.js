@@ -246,12 +246,19 @@ void main() {
   if (kind == ${REEL_KIND.toFixed(1)}) stand.y *= sqrt(max(0.0, 1.0 - 3.2 * position.x * position.x));
   stand.xz = mat2(cos(yaw), -sin(yaw), sin(yaw), cos(yaw)) * stand.xz;
   vec3 place = uRoom + aAt.xyz;
+  // The next stage's own machines rise in these same places. A piece stands just inside the
+  // one it is a sketch of (a floor tile just under the floor), so the real skin covers it as it
+  // comes up; once it is covered, it draws in to nothing.
+  if (kind == ${TILE.toFixed(1)}) place.y -= 0.12;
+  else if (kind != ${REEL_KIND.toFixed(1)}) {
+    vec2 front = vec2(-sin(yaw), cos(yaw));
+    stand.xz -= front * dot(front, stand.xz) * 0.12;
+  }
+  float gone = smoothstep(kind == ${REEL_KIND.toFixed(1)} ? 3.5 : 4.6, kind == ${REEL_KIND.toFixed(1)} ? 4.4 : 5.15, uT);
+  stand *= 1.0 - gone;
 
   vec3 p = fly > 0.5 ? place + stand * there : centre + (wall - centre) * (1.0 - vanish * (1.0 - uCalm)) * there;
   if (fly > 0.5 && uCalm < 0.5) p.y = mix(uRoom.y - 3.5, p.y, grow);
-  // handed over to the next stage's own machines, which rise in these places
-  float gone = smoothstep(3.7, 4.5, uT);
-
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
 
@@ -264,7 +271,7 @@ void main() {
   vRing = ring;
   // lit all the way: the stripes brighten as they gain volume, and change to phosphor at once
   vStripes = (1.0 - turned) * (1.0 + 0.2 * lift) * there;
-  vGreen = turned * there * (1.0 - gone);
+  vGreen = turned * there;
   vNear = -mv.z;
   vQuiet = mix(quiet(mv, gl_Position), 1.0, max(lift, fly));
   vLift = max(lift, uCalm * turned);
