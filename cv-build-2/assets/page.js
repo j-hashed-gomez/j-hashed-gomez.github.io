@@ -1,0 +1,228 @@
+// Everything here is an addition: the page reads, links and prints without it.
+'use strict';
+(() => {
+  const body = document.body;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const phone = matchMedia('(max-width: 760px)');
+  const saving = () => !!navigator.connection?.saveData;
+  // t0, length in seconds, journey seconds per second of each fragment (see build.mjs)…
+  // …and the second of its loop that each file opens on (the poster)
+  const CLOCK = { route: [171.6, 5, 1, 0], city: [130.3, 6, 1, 1.7], mono: [95.3, 6, 1, 2], mail: [41.4, 5.5, 0.65, 4], tape: [3, 6, 0.25, 0.5] };
+  const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
+  const H264 = 'video/mp4; codecs="avc1.640028"';
+
+  // ---------- fragments: only what is in view, and only one at a time ----------
+  const figures = [...document.querySelectorAll('[data-clip]')];
+  const button = document.getElementById('motion');
+  const can = document.createElement('video').canPlayType;
+  const supported = !!(can && (document.createElement('video').canPlayType(AV1) || document.createElement('video').canPlayType(H264)));
+  let paused = false;
+  let playing = null;
+  const allowed = () => supported && !still.matches && !saving();
+  const shape = () => (phone.matches ? 'p' : 'd');
+
+  function videoOf(figure) {
+    let video = figure.querySelector('video');
+    if (video && video.dataset.shape === shape()) return video;
+    video?.remove();
+    video = document.createElement('video');
+    Object.assign(video, { muted: true, loop: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
+    video.setAttribute('aria-hidden', 'true');
+    video.setAttribute('tabindex', '-1');
+    video.dataset.shape = shape();
+    const name = `${body.dataset.media}/${figure.dataset.clip}-${shape()}`;
+    for (const [src, type] of [[`${name}.av1.mp4`, AV1], [`${name}.mp4`, H264]]) {
+      const source = document.createElement('source');
+      Object.assign(source, { src, type });
+      video.append(source);
+    }
+    // shown only once it has a picture: the poster stays underneath, so there is never a blank
+    video.style.visibility = 'hidden';
+    video.addEventListener('playing', () => { video.style.visibility = ''; });
+    const picture = figure.querySelector('picture');
+    picture.after(video);
+    return video;
+  }
+
+  function seen(figure) {
+    const r = figure.getBoundingClientRect();
+    const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    return r.width && r.height ? h / Math.min(r.height, innerHeight) * (h / innerHeight) : 0;
+  }
+
+  function choose() {
+    let best = null;
+    let most = 0.12;
+    if (allowed() && !paused && !document.hidden) {
+      for (const f of figures) {
+        const part = seen(f);
+        if (part > most) { most = part; best = f; }
+      }
+    }
+    if (best !== playing) {
+      playing?.querySelector('video')?.pause();
+      playing = best;
+    }
+    if (best) {
+      const video = videoOf(best);
+      if (video.paused) video.play().catch(() => {});
+    }
+  }
+
+  function motion() {
+    button.hidden = !allowed();
+    button.textContent = paused ? body.dataset.play : body.dataset.pause;
+    if (!allowed()) for (const v of document.querySelectorAll('[data-clip] video')) v.remove();
+    playing = null;
+    choose();
+  }
+  button.addEventListener('click', () => {
+    paused = !paused;
+    for (const v of document.querySelectorAll('[data-clip] video')) v.pause();
+    motion();
+  });
+  still.addEventListener('change', motion);
+  phone.addEventListener('change', motion);
+  addEventListener('visibilitychange', choose);
+
+  // ---------- where you are ----------
+  const jobs = [...document.querySelectorAll('.job, .root')];
+  const ticks = [...document.querySelectorAll('.ruler a')];
+  const thread = document.querySelector('.thread');
+  const day = document.querySelector('.day');
+  let here = null;
+  function place() {
+    const middle = innerHeight * 0.5;
+    const now = jobs.find((s) => { const r = s.getBoundingClientRect(); return r.top <= middle && r.bottom > middle; });
+    // after 1986 comes daylight, which is not an era
+    const id = now?.id ?? (day.getBoundingClientRect().top > middle ? ticks.at(-1).hash.slice(1) : null);
+    if (id !== here) {
+      here = id;
+      for (const a of ticks) {
+        if (a.hash === `#${id}`) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      }
+    }
+    const inJob = now?.classList.contains('job');
+    thread.classList.toggle('on', !!inJob);
+    if (inJob) {
+      thread.style.setProperty('--era', now.style.getPropertyValue('--era'));
+      const first = jobs[0].getBoundingClientRect().top;
+      const last = jobs.at(-1).getBoundingClientRect().top;
+      thread.style.setProperty('--at', Math.max(0, Math.min(1, (middle - first) / (last - first))).toFixed(4));
+    }
+  }
+
+  let queued = false;
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; place(); choose(); });
+  };
+  addEventListener('scroll', later, { passive: true });
+  addEventListener('resize', later);
+
+  // The other language opens at the same job.
+  const other = document.getElementById('lang');
+  other.addEventListener('click', () => { if (here && scrollY > innerHeight / 2) other.hash = here; });
+
+  // ---------- into the journey, and back ----------
+  const KEY = 'cv-left';
+  const clipFigure = (link) => link.closest('figure') ?? link.closest('section')?.querySelector('figure');
+
+  // The second the visitor is looking at, if the fragment is running.
+  function instant(link, figure) {
+    const video = figure?.querySelector('video');
+    const clock = CLOCK[figure?.dataset.kind];
+    // the door starts the story from the beginning
+    if (link.dataset.at === '0' || !clock || !video || video.style.visibility) return null;
+    const [t0, length, speed, opens] = clock;
+    return +(t0 + ((video.currentTime + opens) % length) * speed).toFixed(1);
+  }
+
+  // A copy of what the figure shows, as a still that can be moved about.
+  function copyOf(figure) {
+    const video = figure.querySelector('video');
+    if (video && !video.style.visibility && video.videoWidth) {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      return canvas;
+    }
+    const img = figure.querySelector('img');
+    return Object.assign(document.createElement('img'), { src: img.currentSrc || img.src, alt: '' });
+  }
+  const box = (r) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  const screen = () => box({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+  function move(figure, from, to, done) {
+    const node = copyOf(figure);
+    node.className = 'grow';
+    node.setAttribute('aria-hidden', 'true');
+    Object.assign(node.style, from);
+    body.append(node);
+    const run = node.animate([from, to], { duration: 520, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' });
+    run.finished.then(done, done);
+    return node;
+  }
+
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a.enter');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const section = link.closest('section');
+    const figure = link.closest('.sheet') ? document.querySelector('.route') : clipFigure(link);
+    const url = new URL(link.href);
+    const at = instant(link, figure);
+    if (at !== null) url.searchParams.set('at', at);
+    // so that Back, or a return from the journey, comes to this job
+    try { sessionStorage.setItem(KEY, section.id); } catch { /* private mode */ }
+    history.replaceState(null, '', section.id === 'top' ? location.pathname : `#${section.id}`);
+    event.preventDefault();
+    if (still.matches || !figure) { location.assign(url); return; }
+    move(figure, box(figure.getBoundingClientRect()), screen(), () => location.assign(url));
+  });
+
+  // Coming back: the journey folds into the job it was entered from, and the words slide onto it.
+  function comeBack() {
+    for (const n of document.querySelectorAll('.grow')) n.remove();
+    let id = null;
+    try { id = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); } catch { /* private mode */ }
+    if (!id) return;
+    const section = document.getElementById(id);
+    const figure = section?.querySelector('figure');
+    if (!figure || still.matches) return;
+    section.scrollIntoView({ behavior: 'instant' });
+    const node = move(figure, screen(), box(figure.getBoundingClientRect()), () => node.remove());
+    const words = section.querySelector('.copy, .sheet');
+    words?.animate([{ transform: 'translateX(-100%)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+  addEventListener('pageshow', (event) => {
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') comeBack();
+    motion();
+    place();
+  });
+
+  // ---------- contact form: the same endpoint the present CV uses ----------
+  const form = document.getElementById('form');
+  const state = document.getElementById('form-state');
+  form.hidden = false;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const send = form.querySelector('button');
+    send.disabled = true;
+    state.textContent = body.dataset.sending;
+    try {
+      const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
+      const response = await fetch('https://telegram-contact-form.jose-gnu.workers.dev', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      });
+      if (!(await response.json()).success) throw new Error('refused');
+      state.textContent = body.dataset.sent;
+      form.reset();
+    } catch {
+      state.textContent = body.dataset.failed;
+    } finally {
+      send.disabled = false;
+    }
+  });
+})();
