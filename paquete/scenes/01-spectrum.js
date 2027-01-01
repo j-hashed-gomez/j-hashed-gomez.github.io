@@ -263,7 +263,7 @@ export default function createScene(ctx) {
       M.scale.set(mw, mw, 1);
       art.meter.uniforms.uAlpha.value = shown;
 
-      art.paint({ ...s, level: Math.round(level), counter: Math.min(u, HOLD) * 4 - (s.rewinding * 4 * (s.plan ? s.plan.rewind - s.plan.first.data : 0)) }, frame.lang);
+      art.paint({ ...s, close: camera.userData?.lens?.z > 1.5, level: Math.round(level), counter: Math.min(u, HOLD) * 4 - (s.rewinding * 4 * (s.plan ? s.plan.rewind - s.plan.first.data : 0)) }, frame.lang);
 
       art.glass.mesh.visible = leaving < 2.4;
       art.glass.uniforms.uStrength.value = 1 - smooth(0.3, 2.4, leaving);

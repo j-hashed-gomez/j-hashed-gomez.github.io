@@ -681,7 +681,8 @@ export function drawScreen(g, s) {
     let x = 0;
     for (let bit = 7; bit >= 0; bit--) {
       const w = (byte >> bit) & 1 ? 12 : 6;
-      g.fillStyle = INK.yellow;
+      // (looked at closer these fill the view and change with every byte: dimmer, or they flash)
+      g.fillStyle = s.close ? '#868600' : INK.yellow;
       g.fillRect(x * k, 136 * k, w * k, 20 * k);
       g.fillStyle = INK.blue;
       g.fillRect((x + w) * k, 152 * k, w * k, 4 * k);
@@ -861,7 +862,7 @@ export function createArt(THREE, { portrait, room }) {
       cassette.mesh.rotation.set(calm ? 0 : Math.sin(u * 0.5) * 0.06, 0.32 + (calm ? 0 : Math.sin(u * 0.37) * 0.08), -0.06);
     },
     paint(s, lang) {
-      const sk = `${s.phase}:${s.bytes}:${!!s.plan}:${s.keys}`;
+      const sk = `${s.phase}:${s.bytes}:${!!s.plan}:${s.keys}:${!!s.close}`;
       if (screen.key !== sk) { screen.key = sk; drawScreen(screen.g, s); screen.texture.needsUpdate = true; }
       const mk = `${s.level}:${Math.floor(s.counter)}:${s.phase === 'rewind'}:${lang}`;
       if (meter.key !== mk) { meter.key = mk; drawMeter(meter.g, s, lang); meter.texture.needsUpdate = true; }
