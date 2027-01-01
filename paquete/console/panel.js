@@ -28,7 +28,7 @@ const CSS = `
 #console input { flex: 1; min-width: 0; min-height: 36px; background: none; border: 0; color: var(--ink); font: 16px var(--mono); }
 @media (max-height: 520px) {
   #console { max-height: calc(100vh - var(--head, 60px) - 8px); max-height: calc(100dvh - var(--head, 60px) - 8px); }
-  #console .chips { flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; }
+  #console .chips { flex: none; flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; }
   #console .chips button { flex: none; min-height: 30px; }
 }
 `;
