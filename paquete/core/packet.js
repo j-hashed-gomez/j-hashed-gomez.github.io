@@ -131,10 +131,16 @@ export function packetAt(stage, decisions = {}) {
   const ttl = 64 - Math.max(0, stage - 2);
   const dport = smtp ? 25 : stage === 4 ? (decisions.dport ?? DEFAULTS.dport) : 80;
   const f = ethernetFrame({ payload, vlan, ttl, dport, id: 1986 + Number(resent) + Number(retried) });
-  return build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
+  // stage 8: which replica the visitor chose (1 the fallen one again, 2 or 3 a healthy one);
+  // its frames are in scenes/08-city.wire.js
+  // stage 9: how the visitor shared the copies out (1..5 all to one destination, 6 evenly);
+  // their frames are in scenes/09-fleet.wire.js
+  const record = stage === 7 ? { replica: decisions.replica ?? null } : stage === 8 ? { share: decisions.share ?? null } : undefined;
+  const packet = build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
   });
+  return record ? { ...packet, record } : packet;
 }
 
 // Every frame put on the wire at a stage, in the order sent: what a capture would hold.

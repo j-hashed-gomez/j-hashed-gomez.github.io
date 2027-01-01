@@ -129,31 +129,42 @@ Becomes   Layers drop to the ground as floor plates and the floors raise a city.
 8. 2022 · INGRAM MICRO CLOUD, SRE TECHNICAL LEAD · 18 s — the city at night
 Rhythm    Living calm, a fall, an alarm that spreads, recovery.
 Palette   Night blue, warm windows, one alert red.
-Light     Windows and beacons; the alert repaints it block by block.
-Shots     0-6 very wide: a whole city, the cube tiny · 9.4-18 down among the towers,
-          right third.
+Light     Windows and beacons; links join each service to what calls it, and the alert runs
+          along them hop by hop: what depended on the fallen one suffers, the rest does not.
+Shots     The scene's own camera: the whole city from above, a dive to the replicas at the
+          fall, up as the alarm spreads, then held still while the city comes back.
 Action    Jump to a healthy replica.
-Record    The pod goes dark in front of you; you leap; the city relights in a wave.
+Record    The pod goes dark in front of you; you leap; the city relights from where you land.
 Sound     City bed, pulse of the alert, resolving chord.
-Becomes   Towers come apart into packets that file into lanes.
+Becomes   Towers come apart into packets that file down bright rails into the lanes.
 
 9. 2025 · CLOUDAPPI, DEVOPS MANAGER · 15 s — many
 Rhythm    Quick and musical.
-Palette   Teal and violet on black.
-Light     Each packet carries its own; lanes are drawn by their traffic.
-Shots     0 above the lanes · 4.6 close, left third · 7.4-15 pulled back, right third.
-Action    Deal your copies across the clients. One left unattended queues up until served.
-Record    One cube becomes a formation that splits, in step, into every lane.
-Sound     A rhythm that gains a voice with each lane.
-Becomes   The five lanes twist round each other into a braid and close into one strand.
+Palette   Teal and violet on black; amber only while a queue is jammed.
+Light     The one cube hangs over them and lights the place; stone towers glow from their
+          cracks and blaze when they are served.
+Shots     A hall of far towers. The copies come down from the cube 1.5-4 · one slow move
+          round and in while they play 4-12 · into one and out along the rope of light 12-15.
+Action    Share the fifteen copies among five towers (from 4.1; by itself at 7.5). All to one:
+          a queue climbs to its door and shoves at it, the balancer shares them out again.
+Record    All five served on one beat; then every answer goes up to the one who leads.
+Sound     A rhythm that gains a voice with each tower.
+Becomes   The five lanes twist round each other into a braid and close into one line.
 
 10. 2026 · CLOUDBLUE, OPEN END · 21 s — 200 OK
-Rhythm    Arrival, quiet, the long pull back, the answer.
+Rhythm    Arrival, a breath, the long pull back, quiet, the answer.
 Palette   Each era's colour along one line, on deep blue.
-Light     The line itself; each era leaves a ring where it happened.
-Shots     0-4 the braid arriving · 4-11 the long pull back until the line fills the
-          frame · 11.5 the response rises under it.
-Action    Unfold the response.
+Light     The line itself; each era stands beside its stretch in its own matter.
+Shots     0-1.6 the lanes arriving · 2-10 the line lies down as a road and the view pulls
+          back until all of it fits, 1986 furthest away · then the response beside it (below
+          it on a tall screen).
+Story     What the visitor did shows as loops in the road: a tape error, a low-priority wait,
+          the 451 retry, a dropped VLAN, a reset port, a failed build, a fallen replica, a
+          flooded destination. The road goes on past the last stop, unpaved.
+Action    Unfold the response (10.5 s on; by itself at 13.6 s).
 Record    The whole journey seen at once, from outside, as one line of light.
-Sound     Every era's note in turn, then one open chord.
-Ends      200 OK, the CV unfolds; view CV, download jose.pcap, replay.
+Sound     Every era's note in turn, then one open chord; a falling tone on the way back.
+Ends      HTTP/1.1 200 OK with the CV as its body, and the root cause beside the line;
+          view CV, download jose.pcap (phase 6), replay.
+Way back  9.6 s over the road, each era named as it passes, then into the 1986 tunnel, at
+          whose end the real opening waits. With less movement it simply comes up.
