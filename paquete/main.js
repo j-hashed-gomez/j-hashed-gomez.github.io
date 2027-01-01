@@ -301,8 +301,10 @@ function start() {
   // Stages are also built for one orientation, which can change while upright() does not.
   const portraitNow = () => innerHeight > innerWidth;
   let turned = portraitNow();
+  let turnedWords = false; // the size changed: the card's words are set down again once drawn
   addEventListener('resize', () => {
     resize();
+    turnedWords = true;
     if (vertical === upright() && turned === portraitNow()) return;
     // the screen turned: the line and the stages built around it are laid out again
     vertical = upright();
@@ -535,7 +537,7 @@ function start() {
     if (staged) framing = null;
     else compose(at, size, shot, { open, unfold, hint });
     // from 1986 to 2006 the cube is kept in the frame, and what it lights moves with it
-    const kept = keepInFrame(camera, cube.group.position.toArray(), at.t);
+    const kept = keepInFrame(camera, cube.group.position.toArray(), at.t, calm());
     cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
     for (const light of lights) light.x += kept[0], light.y += kept[1], light.z += kept[2];
     projector.copy(cube.group.position).project(camera);
@@ -723,6 +725,7 @@ function start() {
         // is drawn once more, so that it does not depend on how the load went
         if (frozen && !settled) { settled = true; dirty = true; }
         else document.body.dataset.ready = String(at.t.toFixed(2));
+        if (turnedWords) { turnedWords = false; ui.resized(); }
       } else dirty = true;
     } catch (error) {
       console.error(error);

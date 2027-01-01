@@ -8,13 +8,16 @@ const RADIUS = 1.6; // half of what the glass spans, as seen
 const MARGIN = 0.02; // of half the width, kept clear at either side
 const SOFT = 0.25; // and over how much of it the cube is slowed down
 
-// t is the time in the piece; the correction is nothing outside the change.
-export const handoverWeight = (t) => smooth(17.6, 18.7, t) * (1 - smooth(19.8, 21.2, t));
+// t is the time in the piece; the correction is nothing outside the change, and, with less
+// movement, outside the walk to the switch of 2011, where the still camera left the cube
+// half out on the left.
+export const handoverWeight = (t, calm = false) => Math.max(smooth(17.6, 18.7, t) * (1 - smooth(19.8, 21.2, t)),
+  calm ? smooth(53.8, 54.8, t) * (1 - smooth(58.4, 59.6, t)) : 0);
 
 // `at` is where the cube would be in the world, and `camera` the one that will draw it, its
 // view offset and zoom set. Returns what to add to `at` so that the whole cube is in the frame.
-export function keepInFrame(camera, at, t) {
-  const weight = handoverWeight(t);
+export function keepInFrame(camera, at, t, calm) {
+  const weight = handoverWeight(t, calm);
   if (weight <= 0) return [0, 0, 0];
   camera.updateMatrixWorld();
   const m = camera.matrixWorldInverse.elements, lens = camera.projectionMatrix.elements;
