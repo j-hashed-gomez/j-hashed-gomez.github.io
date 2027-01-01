@@ -390,7 +390,9 @@ export function createCube() {
     group,
     // The panes of the layout being shown (the body last), for framing and labels.
     panes: () => layout[showing]?.panes ?? [],
-    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera }) {
+    // how the packet stands, as seen by the camera of the last update
+    turn: () => shell.quaternion.clone(),
+    update({ from, to, mix, eraFrom, eraTo, style, open, time, t, haze, key, tint, background, width, height, portrait, camera, pose = 0, turn }) {
       load(0, from, portrait, style);
       load(1, to, portrait, style);
       shared.tBg.value = background;
@@ -409,6 +411,8 @@ export function createCube() {
       // It turns slowly, never square to the viewer, so that three faces catch the light.
       const spin = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3 + 0.12 * Math.sin(time * 0.31), 0.6 + time * 0.13 + mix * Math.PI / 2, 0.05 * Math.sin(time * 0.23)));
       shell.quaternion.copy(inverse.copy(group.quaternion).invert()).multiply(spin);
+      // pose, 0..1: it turns, as seen from here, to stand as it does in the first picture
+      if (pose > 0 && turn) shell.quaternion.slerp(turn, pose);
       glyphUniforms.uSpin.value.setFromMatrix4(m4.makeRotationFromQuaternion(shell.quaternion));
       glyphUniforms.uMix.value = mix;
       glyphUniforms.uOpen.value = o;

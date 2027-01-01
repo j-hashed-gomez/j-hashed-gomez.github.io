@@ -11,6 +11,7 @@ import { frameUp, frontAt, answerAt, CARD, ANSWER, AUTO, CUE_FROM, OPENS, BACK }
 import { READY, downloadCapture } from '../scenes/10-arrival.capture.js';
 import { checksum, packetAt } from '../core/packet.js';
 import { STAGES } from '../core/timeline.js';
+import { cardAt } from '../core/ui.js';
 
 const window = {};
 new Function('window', fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', 'resume-data.js'), 'utf8'))(window);
@@ -145,4 +146,19 @@ test('the job card is whole for at least five seconds and gone before you can ac
   // the engine fades it in over 0.8 s and out over 0.6 s (core/ui.js)
   assert.ok((CARD[1] - 0.6) - (CARD[0] + 0.8) >= 5);
   assert.ok(CARD[1] < CUE_FROM);
+});
+
+test('a scene moves only its own job card', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    // moved or not, what is asked for is what this stage's scene said
+    assert.deepEqual(cardAt(i, 5, undefined), cardAt(i, 5));
+    const own = cardAt(i, 5, [4, 12]);
+    assert.equal(own.i, i);
+    assert.equal(own.v, 1);
+  }
+  // and the engine takes a card window from the scene on the current stage alone
+  const main = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'main.js'), 'utf8');
+  const given = main.split('\n').filter((line) => /\bat\.card\s*=/.test(line));
+  assert.ok(given.length > 0);
+  for (const line of given) assert.match(line, /j === i/, line.trim());
 });
