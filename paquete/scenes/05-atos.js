@@ -21,10 +21,6 @@ import { bytesOf } from './05-atos.plates.js';
 import { createSound } from './05-atos.sound.js';
 import { createSeams } from './05-atos.seams.js';
 
-// the card: in early enough to be read for four seconds, out as the header turns (u 17)
-const CARD = [12.1, 18.4];
-const CARD_GONE = 17;
-
 const look = { bg: '030001', haze: '120205', key: 'ffc0c0', rim: 'ff2d4a', accent: 'ff4058', density: 0.02 };
 
 const TEXT = {
@@ -220,25 +216,6 @@ export default function createScene(ctx) {
         box.remove();
       },
     };
-  }
-
-  // The card is gone before the header names the next year. The room it is given, and the
-  // stage's own clock for it, stay as the engine has them; only the words go out.
-  let faded = null;
-  function clearCard(u) {
-    const card = typeof document === 'undefined' ? null : document.getElementById('card');
-    const k = u < CARD_GONE - 0.4 || u > 19.4 ? 1 : 1 - smooth(CARD_GONE - 0.4, CARD_GONE, u);
-    if (faded) faded.style.filter = '';
-    faded = null;
-    if (!card || k === 1) return;
-    card.style.filter = `opacity(${k.toFixed(3)})`;
-    faded = card;
-    // if the engine stops drawing this scene, the card is given back
-    const watch = () => {
-      if (!faded) return;
-      if (!group.visible) { faded.style.filter = ''; faded = null; } else requestAnimationFrame(watch);
-    };
-    requestAnimationFrame(watch);
   }
 
   const portBytes = (port) => `${hex(port >> 8)} ${hex(port & 0xff)}`;
@@ -565,7 +542,6 @@ export default function createScene(ctx) {
       props.traffic.draw(u, { calm, said });
       seams.draw(u, dur, time, calm);
       hud = write(frame, plan, tau, pose, packet, said);
-      clearCard(u);
 
       group.visible = u > -0.2;
       buttons?.show(u >= CUE_FROM && !plan && u < SOLIDIFY);
@@ -576,7 +552,7 @@ export default function createScene(ctx) {
       const back = keepIn(pose.p.map((v, n) => v + anchor[n]), camera, scratch);
       if (back) offset = offset.map((v, n) => v + back[n] * smooth(SOLIDIFY + 1.6, SOLIDIFY + 2.6, u));
       // the matter brings the wall in; from then on the scene draws it itself
-      return { open: 0, card: CARD, cube: offset, scale: pose.scale, squash: calm ? null : pose.squash, matter: u < 1.9 && frame.mix > 0,
+      return { open: 0, cube: offset, scale: pose.scale, squash: calm ? null : pose.squash, matter: u < 1.9 && frame.mix > 0,
         split: splitAt(u), sealed: dark, scan: layers.scan > 0.001 ? [anchor[1] + layers.scanY, layers.scan] : null };
     },
 
@@ -588,10 +564,9 @@ export default function createScene(ctx) {
 
     sound(graph) { sound?.play(graph, state.u, state.plan); },
 
-    leave() { buttons?.show(false); clearCard(0); },
+    leave() { buttons?.show(false); },
 
     dispose() {
-      clearCard(0);
       set?.dispose();
       seams?.dispose();
       props?.dispose();

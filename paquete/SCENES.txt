@@ -107,8 +107,8 @@ Matter
 
 Stage 5, the perimeter (scenes/05-atos.*.js; the times are in 05-atos.plan.js)
   .traffic.js  what else moves there: other people's packets on their way to the two gates, and
-               the slice the reading light cuts in the cube. One of them, from 203.0.113.7
-               (documentation range), is refused on port 23 at u = 9.7, so that a visitor who
+               the slice the reading light cuts in the cube. One of them, from 198.51.100.77
+               (documentation range), is refused on port 23 at u = 9.5, so that a visitor who
                does not act still sees what 23 answers. It is not the visitor's connection: it is
                not in the record, in the packet in hand nor in jose.pcap. A visitor who has
                chosen before then does not hear it.

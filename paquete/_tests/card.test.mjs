@@ -16,7 +16,7 @@ test('the card of stage 5 is read for four seconds, across the change of stage',
     last = k;
   }
   assert.ok(full >= 4, `${full.toFixed(2)} s`);
-  assert.equal(CARD_FROM[4], 13.5);
+  assert.equal(CARD_FROM[4], 12.1);
 });
 
 test('other stages start with no card carried into them', () => {
@@ -35,7 +35,7 @@ test('every stage keeps the card times of its scene', () => {
     }
     return [first, last];
   });
-  assert.deepEqual(times, [[12, 17.6], [11.2, 17.1], [11.4, 16.8], [11.6, 17.2], [13.5, 18.4], [15.4, 21], [8, 13.8], [2.8, 10], [7, 12.8], [2.6, 7.8]]);
+  assert.deepEqual(times, [[12, 17.6], [11.2, 17.1], [11.4, 16.8], [11.6, 17.2], [12.1, 17], [15.4, 21], [8, 13.8], [2.8, 10], [7, 12.8], [2.6, 7.8]]);
 });
 
 test('every card is read in full for four seconds, and its room is given back little by little', () => {
