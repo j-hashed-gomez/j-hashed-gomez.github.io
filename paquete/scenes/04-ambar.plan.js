@@ -127,10 +127,19 @@ const RIDING = 0.75;
 
 // Where the packet is (relative to the stage, or null to leave it on the fixed path) and how big.
 export function packetPose(u, plan, home, tall, calm = false, seen = null) {
+  const pose = staged(u, plan, home, tall, calm, seen);
+  if (!plan || !calm || !seen) return pose;
+  // upright and calm, it also stays in sight while the camera turns back to the aisle
+  const tau = u - plan.at, T = plan.times;
+  const q = io(span(tau, T.wave - 1.0, T.wave)) * (1 - io(span(tau, T.rest - 0.9, T.rest)));
+  return { p: mix3(pose.p, seen, q), scale: lerp(pose.scale, SMALL, q) };
+}
+
+function staged(u, plan, home, tall, calm, seen) {
   const near = waiting(tall);
   // reduced motion: it is out of the way before the camera comes in, and never near the lens
   const go = calm ? io(span(u, 3.0, 5.6)) : io(span(u, 3.0, 4.9));
-  const from = calm ? mix3(home, seen ?? FAR, io(span(u, 0.3, 1.9))) : home;
+  const from = calm ? mix3(home, seen ?? FAR, io(seen ? span(u, 0.05, 0.9) : span(u, 0.3, 1.9))) : home;
   let p = mix3(from, near, go);
   // it draws in first and travels small: its bright faces do not sweep across the frame
   let scale = lerp(1, SMALL, io(calm ? span(u, 0.3, 1.5) : span(u, 2.2, 3.5)));
