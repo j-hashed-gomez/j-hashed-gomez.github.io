@@ -98,18 +98,18 @@ Becomes   Each service flies, whole and lit, to a stretch of an image layer of t
 Rhythm    Precise: one layer, one beat; then it runs.
 Palette   Iron, steel, brass, deep red lacquer and warm white on black.
 Light     A dark studio: soft box overhead, red from one side; each joint glows as it closes.
-Shots     0-3 the frames close into five layers that wait around the packet · the camera climbs
-          and closes in as they seat · straight down the shaft for the run.
+Shots     0-2 the frames close up solid and gather into five layers, each narrower than the one
+          it will sit on · the camera climbs as they seat · down the shaft for the run, and in.
 Action    Place the layers, bottom first: tap one. Click or Space places the next right one.
-          Wrong one: it hangs jammed over the gap and shows the real error (no shell, no pip,
-          no module, no file), goes back, and the right one goes down.
-Record    The lid latches; a band of light runs down the image, and the movement under the
-          packet starts: a toothed rim turns, a balance beats. The image carries the SHA-256
-          of its manifest; each layer the SHA-256 of its own instruction.
+          Wrong one: two steel bars slide under it, it hits them and lies cocked, with the error
+          the real tool gives (no shell, no pip, no command, no python, no file); it goes back.
+Record    The packet goes down into the shaft and the lid closes round it; a short hold; a band
+          of light runs down the image and the movement starts; the camera closes on the digest
+          of the manifest. Each layer carries the SHA-256 of its own instructions.
 Sound     A deeper note and two latches for each layer; a clank for a wrong one; a chord and
           a ticking movement when it runs.
-Becomes   The image is cut into floor plates that slap flat into a street grid, and the floors
-          shoot up into the city.
+Becomes   The layers come apart, top first, into thick blocks that fly down the way and raise
+          the buildings of the next world, the first standing while the last are in the air.
 
 8. 2022 · INGRAM MICRO CLOUD, SRE TECHNICAL LEAD · 18 s — the city at night
 Rhythm    Living calm, a fall, an alarm that spreads, recovery.
