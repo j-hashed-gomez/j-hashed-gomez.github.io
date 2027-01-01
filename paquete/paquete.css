@@ -191,4 +191,6 @@ body.frozen * { transition: none !important; animation: none !important; }
 #zoom.edge { top: 44%; right: 4px; flex-direction: column; gap: 0; padding: 6px 0 0; border-radius: 12px; font-size: 11px; }
 #zoom.edge button { min-width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
 body.hex-open #zoom { display: none; }
-body { touch-action: pan-x pan-y; }
+body > :not(#stage, #card, .bar, footer) { touch-action: pan-x pan-y; }
+/* (a finger on the card or the header reaches them, not the picture, and can enlarge the page) */
+@media (pointer: coarse) { #card, .bar .where { pointer-events: auto; } }

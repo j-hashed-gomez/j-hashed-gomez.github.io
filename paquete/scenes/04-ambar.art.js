@@ -248,8 +248,9 @@ void main() {
   vec3 p = aLed.xyz;
   float since = mod(uTime - aFlow.y, aFlow.x);
   float train = step(since, aFlow.z);
-  // frames within the train: the light answers to each one
-  float frame = uCalm > 0.5 ? 1.0 : step(0.38, fract(since * 7.0));
+  // frames within the train: the light answers to each one, shallowly, because a zoomed view
+  // makes one lamp large enough to flash
+  float frame = uCalm > 0.5 ? 1.0 : 0.75 + 0.25 * step(0.38, fract(since * 7.0));
   float level = (aLink > 0.5 ? 0.55 : 0.07 + train * frame * 1.9) * (1.0 + uSurge * 2.0) * (1.0 - 0.3 * uCalm) + front_(p) * 1.6;
   vec3 c = vlanColor(aFlow.w);
   vColor = c * level * kept(aFlow.w, p) * uPower * (1.0 - uLeave);

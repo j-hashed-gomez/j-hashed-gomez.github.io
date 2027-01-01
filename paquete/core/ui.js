@@ -79,11 +79,11 @@ export function createUI({ data, on, touch }) {
   // say what it does now and how to move, with the way back to the author's framing.
   let shownZoom = '';
   $('zoom-reset').addEventListener('click', () => on.unzoom());
-  function zoomShow(z, recent) {
+  function zoomShow(z, recent, waits) {
     const close = z > 1.01;
     // a phone held upright: a narrow tab on the edge, clear of what is pinned over the scene
     const narrow = innerWidth < 600 && innerHeight > innerWidth;
-    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}:${narrow}`;
+    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}:${narrow}:${waits}`;
     if (key === shownZoom) return;
     shownZoom = key;
     const s = say();
@@ -91,7 +91,7 @@ export function createUI({ data, on, touch }) {
     $('zoom').classList.toggle('edge', close && narrow);
     const times = z.toFixed(1).replace('.', lang === 'es' ? ',' : '.');
     // the words while the wheel is being used; after that, only how close and the way back
-    $('zoom-text').textContent = close ? `${times}×${recent && !narrow ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : touch ? s.zoomWhatTouch : s.zoomWhat;
+    $('zoom-text').textContent = close ? `${times}×${recent && !narrow ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : waits ? s.zoomWaits : touch ? s.zoomWhatTouch : s.zoomWhat;
     $('zoom-reset').hidden = !close;
     $('zoom-reset').textContent = narrow ? '↺' : s.zoomReset;
     $('zoom-reset').setAttribute('aria-label', s.zoomReset);

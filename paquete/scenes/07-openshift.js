@@ -567,6 +567,9 @@ export default function createScene(ctx) {
       const set_ = smooth(CARRY[0], CARRY[1], u + STAGES[ctx.index - 1].dur);
       M.uCarry.value.set(...home.map((x, n) => (x - anchor[n]) * (1 - set_)));
       M.uTime.value = time;
+      // on a phone the swarm fills the whole picture as it leaves: a little less contrast
+      // while its colours change over, so that it does not flash
+      M.uHush.value = portrait ? 0.45 * smooth(LEAVE - 0.3, LEAVE + 0.2, u) * (1 - smooth(LEAVE + 2.4, LEAVE + 3.6, u)) : 0;
       M.uClock.value = calm ? 0 : t;
       M.uResY.value = frame.height ?? 800;
       M.uCalm.value = calm ? 1 : 0;

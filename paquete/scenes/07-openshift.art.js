@@ -550,7 +550,7 @@ void main() {
 const PIECE_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
-uniform float uDensity, uClock, uGround;
+uniform float uDensity, uClock, uGround, uHush;
 uniform vec3 uKey, uRim, uFog, uPacket;
 varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
@@ -700,7 +700,7 @@ void main() {
   if (vCity > 0.0) col = mix(col, facade(n, v, grid, fw, flat_, mid, w), vCity);
   // the blow of a storey landing: its foot glows and cools
   col += vec3(1.0, 0.45, 0.16) * vHit * (1.0 - smoothstep(0.0, 0.34, (vLocal.y + 0.5) * vSize.y)) * 0.55;
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * (1.0 - uHush), 1.0);
 }`;
 
 export function createArt(THREE, { pieces }) {
@@ -785,7 +785,7 @@ export function createArt(THREE, { pieces }) {
     uniforms: {
       uU: { value: 0 }, uTime: { value: 0 }, uResY: { value: 800 }, uCalm: { value: 0 }, uRing: { value: new THREE.Vector3() }, uCube: { value: new THREE.Vector3() }, uHome: { value: new THREE.Vector3() },
       uFrom: { value: vec3s(5) }, uTo: { value: vec3s(5) }, uScaleAt: { value: [1, 1, 1, 1, 1] }, uGone: { value: [0, 0, 0, 0, 0] },
-      uCarry: { value: new THREE.Vector3() }, uGround: { value: 0 }, uClock: { value: 0 }, uPacket: { value: new THREE.Vector3() },
+      uCarry: { value: new THREE.Vector3() }, uGround: { value: 0 }, uClock: { value: 0 }, uHush: { value: 0 }, uPacket: { value: new THREE.Vector3() },
       uDensity: { value: 0.012 }, uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     } }));
   matter.frustumCulled = false;

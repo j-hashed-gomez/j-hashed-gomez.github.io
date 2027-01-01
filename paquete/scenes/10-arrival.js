@@ -294,9 +294,11 @@ export default function createScene(ctx) {
   function labels(camera, room, { u, reached, knots, lang, fade, unfolded }) {
     const list = [];
     const small = room.width < 900 || room.height < 600;
+    // looked at closer, a name whose place has left the screen goes with it
+    const close = camera.userData?.lens?.z > 1.01;
     const add = (entry, p) => {
       const at = project(camera, p, room);
-      if (at) list.push({ ...entry, x: at[0], y: at[1] });
+      if (at && !(close && (at[0] < 0 || at[0] > room.width || at[1] < 0 || at[1] > room.height))) list.push({ ...entry, x: at[0], y: at[1] });
     };
     for (const i of [9, 0, 8, 7, 6, 5, 4, 3, 2, 1]) {
       const f = frameAt(i, tall);

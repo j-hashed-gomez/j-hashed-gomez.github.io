@@ -217,7 +217,7 @@ varying vec4 vLook;
 varying vec2 vSize;
 void main() {
   float tag = vLook.y;
-  vec3 metal = mix(vec3(0.022, 0.032, 0.048), uMine * 0.16, tag);
+  vec3 metal = mix(vec3(0.022, 0.032, 0.048), uMine * 0.16 * min(vLook.z, 1.0), tag);
   vec3 col = lit(vP, normalize(vN), metal, 0.45);
   // a chamfer: the upper edges catch the light, the lower ones fall away
   vec2 d = (0.5 - abs(vLocal.xy)) * vSize;
@@ -486,7 +486,10 @@ export function createSwitch(THREE, { shared, tall }) {
             y += (1 - d * d) * (tall ? 0.75 : 0.9);
             z += (1 - d * d) * 0.35;
             turn = (1 - d) * (1 - d) * -1.5;
-            light = 1 + Math.max(0, 1 - Math.abs(tagged - CLAMP) / 0.5) * 0.6;
+            // dim on the way down and lit as it seats: four bright blocks crossing a zoomed view
+            // one after another would flash
+            const seated = smooth(start + 0.24, start + 0.55, tagged);
+            light = 0.06 + seated * (0.94 + Math.max(0, 1 - Math.abs(tagged - CLAMP) / 0.5) * 0.6);
           }
         } else y += jolt * (i < 12 ? 1 : -1);
         if (!calm) { y += (1 - k) * -0.25; z -= (1 - k) * 0.2; }

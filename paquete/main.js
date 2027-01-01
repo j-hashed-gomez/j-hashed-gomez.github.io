@@ -15,7 +15,7 @@ import { createPost } from './core/post.js';
 import { createStages } from './core/stages.js';
 import { createAudio } from './core/audio.js';
 import { createInput } from './core/input.js';
-import { createZoom, applyLens, limitAt } from './core/zoom.js';
+import { createZoom, applyLens, limitAt, reachAt } from './core/zoom.js';
 import { createUI } from './core/ui.js';
 import { keepInFrame } from './scenes/01-02.handover.js';
 import { clamp, lerp, ease, rng, smooth } from './core/math.js';
@@ -475,7 +475,11 @@ function start() {
     const portrait = size.height > size.width;
     const shot = shotAt(at.t, { calm: calm(), portrait, vertical, aspect: size.width / size.height });
     const limit = limitAt(at);
-    Object.assign(lens, { on: true }, peeking || state.rewind ? { z: 1, x: 0, y: 0 } : zoom.view(limit));
+    zoom.reach(reachAt(at));
+    // (a replay asked for while closer eases out: the way back sets no limit of its own)
+    Object.assign(lens, { on: true }, peeking ? { z: 1, x: 0, y: 0 } : zoom.view(state.rewind ? undefined : limit));
+    // scenes that pin names to the picture may want to know it is being looked at closer
+    camera.userData.lens = lens;
     camera.aspect = size.width / size.height;
     camera.fov = shot.fov;
     camera.zoom = 1;
@@ -638,7 +642,7 @@ function start() {
         return;
       }
       stages.call(i, 'sound', audio.graph(i));
-      ui.zoomShow(lens.z, asked > 0);
+      ui.zoomShow(lens.z, asked > 0, limitAt(at) < 1.05);
       placeStill(portal);
       lastWord(i);
     }

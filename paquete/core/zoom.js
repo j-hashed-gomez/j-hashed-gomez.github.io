@@ -8,7 +8,11 @@ import { clamp, smooth } from './math.js';
 // 2 its blinking lamps are large enough to flash. 2008, 2019:
 // flat cardboard and debris. 2021: its lit plates flash when closer. 2011, 2016, 2022: cables, bytes and windows reward it. 2025: the
 // towers are flat panels. 2026: the ring of the packet turns into a wall of light.
-export const LIMITS = [3, 2, 2.4, 3, 3, 2.4, 1.8, 3, 2.2, 2.4];
+export const LIMITS = [3, 1.6, 2.4, 3, 3, 2.4, 1.8, 3, 2.2, 2.4];
+// How far towards its edges each scene may be looked at (1 is all of it). The outer parts of
+// 2016 (bare wall), 2019 (rock), 2021 (floor) and the end (black corners) hold nothing.
+export const REACH = [1, 1, 1, 1, 0.75, 0.75, 0.75, 1, 1, 0.75];
+export const reachAt = ({ i }) => REACH[i];
 const SPRING = 11; // how fast it settles, 1/s
 
 // What is allowed at an instant: a transition starting eases it back to 1.
@@ -22,7 +26,8 @@ export function createZoom() {
   let log = 0, speed = 0, target = 0;
   let centre = [0, 0]; // the point of the composed picture in the middle of the screen
   let screen = [0, 0], held = [0, 0]; // what stays under the pointer: this point of it, there
-  const within = (c, z) => c.map((v) => clamp(v, -(1 - 1 / z), 1 - 1 / z));
+  let reach = 1;
+  const within = (c, z) => c.map((v) => clamp(v, -(1 - 1 / z) * reach, (1 - 1 / z) * reach));
   const anchor = (at) => {
     const z = Math.exp(log);
     screen = at;
@@ -54,6 +59,7 @@ export function createZoom() {
       anchor(screen);
     },
     reset() { target = 0; },
+    reach(r) { reach = r; },
     step(dt, limit = Infinity, calm = false) {
       target = Math.min(target, Math.log(limit));
       const x = log - target;

@@ -530,6 +530,8 @@ void main() {
   col *= 1.0 - (1.0 - uTall) * 0.35 * smoothstep(0.0, 0.2, uOut) * (1.0 - smoothstep(5.0, 18.0, dist));
   // in flight the paper takes some of the colour of the air behind it: less to flicker
   col = mix(col, skyColor(normalize(vec3(-v.x, 0.012, -v.z)), 0.0) * 0.5, mix(0.35, 0.5, uTall) * smoothstep(0.0, 0.08, uOut) * (1.0 - smoothstep(0.45, 0.8, uOut)) * (1.0 - vUnit));
+  // and the loud red of the junk comes just short of saturated: large in a zoomed view, it flashed
+  col.gb = mix(col.gb, max(col.gb, vec2(col.r * 0.17)), junk * smoothstep(0.0, 0.08, uOut) * (1.0 - vUnit));
 
   if (vUnit > 0.0) {
     // as the next world draws its boxes, so that the hand-over shows no seam

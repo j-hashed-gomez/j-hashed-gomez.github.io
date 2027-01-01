@@ -24,8 +24,12 @@ export function createInput(surface, on) {
     const [a, b] = [...fingers.values()];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
   };
+  // over the card, the header's buttons and the route a pinch is the browser's: it enlarges the page
+  const ofPage = (target) => !!target.closest?.('#card, .bar, footer');
   addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch') return;
+    // (a mouse after a pinch clicks again)
+    if (e.pointerType !== 'touch') { pinched = false; return; }
+    if (ofPage(e.target)) return;
     if (e.isPrimary) { fingers.clear(); pinched = false; }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size < 2) return;
@@ -49,7 +53,7 @@ export function createInput(surface, on) {
   }, true);
   // (a finger of a pinch that began on a button does not press it)
   addEventListener('click', (e) => { if (pinched && e.detail > 0) { e.stopPropagation(); e.preventDefault(); } }, true);
-  addEventListener('gesturestart', (e) => e.preventDefault());
+  addEventListener('gesturestart', (e) => { if (!ofPage(e.target)) e.preventDefault(); });
 
   // A route tick answers Space and Enter only if the visitor went to it with Tab. A scene that
   // hands the focus back to the route (its own button has gone) must not arm it.
