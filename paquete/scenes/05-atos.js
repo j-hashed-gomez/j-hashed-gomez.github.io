@@ -162,7 +162,8 @@ export default function createScene(ctx) {
         pass('pointermove', e.clientX, e.clientY);
         start = null;
       });
-      b.addEventListener('click', (e) => { e.stopPropagation(); if (!handed) ctx.act?.(port); });
+      // a key (detail 0) is a press, whatever a finger did on this button before
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (!handed || e.detail === 0) ctx.act?.(port); handed = false; });
       b.addEventListener('focus', () => { focus = port; });
       b.addEventListener('blur', () => { focus = 0; });
       b.addEventListener('pointerenter', () => { hover = port; });
@@ -358,7 +359,8 @@ export default function createScene(ctx) {
         const size = props.answer.measure(line * grow, W * 0.34);
         put(props.answer, W * 0.78, H * 0.47, size);
       } else {
-        // on a tall one, between the gates' signs and the cube, so both ports can be read
+        // on a tall one, over the gates' signs where the header leaves room, and if not between
+        // them and the cube: either way both ports can be read
         const [, ry] = screen(...hud.rest.p);
         up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(1.34 * hud.rest.scale);
         const r = Math.abs(ry - screen(hud.rest.p[0] + up.x, hud.rest.p[1] + up.y, hud.rest.p[2] + up.z)[1]);
@@ -367,8 +369,11 @@ export default function createScene(ctx) {
         // (and gets out of the way of a cube still on its way there)
         const roof = Math.min(ry - r * GLASS, cy - R * 1.25);
         const size = props.answer.measure(line * grow, W - 16);
+        const over = screen(at[0], at[1] + props.signs[0].mesh.scale.y / 2, at[2])[1] - 4;
         const fit = clamp((roof - under) / size.h, 0.68, 1);
-        put(props.answer, W / 2, roof - (size.h * fit) / 2, { w: size.w * fit, h: size.h * fit });
+        const small = clamp((over - top + 12) / size.h, 0, 1); // (it may come close under the header)
+        if (small >= 0.8) props.answer.place(W / 2, over - (size.h * small) / 2, size.w * small, size.h * small);
+        else put(props.answer, W / 2, roof - (size.h * fit) / 2, { w: size.w * fit, h: size.h * fit });
       }
     }
   }

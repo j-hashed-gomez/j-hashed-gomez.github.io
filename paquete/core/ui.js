@@ -234,6 +234,7 @@ export function createUI({ data, on, touch }) {
     const end = Math.min(action.auto, start + 4.6, next);
     const clear = 1 - timing(at, false).intro.strip;
     $('hint').classList.toggle('high', !!action.high);
+    $('hint').classList.toggle('aside', !!action.aside);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,

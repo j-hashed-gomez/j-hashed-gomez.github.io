@@ -211,7 +211,7 @@ export default function createScene(ctx) {
     style: 1,
     // the scene answers with its own sound; a click before the ports ask does not choose
     // on a sideways phone the ports sit low: the hint goes under the header
-    cue: { id: 'vlan', hint: 'vlan', from: CUE_FROM, auto: AUTO, value: 20, quiet: true, strict: true,
+    cue: { id: 'vlan', hint: 'vlan', from: CUE_FROM, auto: AUTO, value: 20, quiet: true, strict: true, aside: true,
       get high() { return typeof innerWidth === 'number' && innerHeight < 600 && innerWidth > innerHeight; } },
 
     async load() {

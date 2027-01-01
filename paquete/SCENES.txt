@@ -31,6 +31,7 @@ The object you return (all members optional)
                              then keeps every attempt in decision.tries (in the URL, repeat
                              the key: d=retry3:1@6,retry3:1@8)
                        auto  seconds when it happens by itself (Infinity: only by hand)
+                       aside  on a narrow screen on its side, a high hint goes to the left
                        hint  'open', 'unfold', 'strike', 'retry' or 'vlan' (texts in core/i18n.js),
                              or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
