@@ -15,6 +15,7 @@ import { createPost } from './core/post.js';
 import { createStages } from './core/stages.js';
 import { createAudio } from './core/audio.js';
 import { createInput } from './core/input.js';
+import { createZoom, applyLens, limitAt } from './core/zoom.js';
 import { createUI } from './core/ui.js';
 import { keepInFrame } from './scenes/01-02.handover.js';
 import { clamp, lerp, ease, rng, smooth } from './core/math.js';
@@ -60,6 +61,17 @@ function start() {
 
   const world = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 6000);
+  // The visitor's zoom goes on top of whatever frames the shot: every projection made with
+  // this camera has it, so what scenes pin to the picture follows. The shot itself is
+  // composed with the lens off.
+  const zoom = createZoom();
+  const lens = { on: true, z: 1, x: 0, y: 0 };
+  camera.updateProjectionMatrix = function () {
+    THREE.PerspectiveCamera.prototype.updateProjectionMatrix.call(this);
+    if (lens.on) applyLens(this, lens);
+  };
+  const focused = (on) => { lens.on = on; if (lens.z > 1) camera.updateProjectionMatrix(); };
+  zoom.set(params.zoom, [params.focus[0] * 2 - 1, 1 - params.focus[1] * 2]);
   const sky = createSky();
   const matter = createMatter();
   const dust = createDust();
@@ -180,8 +192,11 @@ function start() {
     return out;
   }
 
+  // screen pixels to -1..1 from the centre, y up
+  const onScreen = (x, y) => [(x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2];
   function glideTo(target) {
     target = clamp(target, 0, TOTAL);
+    if (!frozen) zoom.reset();
     state.after = 0;
     state.rewind = null;
     if (frozen) { state.t = target; dirty = true; return; }
@@ -218,6 +233,25 @@ function start() {
       dirty = true;
     },
     look(x, y) { if (!frozen) state.lookTarget = [x, y]; },
+    // factor > 1 comes closer, towards the pointer; without one, towards the packet
+    zoom(factor, x, y, now = false) {
+      if (state.rewind) return;
+      const at = x === undefined ? cubeAt : onScreen(x, y);
+      zoom.by(factor, at, { limit: limitAt(locate(state.t)), now: now || frozen || calm() });
+      asked = 3.5;
+      dirty = true;
+    },
+    pan(dx, dy) {
+      if (zoom.level === 1) return;
+      zoom.pan((dx / innerWidth) * 2, (-dy / innerHeight) * 2);
+      dirty = true;
+    },
+    unzoom() {
+      if (frozen || calm()) zoom.set(1);
+      else zoom.reset();
+      dirty = true;
+    },
+    zoomed: () => lens.z > 1.01,
     hex(force) { state.hex = force ?? !state.hex; ui.hexOpen(state.hex); dirty = true; },
     sound() { ui.setSound(audio.toggle()); },
     lang() {
@@ -235,7 +269,7 @@ function start() {
       // a jump or a step still under way would bring the visitor back to the end
       state.seek = null;
       state.pending = 0;
-      if (length) { state.rewind = { age: 0, length }; stages.ensure(0); }
+      if (length) { state.rewind = { age: 0, length }; stages.ensure(0); zoom.reset(); }
       else if (!state.rewind) { state.decisions = {}; glideTo(0); }
     },
   };
@@ -297,6 +331,9 @@ function start() {
   const blend = (a, b, k, into) => into.set(`#${a}`).lerp(mixed.set(`#${b}`), k);
   const hexOf = (a, b, k) => blend(a, b, k, new THREE.Color()).getHexString();
   const projector = new THREE.Vector3();
+  let asked = 0; // seconds left of saying what the wheel does now
+  let cubeAt = [0, 0]; // where the packet is on screen, without the lens
+  let asking = false; // a scene was waiting for the visitor at the draw before
   const tint = new THREE.Color();
 
   // Screen box of a set of world points.
@@ -397,6 +434,8 @@ function start() {
     const size = { width: innerWidth, height: innerHeight };
     const portrait = size.height > size.width;
     const shot = shotAt(at.t, { calm: calm(), portrait, vertical, aspect: size.width / size.height });
+    const limit = limitAt(at);
+    Object.assign(lens, { on: true }, peeking || state.rewind ? { z: 1, x: 0, y: 0 } : zoom.view(limit));
     camera.aspect = size.width / size.height;
     camera.fov = shot.fov;
     camera.zoom = 1;
@@ -405,8 +444,8 @@ function start() {
     camera.position.fromArray(shot.position);
     camera.up.set(Math.sin(shot.roll), Math.cos(shot.roll), 0);
     camera.lookAt(...shot.target);
-    camera.rotateY(-state.look[0] * 0.3);
-    camera.rotateX(-state.look[1] * 0.16);
+    camera.rotateY((-state.look[0] * 0.3) / lens.z);
+    camera.rotateX((-state.look[1] * 0.16) / lens.z);
 
     let open = 0;
     let unfold = 0;
@@ -487,12 +526,21 @@ function start() {
     // a scene may flatten the cube against what it hits (width, height)
     if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1], cube.group.scale.z *= squash[2] ?? 1;
     const hint = ui.hintAt(at, { action, decision, failed: stages.failed(i) });
+    // a choice waiting to be made is shown as the author framed it
+    if (!peeking) {
+      if (hint.v > 0 && !asking && !frozen) zoom.reset();
+      asking = hint.v > 0;
+    }
+    focused(false);
     if (staged) framing = null;
     else compose(at, size, shot, { open, unfold, hint });
     // from 1986 to 2006 the cube is kept in the frame, and what it lights moves with it
     const kept = keepInFrame(camera, cube.group.position.toArray(), at.t);
     cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
     for (const light of lights) light.x += kept[0], light.y += kept[1], light.z += kept[2];
+    projector.copy(cube.group.position).project(camera);
+    cubeAt = [clamp(projector.x, -1, 1), clamp(projector.y, -1, 1)];
+    focused(true);
 
     mu.uGrammar.value = from;
     mu.uCube.value.copy(cube.group.position);
@@ -512,7 +560,7 @@ function start() {
     sky.uniforms.uHorizon.value = clamp(projector.y * 0.5 + 0.5, -0.5, 1.5);
 
     dust.uniforms.uColor.value.set(`#${accent}`).multiplyScalar(0.4 * (1 - reveal * 0.6));
-    dust.uniforms.uScale.value = (height * camera.zoom) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    dust.uniforms.uScale.value = (height * camera.zoom * lens.z) / (2 * Math.tan((camera.fov * Math.PI) / 360));
     dust.uniforms.uTime.value = time;
     journey.uniforms.uReveal.value = reveal;
     journey.uniforms.uTime.value = time;
@@ -549,6 +597,7 @@ function start() {
         return;
       }
       stages.call(i, 'sound', audio.graph());
+      ui.zoomShow(lens.z, asked > 0);
       placeStill(portal);
       lastWord(i);
     }
@@ -657,6 +706,8 @@ function start() {
         if (at.i === state.landed + 1) audio.hit();
         state.landed = at.i;
       }
+      zoom.step(dt, limitAt(at), calm());
+      asked -= dt;
       state.look = state.look.map((v, n) => lerp(v, calm() ? 0 : state.lookTarget[n], 1 - Math.exp(-4 * dt)));
     } else if (!dirty) {
       return;
@@ -705,6 +756,9 @@ function start() {
       if (k !== null) stages.ensure(0);
       draw();
     },
+    // look closer, as the wheel does; x and y in screen pixels (the packet, if not given)
+    zoom(factor, x, y) { on.zoom(factor, x, y, true); draw(); },
+    get lens() { return { z: lens.z, x: lens.x, y: lens.y }; },
     get t() { return state.t; },
     get held() { return stages.held(); },
     get memory() { return { ...renderer.info.memory }; },

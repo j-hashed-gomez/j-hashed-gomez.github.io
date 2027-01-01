@@ -8,6 +8,8 @@
 //   fail=3[:update]   make scene 3 fail on purpose
 //   nogl=1      behave as a browser without WebGL
 //   hex=1       open the hex view
+//   zoom=2      look closer (1 is the author's framing; each scene has its limit)
+//   focus=0.7,0.4  the point of the screen the zoom keeps still, as fractions from the top left
 export function readParams(search) {
   const q = new URLSearchParams(search);
   const num = (k) => (q.has(k) && Number.isFinite(parseFloat(q.get(k))) ? parseFloat(q.get(k)) : null);
@@ -32,5 +34,7 @@ export function readParams(search) {
     fail: fail ? { stage: Number(fail[1]), when: fail[2] || 'load' } : null,
     nogl: q.get('nogl') === '1',
     hex: q.get('hex') === '1',
+    zoom: Math.max(1, num('zoom') ?? 1),
+    focus: (([x, y]) => [x, y].map((v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5)))((q.get('focus') || '').split(',').map(parseFloat)),
   };
 }

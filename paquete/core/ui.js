@@ -74,6 +74,24 @@ export function createUI({ data, on, touch }) {
 
   const say = () => STRINGS[lang];
 
+  // The wheel used to move through time: whenever it turns, or while the picture is closer,
+  // say what it does now and how to move, with the way back to the author's framing.
+  let shownZoom = '';
+  $('zoom-reset').addEventListener('click', () => on.unzoom());
+  function zoomShow(z, recent) {
+    const close = z > 1.01;
+    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}`;
+    if (key === shownZoom) return;
+    shownZoom = key;
+    const s = say();
+    $('zoom').hidden = !close && !recent;
+    const times = z.toFixed(1).replace('.', lang === 'es' ? ',' : '.');
+    // the words while the wheel is being used; after that, only how close and the way back
+    $('zoom-text').textContent = close ? `${times}×${recent ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : touch ? s.zoomWhatTouch : s.zoomWhat;
+    $('zoom-reset').hidden = !close;
+    $('zoom-reset').textContent = s.zoomReset;
+  }
+
   function setLanguage(next, soundOn) {
     lang = next;
     const s = say();
@@ -277,6 +295,7 @@ export function createUI({ data, on, touch }) {
 
   return {
     reserved,
+    zoomShow,
     hintAt,
     setLanguage,
     setSound,
