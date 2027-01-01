@@ -96,10 +96,12 @@ Handover from stage 8 to stage 9 (the city becomes the coordinated packets)
   colours    lanes alternate teal 34f0c8 and violet 8a6bff (packet shells at 0.12 of it)
   motion     'lanes': everything runs towards +z at 1.6-1.9 units a second of uTime (t, or
              0.3 t with less movement), wrapping every 56, fading at both ends
-  time       (t in the piece) the towers come apart into pieces from 140.35, which file into
-             the five lanes and from 143.5 to 144.9 gather into 80 clusters, one round each
-             packet; the lanes grow from 143.4 and the packets fill out from 144.6 to 145.05;
-             the engine's matter takes over at 145.45 and stage 8's pieces are gone by then
+  time       (t in the piece) the towers come apart into pieces from 140.2, which file down
+             five bright rails that begin in front of stage 8's camera and run on to these
+             (all filed by 141.9); from 143.4 to 145.0 the rails slide across into these lanes
+             and thin to them; the lanes grow from 143.4 and the packets fill out from 144.6
+             to 145.05; the engine's matter takes over at 145.45 and stage 8's pieces are gone
+             by then
   A stage 9 that gives its own matter('in') must keep these boxes where they are, or change
   WORLDS.fleet. fleetForm, laneAt, matterSeeds, packetsOf and lanesOf in scenes/08-city.js
   read that form; if the order or sizes of its boxes change, check them (city.test.mjs does).
