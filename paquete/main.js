@@ -408,8 +408,6 @@ function start() {
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === i) shrink = out?.scale ?? 1;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i) shrink = out?.scale ?? 1;
-      if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       if (out?.bytes) rewritten[j] = out.bytes;
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; squash = out.squash ?? null; split = out.split ?? 0; scan = out.scan ?? null; sealed = out.sealed ?? 0; at.card = out.card; }
       // the scene on screen, or one still handing over, may draw the matter itself
