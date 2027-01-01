@@ -281,9 +281,9 @@ void main() {
     col += (vLook.w > 1.5 ? vec3(0.75, 0.85, 1.0) * 0.6 : ${RED} * 0.9) * (1.0 - smoothstep(0.025, 0.055, r)) * uPower * (1.0 - uPass * 0.8);
   }
   // what the lens is about to pass through gets out of its way
-  float here = mix(1.0, smoothstep(1.6, 4.6, distance(uCamL, vP)), uPass / 0.85);
+  float here = mix(1.0, smoothstep(3.5, 8.5, distance(uCamL, vP)), uPass / 0.85);
   // it still writes depth: faded far enough, it must not hide what is behind
-  if (here < 0.4) discard;
+  if (here < 0.3) discard;
   gl_FragColor = vec4(col, (1.0 - uGone) * here);
 }`;
 

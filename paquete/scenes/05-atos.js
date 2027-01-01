@@ -63,7 +63,7 @@ export default function createScene(ctx) {
   const curves = [0, 1, 2, 3, 4, 5, 6].map((c) => monotone(BASE.map(([t, eye, aim, fov]) => [t, [...eye, ...aim, fov][c]])));
   const flat = (eye, aim, fov) => [...eye, ...aim, fov];
   // past the gate, its posts behind the lens: the balancer and what stands behind it
-  const THROUGH = tall ? flat([G, 0.4, -5.9], [G, -2.0, BALANCER_Z], 70) : flat([G - 1.1, 0.6, -5.9], [G - 0.2, low ? -1.75 : -1.2, BALANCER_Z], 57);
+  const THROUGH = tall ? flat([G, 0.4, -5.9], [G, -2.0, BALANCER_Z], 70) : flat([G - 0.5, 0.6, -5.9], [G - 0.2, low ? -1.9 : -1.5, BALANCER_Z], 57);
   // then it lifts a little, as the stones grow behind
   const RISE = tall ? flat([G, 0.1, -5.6], [G * 0.6, 0.6, -20], 70) : flat([G - 1.6, 0.1, -5.6], [G - 1.4, -0.3, -20], 55);
   const FACING = tall ? flat([-G * 0.3, 0.9, 13], [-G * 0.7, -0.8, WALL_Z], 50) : flat([-G * 0.2, 0.3, 7.4], [-G * 0.7, -0.7, WALL_Z], 42);
@@ -96,7 +96,11 @@ export default function createScene(ctx) {
     if (through > 0) {
       // past the gate it cannot stand back without the posts coming in: it opens the lens
       const wider = (to) => [...to.slice(0, 6), (Math.atan(Math.tan((to[6] * Math.PI) / 360) * (tall ? narrow : Math.max(1, 1.6 / camera.aspect))) * 360) / Math.PI];
-      blend(v, wider(THROUGH), through);
+      const past = wider(THROUGH);
+      // it lines up with the opening before it gets there, so that no post crosses the view
+      const lined = Math.min(1, through * 2);
+      for (const i of [0, 3]) v[i] = lerp(v[i], past[i], lined);
+      for (const i of [1, 2, 4, 5, 6]) v[i] = lerp(v[i], past[i], through);
       blend(v, wider(RISE), smooth(SOLIDIFY + 0.9, SOLIDIFY + 2.6, u) * through);
     }
 
@@ -316,14 +320,14 @@ export default function createScene(ctx) {
       const below = cy + R * 1.2 + s.h / 2;
       put(props.tag, cx, below + s.h / 2 <= foot ? below : cy - R * 1.2 - s.h / 2, s);
     }
-    if (props.seal.mesh.visible) {
-      const s = props.seal.measure(line, W - 16);
-      put(props.seal, cx, cy - R * 1.35 - s.h / 2, s);
-    }
-    if (props.readout.mesh.visible) {
-      const s = props.readout.measure(line * 1.15, W - 16);
-      put(props.readout, cx, cy - R * 1.3 - s.h / 2, s);
-    }
+    // over the cube; where the header leaves no room for that, beside it
+    const over = (slip, s, gap) => {
+      const y = cy - R * gap - s.h / 2, right = cx + R * 1.2 + s.w / 2;
+      if (!tall && y - s.h / 2 < top - 6 && right + s.w / 2 <= W - 8) put(slip, right, cy - R * 0.2, s);
+      else put(slip, cx, y, s);
+    };
+    if (props.seal.mesh.visible) over(props.seal, props.seal.measure(line, W - 16), 1.35);
+    if (props.readout.mesh.visible) over(props.readout, props.readout.measure(line * 1.15, W - 16), 1.3);
     if (props.answer.mesh.visible) {
       const T = plan.times;
       // it leaves the gate and comes to the packet, and then it stands whole beside it
