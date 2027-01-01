@@ -57,7 +57,12 @@ export function tapeBlock(data) {
   return { flag: [0xff], data, parity: [body.reduce((a, b) => a ^ b, 0)] };
 }
 
-export const DEFAULTS = { vlan: 20, dport: 443 };
+export const DEFAULTS = { vlan: 20, dport: 443, prio: 2 }; // prio: 1 high, 2 normal, 3 low
+
+// The cassette volume (percent) at which the block loads first time. Outside it the load
+// fails, the tape is rewound and the block is sent again.
+export const TAPE_WINDOW = [42, 78];
+export const tapeLoads = (volume) => (volume >= TAPE_WINDOW[0] && volume <= TAPE_WINDOW[1] ? 1 : 2);
 
 // What the packet is at a given stage (0..9), with the visitor's decisions applied.
 // Returns { encoding, bytes, layers: [{ name, start, length }], note: {es,en} }.
@@ -73,14 +78,24 @@ export function packetAt(stage, decisions = {}) {
   };
   if (stage === 0) {
     const t = tapeBlock(ascii(REQUEST));
-    return build('tape', [['FLAG', t.flag], ['DATA', t.data], ['XOR', t.parity]],
-      { es: 'bloque de cinta: marca, datos y paridad', en: 'tape block: flag, data and parity' });
+    const volume = decisions.volume ?? null;
+    const loads = volume === null ? 1 : tapeLoads(volume);
+    const note = { es: 'bloque de cinta: marca, datos y paridad', en: 'tape block: flag, data and parity' };
+    if (volume !== null) {
+      note.es += ` · volumen ${volume} %${loads > 1 ? ' · cargado a la segunda' : ''}`;
+      note.en += ` · volume ${volume}%${loads > 1 ? ' · loaded on the second try' : ''}`;
+    }
+    // what the visitor decided, for the capture built later
+    return { ...build('tape', [['FLAG', t.flag], ['DATA', t.data], ['XOR', t.parity]], note), record: { volume, loads } };
   }
   if (stage === 1) {
     // every line with its CR LF, and the empty line that ends the request
     const lines = REQUEST.match(/[^\n]*\n/g);
-    return build('ebcdic', lines.map((l, i) => [i === 0 ? 'GET' : l === '\r\n' ? 'CRLF' : l.split(':')[0].toUpperCase(), ebcdic(l)]),
+    // the priority the visitor gave its job in the batch queue: no header carries it, the record does
+    const prio = [1, 2, 3].includes(decisions.prio) ? decisions.prio : DEFAULTS.prio;
+    const packet = build('ebcdic', lines.map((l, i) => [i === 0 ? 'GET' : l === '\r\n' ? 'CRLF' : l.split(':')[0].toUpperCase(), ebcdic(l)]),
       { es: 'la misma petición en EBCDIC (CP037)', en: 'the same request in EBCDIC (CP037)' });
+    return { ...packet, job: { prio } };
   }
   const vlan = stage === 3 || stage === 4 ? (decisions.vlan ?? DEFAULTS.vlan) : null;
   const smtp = stage === 2;

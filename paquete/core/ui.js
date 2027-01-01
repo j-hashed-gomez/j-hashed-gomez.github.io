@@ -7,9 +7,9 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 9.2, 2.8, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
+export const CARD_FROM = [12, 11.2, 11.4, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
 // Stages whose card leaves early; in the others it stays until the world changes.
-const CARD_UNTIL = { 2: 9.4, 7: 10 };
+const CARD_UNTIL = { 2: 16.8, 7: 10 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -83,6 +83,7 @@ export function createUI({ data, on, touch }) {
     cardKey = key;
     const c = stageCard(data, STAGES[i], lang);
     $('card').replaceChildren();
+    $('card').dataset.stage = i + 1;
     if (!c) return false;
     const tags = el('ul', 'stack');
     c.stack.forEach((t) => tags.append(el('li', '', t)));
@@ -187,11 +188,13 @@ export function createUI({ data, on, touch }) {
   function timing(at, failed) {
     const { t, i, u, dur } = at;
     // The last stage keeps its second half for the response, so its card comes early.
-    const from = CARD_FROM[i];
-    const until = i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4;
+    // a scene may move its card with what happens in it (frame.card = [from, until])
+    const from = at.card?.[0] ?? CARD_FROM[i];
+    const until = at.card?.[1] ?? (i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4);
     const has = !failed && card(i);
     return {
-      intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
+      // the headline and its line go first; the controls and the notice stay on as a strip
+      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(5.8, 6.4, t) },
       card: {
         v: has ? smooth(from, from + 0.8, u) * (1 - smooth(until - 0.6, until, u)) : 0,
         k: has ? smooth(from - 1, from, u) * (1 - smooth(until, until + 0.9, u)) : 0,
@@ -203,15 +206,18 @@ export function createUI({ data, on, touch }) {
 
   // The one-line hint: how visible it is (v) and whether room is held for it (k).
   function hintAt(at, { action, decision, failed }) {
-    if (!action?.hint || decision || failed) return { v: 0, k: 0 };
+    if (!action?.hint || failed || (decision && !action.again?.(decision, at.u))) return { v: 0, k: 0 };
+    const start = action.hintFrom ?? action.from;
+    const card = at.card?.[0] ?? CARD_FROM[at.i];
     // a hint that is not acted on goes away before the card or the next world; it does not nag
-    const next = CARD_FROM[at.i] > action.from ? CARD_FROM[at.i] - 1.1 : at.dur - OUT - 0.2;
-    const end = Math.min(action.auto, action.from + 4.6, next);
-    const clear = 1 - timing(at, false).intro.v;
+    const next = card > start ? card - 1.1 : at.dur - OUT - 0.2;
+    const end = Math.min(action.auto, start + 4.6, next);
+    const clear = 1 - timing(at, false).intro.strip;
+    $('hint').classList.toggle('high', !!action.high);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
-      v: smooth(action.from, action.from + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
-      k: smooth(action.from - 0.8, action.from, at.u) * (1 - smooth(end, end + 0.8, at.u)),
+      v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
+      k: smooth(start - 0.8, start, at.u) * (1 - smooth(end, end + 0.8, at.u)),
     };
   }
 
@@ -267,8 +273,10 @@ export function createUI({ data, on, touch }) {
       $('where-place').textContent = stage.place;
 
       const when = timing(at, failed);
-      const intro = when.intro.v;
-      show($('intro'), intro);
+      const { v, strip } = when.intro;
+      show($('intro'), strip);
+      for (const node of [$('intro').querySelector('h1'), $('intro-you')]) node.style.opacity = v;
+      $('intro').classList.toggle('strip', v < 0.01);
       show($('card'), when.card.v);
       $('card').style.transform = `translateX(${((when.card.v - 1) * 7).toFixed(1)}px)`;
 

@@ -6,8 +6,10 @@ import { clamp, lerp } from './math.js';
 export function freeArea({ width, height, top, bottom, words, centred }) {
   const gap = 16;
   if (!centred && width > height * 1.05) {
-    const x = words.x + words.w + gap;
-    return { x, y: top, w: width - x - gap / 2, h: bottom - top };
+    // words standing on the right leave the left side free
+    const onRight = words.x + words.w / 2 > width / 2;
+    const x = onRight ? gap / 2 : words.x + words.w + gap;
+    return { x, y: top, w: (onRight ? words.x - gap : width - gap / 2) - x, h: bottom - top };
   }
   return { x: gap / 2, y: top, w: width - gap, h: Math.min(bottom, words.y - gap) - top };
 }

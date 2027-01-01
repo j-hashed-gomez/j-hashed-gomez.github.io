@@ -31,26 +31,47 @@ Sound     The real block as square-wave pulses: pilot, sync, bits.
 Becomes   The pixels gain depth, turn green phosphor and stack into cabinets.
 
 2. 2006 · IBM, MAINFRAME OPERATOR · 17 s — the night shift
-Rhythm    Slow and heavy. One event: your job starts.
+Rhythm    Slow and heavy. Translation, a question, a wait, and the hall wakes.
 Palette   Black and phosphor green; a few amber lamps.
 Light     Lamps and tape reels only. Cabinet faces catch a faint rim.
-Shots     0-5 low angle, left third, cabinets towering · the headers climb out in a
-          staircase (3.6) · 8.6-17 right third.
-Action    Choose the job's priority in the batch queue. Low priority: you wait, visibly.
-Record    The bytes rewrite themselves one by one into EBCDIC (CP037) in mid-air.
-Sound     Low hum, reels, relay clicks, one printer burst.
-Becomes   Cabinet panels unhinge, flatten into envelopes and pour into a river.
+Shots     0-4 low in the nave, drives several times the cube running out of the frame ·
+          4-8 down to your terminal · after your answer, down the rank while the jobs ahead run,
+          close on the slot as your cartridge goes in, your drive large, over its top to the lamp
+          wall, which holds still and clear, and back up and away to see the machines come apart.
+          The room goes down while the camera travels. The cube keeps clear of words and buttons.
+Action    Choose the job's priority at the operator console: high, normal or low. The console
+          shows the night's batch schedule, each job with its order, the one it waits for and its
+          start, against a 06:00 deadline.
+          There is one initiator: yours waits for none, two or four jobs, each on its own drive,
+          while the clock races. The held job is released ($TJ, then $AJ). No answer is wrong.
+          Untouched, it answers normal.
+Record    The tape runs out of the cube under a head, byte by byte: ASCII goes in, EBCDIC
+          (CP037) comes out, with its nine tracks; the cube changes each byte as it is written,
+          and all of it is written before the question. When the job runs, the far wall lights
+          the request, every character over its column of lamps, and under it the time your job
+          started, its priority and its place in the night.
+Sound     Low hum and reel motors, a tick per byte, keys, relays, one printer burst.
+Becomes   Doors swing off the drives, each leaf splitting into quarters that fold into paper
+          envelopes and fly down to the river; cabinet panels follow.
 
 3. 2008 · VALNERA, NETWORKS AND INTERNET SERVICES · 17 s — the river of mail
-Rhythm    Busy flow, abrupt stop at the refusal, relief.
-Palette   Warm amber and paper white; spam in red.
-Light     A low warm horizon. The envelopes are matte; spam glows harshly.
-Shots     0-5 very wide from above: the cube is a spark over the river · 8.4-17 down
-          beside it, right third.
-Action    Retry. First attempt: 451, greylisted. Retry: accepted.
-Record    The river parts around the cube as the 451 lands, then carries it through.
-Sound     Paper rush; a dry stamp for 451; a warm chord on 250.
-Becomes   Envelopes stand on edge and slot, one unit after another, into racks.
+Rhythm    Busy flow, the shutter drops, a wait, relief, then order.
+Palette   Warm amber and paper white; spam in red; night blue above.
+Light     The last of the sun, low behind the bridge; a lantern over each arch (yours turns red,
+          then green); the cube lights the paper around it.
+Shots     0-4 very wide from above: a spark on the river, the bridge across it · 6-10 low beside
+          it, right third, your arch and the dialogue · 12-15 through the arch.
+Action    Try again. First attempt: 451, greylisted, a shutter saying "come back later" and a
+          rubber stamp; a clock runs. Junk that tries the shutter bounces and sinks. A press
+          before the refusal has been seen does nothing; one before the clock is full is
+          refused again and may be repeated; then the queue retries by itself.
+Record    The bridge is mx.example.net:25 and the river goes through its other arches without
+          you. The SMTP dialogue prints on a slip, read back from the real frames.
+Welcome   Accepted: the shutter rises slowly and warm light spreads from the arch over water,
+          paper and stone.
+Sound     Paper rush; shutter and dry stamp for 451; a warm chord on 250; riffle and relays.
+Becomes   Only real letters go on: junk goes under, the rest stand on edge in ranks that become
+          the aisle, and file into its racks, their stamps turning into link lights.
 
 4. 2011 · AMBAR, NETWORKS AND OWN DATACENTRE · 17 s — the aisle
 Rhythm    Steady, confident; a mechanical click as the tag goes on.

@@ -124,7 +124,7 @@ export function createAudio() {
       return on;
     },
     // Called every frame with where we are.
-    update({ from, to: next, mix, stage, u }) {
+    update({ from, to: next, mix, stage, u, ownTape = false }) {
       if (!ctx || !on) return;
       // the silence before the monolith
       const hush = stage === 5 && u > 1.6 && u < 9.5 ? 0.06 : 1;
@@ -134,7 +134,8 @@ export function createAudio() {
         if (i === next) v += BEDS[i].gain * mix;
         to(g.gain, v * hush, hush < 1 ? 0.6 : 0.25);
       });
-      to(tape.gain, stage === 0 ? 0.06 * (1 - mix) * Math.min(1, u / 2) : 0, 0.15);
+      // a scene may play the tape itself
+      to(tape.gain, stage === 0 && !ownTape ? 0.06 * (1 - mix) * Math.min(1, u / 2) : 0, 0.15);
       const surge = Math.sin(Math.PI * mix) ** 2;
       to(rushGain.gain, surge * 0.28, 0.12);
       to(rushFilter.frequency, 200 + surge * 2400, 0.12);

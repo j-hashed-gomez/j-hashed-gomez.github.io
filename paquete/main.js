@@ -16,6 +16,7 @@ import { createStages } from './core/stages.js';
 import { createAudio } from './core/audio.js';
 import { createInput } from './core/input.js';
 import { createUI } from './core/ui.js';
+import { keepInFrame } from './scenes/01-02.handover.js';
 import { clamp, lerp, ease, rng, smooth } from './core/math.js';
 import { LOOKS, ERA_COLORS } from './scenes/worlds.js';
 
@@ -103,7 +104,9 @@ function start() {
       group.position.fromArray(ANCHORS[i]);
       group.visible = false;
       world.add(group);
-      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical };
+      return { THREE, index: i, stage: STAGES[i], dur: STAGES[i].dur, anchor: ANCHORS[i].slice(), group, rng: rng(1000 + i), data, packetAt, calm: calm(), vertical,
+        // a scene with several choices of its own hands the chosen one to the engine
+        act: (value) => { if (locate(state.t).i === i) on.act(value); } };
     },
     release(ctx) {
       ctx.group.traverse((o) => {
@@ -156,17 +159,19 @@ function start() {
     if (!action) return null;
     const fixed = state.decisions[keyOf(i, action)] ?? params.decisions[keyOf(i, action)];
     if (fixed) {
-      const at = fixed.at ?? action.from;
-      return u >= at ? { value: fixed.value, at, by: 'visitor' } : null;
+      // an action that may be repeated keeps every attempt made so far
+      const tries = fixed.tries?.filter((x) => x <= u);
+      const at = tries ? tries.at(-1) : fixed.at ?? action.hintFrom ?? action.from;
+      return at !== undefined && u >= at ? { value: fixed.value, at, by: 'visitor', ...(tries && { tries }) } : null;
     }
     return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;
   }
-  // Choices that change bytes (VLAN, port) reach the packet model from here.
+  // Choices the packet records (tape volume, VLAN, port) reach the packet model from here.
   function choices() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport') out[name] = d.value;
+      if (name === 'volume' || name === 'vlan' || name === 'dport' || name === 'prio') out[name] = d.value;
     }
     return out;
   }
@@ -187,16 +192,20 @@ function start() {
     },
     step(seconds) { glideTo((state.seek?.to ?? state.t) + seconds); },
     jump(i) { glideTo(landing(i)); },
-    act() {
+    // value: what a scene's own buttons chose; otherwise the cue's.
+    act(value) {
       const at = locate(state.t);
       const action = actionNow;
       // The response only unfolds once the journey is in view.
-      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' ? action.from : Math.min(action.from, 1))) return;
+      if (!action || stages.failed(at.i) || at.u < (action.id === 'unfold' || action.strict ? action.from : Math.min(action.from, 1))) return;
       const current = decisionFor(at.i, action, at.u);
       // Acting again once it has closed opens it again.
-      if (current && at.u < current.at + (action.hold ?? Infinity)) return;
-      state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u };
-      stages.call(at.i, 'action', action.value ?? 1, at.u);
+      const again = current && action.again?.(current, at.u);
+      if (current && !again && at.u < current.at + (action.hold ?? Infinity)) return;
+      const tries = again ? { tries: [...(current.tries ?? [current.at]), at.u] } : null;
+      const chosen = value ?? action.value ?? 1;
+      state.decisions[keyOf(at.i, action)] = { value: chosen, at: at.u, ...tries };
+      stages.call(at.i, 'action', chosen, at.u);
       if (!action.quiet) audio.act(); // the scene may have its own answer
       dirty = true;
     },
@@ -380,12 +389,14 @@ function start() {
     let unfold = 0;
     let nudge = null;
     let showMatter = true;
+    const rewritten = {}; // bytes a scene is still rewriting in the cube
     let squash = null;
+    const lights = []; // where scenes light their world from the packet
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
       if (ctx) ctx.group.visible = onScreen && !stages.failed(j);
-      if (!onScreen) { entered.delete(stages.scene(j)); continue; }
+      if (!onScreen) { if (entered.delete(stages.scene(j))) stages.call(j, 'leave'); continue; }
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
@@ -396,7 +407,9 @@ function start() {
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       // the one being left may keep the shared matter hidden until it is in place
       if (j === from && from !== to && out?.matter === false) showMatter = false;
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; }
+      if (out?.bytes) rewritten[j] = out.bytes;
+      if (out?.light) lights.push(out.light);
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; at.card = out.card; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -417,8 +430,15 @@ function start() {
     blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
-    const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+    // a scene may say which of its packets is in hand (a retransmission, say), and may still
+    // be rewriting its bytes
+    const bytesOf = (j) => stages.call(j, 'packet') ?? packetAt(j, chosen);
+    const packet = bytesOf(heading);
+    const inCube = (j) => {
+      const p = bytesOf(j);
+      return rewritten[j] ? { ...p, bytes: rewritten[j] } : p;
+    };
+    cube.update({ from: inCube(from), to: inCube(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
@@ -426,6 +446,10 @@ function start() {
     // a scene may flatten the cube against what it hits (width, height)
     if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
+    // from 1986 to 2006 the cube is kept in the frame, and what it lights moves with it
+    const kept = keepInFrame(camera, cube.group.position.toArray(), at.t);
+    cube.group.position.x += kept[0], cube.group.position.y += kept[1], cube.group.position.z += kept[2];
+    for (const light of lights) light.x += kept[0], light.y += kept[1], light.z += kept[2];
 
     mu.uGrammar.value = from;
     mu.uCube.value.copy(cube.group.position);
@@ -454,7 +478,7 @@ function start() {
 
     post.render(world, cube.scene, camera, {
       seed: Math.floor(at.t * 24) % 997,
-      aberration: 0.009 + (calm() ? 0 : surge * 0.018),
+      aberration: 0.009 + (calm() ? 0 : surge * (lookA.surge ?? 0.018)),
       bloom: 1 - reveal * 0.25,
     });
 
@@ -470,7 +494,7 @@ function start() {
         return [(projector.x * 0.5 + 0.5) * size.width, (0.5 - projector.y * 0.5) * size.height];
       },
     });
-    audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u });
+    audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u, ownTape: scene?.ownTape });
     // a scene with sounds of its own plays them on the same output
     stages.call(i, 'sound', audio.graph());
   }

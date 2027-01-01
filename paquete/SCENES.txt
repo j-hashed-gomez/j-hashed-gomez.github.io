@@ -14,26 +14,43 @@ ctx
   data               window.CV_DATA from resume-data.js (read only)
   packetAt(stage, choices)   the real bytes and layers (core/packet.js)
   calm               true for the reduced-motion version
+  act(value)         for a scene with several choices: act on the current stage with this value
 
 The object you return (all members optional)
-  look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light
+  look               { bg, haze, key, rim, accent: 'rrggbb', density, surge? }: sky, fog, light;
+                     surge is the colour split of the lens as this world turns into the next
   style              where the headers go when the packet opens: 0 above, 1 stairs, 2 drawers
-  cue                the single action: { id, hint, from, auto, hold?, value?, quiet? }
+  cue                the single action: { id, hint, from, auto, hold?, value?, quiet?, strict?,
+                     hintFrom?, again? }
                        quiet  the scene answers with its own sound, not the engine's chime
                        from  seconds into the stage when the hint appears
+                       strict  acting before `from` is ignored
+                       high  the hint sits under the header, clear of controls low on the screen
+                       hintFrom  the hint appears here instead of at `from`
+                       again(decision, u)  true if the visitor may act once more; the decision
+                             then keeps every attempt in decision.tries (in the URL, repeat
+                             the key: d=retry3:1@6,retry3:1@8)
                        auto  seconds when it happens by itself (Infinity: only by hand)
-                       hint  'open', 'unfold' or 'strike' (texts in core/i18n.js), or null for none
+                       hint  'open', 'unfold', 'strike' or 'retry' (texts in core/i18n.js), or null for none
                      ids 'vlan' and 'dport' feed their value into the packet's bytes
   async load()       build geometry and textures
   matter(side)       this world's form (core/form.js). side is 'in' (what it receives) or 'out'
                      (what it hands over); a scene may return the same form for both
   enter()            it has just come on screen
   update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
-                     matter: false, squash: [width, height] }: cube moves the protagonist from its
-                     place, squash flattens it on screen, matter:false hides the shared matter
-                     while the scene draws its own. It is honoured from the current stage and also
-                     from the one being left, for as long as the transition lasts. A box that is
-                     identical in the two forms of a boundary stays where it is (core/matter.js)
+                     matter: false, squash: [width, height], bytes: [...], card: [from, until] }:
+                     cube moves the protagonist from its place, squash flattens it on screen,
+                     matter:false hides the shared matter while the scene draws its own, bytes are
+                     the values the cube shows meanwhile (as many as the packet has) while the
+                     scene rewrites them, card moves the job card (seconds into the stage).
+                     matter:false is honoured from the current stage and also from the one being
+                     left, for as long as the transition lasts. A box that is identical in the two
+                     forms of a boundary stays where it is (core/matter.js)
+                     It may also return light: the vector it lights its world from the packet
+                     with; the engine moves it along when it has to move the cube
+  packet()           after update, optional: the packet in hand, if not packetAt(stage)
+                     (a retransmission, say); same shape as packetAt
+  leave()            off screen but still loaded: hide anything drawn outside group
   sound(graph)       after update, for the current stage: { ctx, out } or null while sound is off
   action(value, at)  the visitor just acted (sound, haptics); draw from frame.decision
   transitionOut(frame, k)   k goes 0..1 while the next world is built
@@ -42,7 +59,7 @@ The object you return (all members optional)
 frame
   t, u, dur          time in the piece, seconds into this stage (below 0 while arriving), length
   mix                0..1 during a transition
-  decision           null, or { value, at, by: 'visitor' | 'auto' }
+  decision           null, or { value, at, by: 'visitor' | 'auto', tries? }
   lang, calm, camera (a scene may move it, if it gives it back before the boundaries)
   quality, height    0..2, and the height in pixels of the render target
 
