@@ -31,15 +31,28 @@ Sound     The real block as square-wave pulses: pilot, sync, bits.
 Becomes   The pixels gain depth, turn green phosphor and stack into cabinets.
 
 2. 2006 · IBM, MAINFRAME OPERATOR · 17 s — the night shift
-Rhythm    Slow and heavy. One event: your job starts.
+Rhythm    Slow and heavy. Translation, a question, a wait, and the hall wakes.
 Palette   Black and phosphor green; a few amber lamps.
 Light     Lamps and tape reels only. Cabinet faces catch a faint rim.
-Shots     0-5 low angle, left third, cabinets towering · the headers climb out in a
-          staircase (3.6) · 8.6-17 right third.
-Action    Choose the job's priority in the batch queue. Low priority: you wait, visibly.
-Record    The bytes rewrite themselves one by one into EBCDIC (CP037) in mid-air.
-Sound     Low hum, reels, relay clicks, one printer burst.
-Becomes   Cabinet panels unhinge, flatten into envelopes and pour into a river.
+Shots     0-4 low in the nave, drives several times the cube running out of the frame ·
+          4-8 down to your terminal · after your answer, down the rank while the jobs ahead run,
+          close on the slot as your cartridge goes in, your drive large, over its top to the lamp
+          wall, which holds still and clear, and back up and away to see the machines come apart.
+          The room goes down while the camera travels. The cube keeps clear of words and buttons.
+Action    Choose the job's priority at the operator console: high, normal or low. The console
+          shows the night's batch schedule, each job with its order, the one it waits for and its
+          start, against a 06:00 deadline.
+          There is one initiator: yours waits for none, two or four jobs, each on its own drive,
+          while the clock races. The held job is released ($TJ, then $AJ). No answer is wrong.
+          Untouched, it answers normal.
+Record    The tape runs out of the cube under a head, byte by byte: ASCII goes in, EBCDIC
+          (CP037) comes out, with its nine tracks; the cube changes each byte as it is written,
+          and all of it is written before the question. When the job runs, the far wall lights
+          the request, every character over its column of lamps, and under it the time your job
+          started, its priority and its place in the night.
+Sound     Low hum and reel motors, a tick per byte, keys, relays, one printer burst.
+Becomes   Doors swing off the drives, each leaf splitting into quarters that fold into paper
+          envelopes and fly down to the river; cabinet panels follow.
 
 3. 2008 · VALNERA, NETWORKS AND INTERNET SERVICES · 17 s — the river of mail
 Rhythm    Busy flow, abrupt stop at the refusal, relief.

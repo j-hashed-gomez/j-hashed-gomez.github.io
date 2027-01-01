@@ -57,7 +57,7 @@ export function tapeBlock(data) {
   return { flag: [0xff], data, parity: [body.reduce((a, b) => a ^ b, 0)] };
 }
 
-export const DEFAULTS = { vlan: 20, dport: 443 };
+export const DEFAULTS = { vlan: 20, dport: 443, prio: 2 }; // prio: 1 high, 2 normal, 3 low
 
 // What the packet is at a given stage (0..9), with the visitor's decisions applied.
 // Returns { encoding, bytes, layers: [{ name, start, length }], note: {es,en} }.
@@ -79,8 +79,11 @@ export function packetAt(stage, decisions = {}) {
   if (stage === 1) {
     // every line with its CR LF, and the empty line that ends the request
     const lines = REQUEST.match(/[^\n]*\n/g);
-    return build('ebcdic', lines.map((l, i) => [i === 0 ? 'GET' : l === '\r\n' ? 'CRLF' : l.split(':')[0].toUpperCase(), ebcdic(l)]),
+    // the priority the visitor gave its job in the batch queue: no header carries it, the record does
+    const prio = [1, 2, 3].includes(decisions.prio) ? decisions.prio : DEFAULTS.prio;
+    const packet = build('ebcdic', lines.map((l, i) => [i === 0 ? 'GET' : l === '\r\n' ? 'CRLF' : l.split(':')[0].toUpperCase(), ebcdic(l)]),
       { es: 'la misma petición en EBCDIC (CP037)', en: 'the same request in EBCDIC (CP037)' });
+    return { ...packet, job: { prio } };
   }
   const vlan = stage === 3 || stage === 4 ? (decisions.vlan ?? DEFAULTS.vlan) : null;
   const smtp = stage === 2;

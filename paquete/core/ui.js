@@ -7,7 +7,7 @@ import { layerColor } from './cube.js';
 import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
-export const CARD_FROM = [12, 9.2, 2.8, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
+export const CARD_FROM = [12, 11.2, 2.8, 9.2, 9.8, 15.4, 8, 2.8, 7, 2.6];
 // Stages whose card leaves early; in the others it stays until the world changes.
 const CARD_UNTIL = { 2: 9.4, 7: 10 };
 
@@ -208,6 +208,7 @@ export function createUI({ data, on, touch }) {
     const next = CARD_FROM[at.i] > action.from ? CARD_FROM[at.i] - 1.1 : at.dur - OUT - 0.2;
     const end = Math.min(action.auto, action.from + 4.6, next);
     const clear = 1 - timing(at, false).intro.v;
+    $('hint').classList.toggle('high', !!action.high);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
       v: smooth(action.from, action.from + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
