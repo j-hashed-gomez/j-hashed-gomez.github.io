@@ -107,7 +107,7 @@ void main() {
   float edge = 1.0 - smoothstep(0.008, 0.03, mid);
   col += edge * (vec3(0.09, 0.15, 0.32) * (0.15 + key) + vec3(0.06, 0.003, 0.008));
   // a front panel: sockets in a row and a steady lamp over each
-  if (vLook.y > 0.5 && n.z > 0.5) {
+  if (vLook.y > 0.5 && vLook.y < 2.5 && n.z > 0.5) {
     float x = vL.x * vS.x;
     float cell = abs(fract(x / 0.3) - 0.5) * 0.3;
     float inside = step(abs(vL.x), 0.44);
@@ -116,6 +116,24 @@ void main() {
     col = mix(col, vec3(0.0004), jack);
     col += jack * step(abs((vL.y + 0.12) * vS.y + 0.07), 0.012) * vec3(0.1, 0.16, 0.3);
     col += (vLook.y > 1.5 ? vec3(1.0, 0.45, 0.05) : vec3(0.05, 0.75, 0.9)) * lamp * 0.9;
+  }
+  // a face of a machine is not flat: darker towards its foot, lit along its top
+  col *= mix(0.55, 1.45, clamp(vL.y + 0.5, 0.0, 1.0));
+  col += vec3(0.03, 0.05, 0.1) * max(n.y, 0.0) * min(vLook.x, 2.0);
+  // 3: slats for the air; 4: a fan behind its guard
+  if (vLook.y > 2.5 && n.z > 0.5) {
+    vec2 p = vL.xy * vS.xy;
+    if (vLook.y < 3.5) {
+      float slat = smoothstep(0.012, 0.03, abs(fract(p.x / 0.14) - 0.5) * 0.14);
+      col *= mix(1.0, 0.12, slat * step(abs(vL.y), 0.36) * step(abs(vL.x), 0.46));
+      col += vec3(0.02, 0.035, 0.08) * (1.0 - slat) * step(abs(vL.y), 0.36);
+    } else {
+      float R = min(vS.x, vS.y) * 0.46, r = length(p);
+      float inside = 1.0 - smoothstep(R - 0.02, R, r);
+      float blade = smoothstep(-0.3, 0.3, sin(atan(p.y, p.x) * 7.0 + r * 14.0));
+      col = mix(col, vec3(0.0004) + vec3(0.012, 0.022, 0.05) * blade, inside);
+      col += vec3(0.07, 0.11, 0.22) * ((1.0 - smoothstep(0.008, 0.028, abs(r - R))) + (1.0 - smoothstep(R * 0.24, R * 0.3, r)) * 0.6);
+    }
   }
   // and what glows of itself: negative, red
   col += (vLook.z > 0.0 ? vec3(0.4, 0.7, 1.0) * vLook.z : vec3(1.0, 0.02, 0.07) * -vLook.z);
@@ -144,11 +162,14 @@ function boxes(THREE, count, uniforms) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
   let n = 0;
+  let down = 0;
   return {
     mesh,
-    start() { n = 0; },
+    start() { n = 0; down = 0; },
+    // what is added after this stands that much lower
+    sink(d) { down = d; },
     add(p, s, tone = 1, lamp = 0, glow = 0) {
-      pos.array.set(p, n * 3);
+      pos.array.set([p[0], p[1] - down, p[2]], n * 3);
       size.array.set(s, n * 3);
       look.array.set([tone, lamp, glow, 0], n * 4);
       n++;
@@ -308,7 +329,7 @@ export function createProps(THREE, { tall }) {
 
   // clamp: 0 open jaws, 1 closed on the seal; seal: 0 gone, 1 whole; broken: seconds since
   // the balancer broke it (negative before); hit: where and how long ago the gate was struck
-  function setHardware({ cube, scale, sealed, broken, clamp: grip, served, fade, hit, camera, scanY, scan }) {
+  function setHardware({ cube, scale, sealed, broken, clamp: grip, served, fade, hit, camera, scanY, scan, sunk }) {
     metalUniforms.uFade.value = fade;
     metal.mesh.visible = fade > 0.003;
     metal.start();
@@ -323,10 +344,22 @@ export function createProps(THREE, { tall }) {
         metal.add([x - s * 0.37, scanY, -0.2], [0.05, 0.09, 1.1], 1, 0, -0.6 * scan);
       }
     }
+    // from here on, the machine: it goes down through the floor when its work is done
+    metal.sink(sunk);
     // the chassis: two units racked one on the other, each with its front panel
-    metal.add([G, -2.68, BZ], [W, 0.52, 2.4], 1.3, 2);
+    metal.add([G, -2.68, BZ], [W, 0.52, 2.4], 1.5);
     metal.add([G, -3.34, BZ], [W, 0.68, 2.4], 1.1);
     metal.add([G, -3.92, BZ], [W * 0.9, 0.42, 2.0], 0.7, 1);
+    // what stands out of the front: two fans, ports between them, slats under the name
+    for (const s of [-1, 1]) {
+      const x = G + s * (W / 2 - 0.46);
+      metal.add([x, -3.34, BZ + 1.27], [0.66, 0.66, 0.16], 1.9, 4);
+      metal.add([G + s * (W / 2 - 0.22), -2.68, BZ + 1.26], [0.3, 0.34, 0.12], 2.6, 0, 0.12);
+    }
+    metal.add([G - W * 0.13, -3.34, BZ + 1.26], [W * 0.34, 0.5, 0.14], 1.6, 2);
+    metal.add([G + W * 0.19, -3.34, BZ + 1.24], [W * 0.22, 0.46, 0.1], 2.2, 3);
+    // on the lid: the sinks for its heat
+    for (const s of [-1, 1]) for (let k = 0; k < 7; k++) metal.add([G + s * (1.42 + k * 0.13) * (W / 5.4), -2.2, BZ - 0.25], [0.055, 0.3, 1.5], 2.4);
     metal.add([G, -2.38, BZ], [W + 0.16, 0.07, 2.5], 1.8);
     // the bed the packet is held over
     metal.add([G, -2.3, BZ + 0.5], [2.5, 0.1, 1.6], 1.4);
@@ -358,6 +391,7 @@ export function createProps(THREE, { tall }) {
       metal.add([G + dx * 0.66, -3.95, BZ - 1.9], [Math.abs(dx) * 0.66 + 0.07, 0.07, 0.07], 1.4, 0, -0.04 - on * 0.5);
       metal.add([G + dx, -3.95, BZ - 3.4], [0.07, 0.07, 3.1], 1.4, 0, -0.04 - on * 0.5);
     }
+    metal.sink(0);
     // the seal: two armoured halves closed round the glass, larger than it, so they show
     if (sealed > 0.001 && broken < 0) {
       const [x, y, z] = cube;

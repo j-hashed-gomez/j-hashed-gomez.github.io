@@ -132,7 +132,8 @@ test('in the hand it is sealed between the seal closing and the balancer', () =>
     const plan = outcome({ value: port, at: 9 });
     const seal = sealTimes(plan);
     const names = (tau) => inHand(plan, tau).layers.at(-1).name;
-    assert.equal(names(seal.closed - 0.01), port === 23 && seal.closed - 0.01 < plan.times.resend ? 'TCP' : 'HTTP');
+    assert.equal(names(seal.from + 0.001), 'TLS', 'sealed before it leaves');
+    assert.ok(seal.from <= (plan.refused ? plan.times.go2 : plan.times.go));
     assert.equal(names(seal.closed + 0.01), 'TLS');
     assert.equal(names(seal.open + 0.01), 'HTTP', 'behind the balancer it can be read');
   }

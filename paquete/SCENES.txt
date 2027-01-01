@@ -33,7 +33,8 @@ The object you return (all members optional)
   enter()            it has just come on screen
   update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
                      matter: false, scale: 1, squash: [width, height], split: 0..1,
-                     scan: [y, strength] }: cube moves the protagonist from its place, scale
+                     scan: [y, strength], sealed: 0..1 }: sealed makes the glass dark and
+                     opaque, its bytes brighter; cube moves the protagonist from its place, scale
                      shrinks it, squash flattens it on screen, split parts its shell in two,
                      scan lights it where a plane of light at world height y crosses it,
                      matter:false hides the shared matter while the scene draws its own (also
@@ -68,6 +69,15 @@ Matter
   turn), then form.finish(). Coordinates are relative to the anchor. motion picks a GPU
   animation (MOTION in core/form.js). The engine turns each form into the next, with a
   different movement at every boundary (core/matter.js).
+
+Handover from stage 5 to stage 6 (the beams become the stone)
+  The seams with the stages around are unchanged: stage 5's wall at t=70 for stage 4, and the
+  stone stage 6 hands on from t=92. Between them:
+  85.0-87.7  stage 5's balancer sinks away (later after a late choice) and its card has gone by
+             86.3; stage 6's rods stand where the inner beams stood, thicken and cool (85.3-87.1)
+  88.6       every column lands at once: one shake, dust, and the rim light answers
+  On a tall screen both stages draw the packet in from the right edge while the camera comes in
+  (keepIn in 05-atos.plan.js); the offset is gone by 91.8.
 
 Handover from stage 6 to stage 7 (the services become the image layers)
   Stage 6 draws the layers itself and returns matter:false until they are laid, so stage 7 gets

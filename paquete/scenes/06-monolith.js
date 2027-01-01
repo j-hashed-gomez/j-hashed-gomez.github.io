@@ -1,6 +1,7 @@
 // Stage 6, the climax. An immense black stone, almost in silence; the packet strikes it;
 // it gives way into hundreds of cubes that do not fall: they find their places, link up
 // and keep working. Everything drawn here is a function of the frame.
+import { keepIn } from './05-atos.plan.js';
 import { makeForm } from '../core/form.js';
 import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, monotone } from '../core/math.js';
@@ -12,6 +13,9 @@ import { WORLDS } from './worlds.js';
 import { grain, facets, fracture } from './06-monolith.maps.js';
 import { createArt } from './06-monolith.art.js';
 import { createSound } from './06-monolith.sound.js';
+
+// when the columns strike the ground, seconds into the stage
+const LAND = 0.62;
 
 const look = { bg: '010103', haze: '05060b', key: 'c4d2ff', rim: '7f96d8', accent: 'ffcf96', density: 0.009 };
 
@@ -98,6 +102,7 @@ export default function createScene(ctx) {
   let lastU = 0;
 
   const eye = new THREE.Vector3();
+  const scratch = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const rig = new THREE.PerspectiveCamera();
   const plain = new THREE.PerspectiveCamera();
@@ -185,11 +190,13 @@ export default function createScene(ctx) {
     rig.rotateY(Math.atan(0.22 * card * tan * camera.aspect));
     rig.rotateX(-Math.atan(0.25 * card * tan));
     if (!calm) {
-      // the columns striking home shake the ground
-      for (const at of [-0.25, 0.53, 1.3]) {
-        const s = u - at;
-        if (s < 0 || s > 0.45) continue;
-        rig.rotateX(Math.cos(s * 17) * 0.017 * Math.exp(-s * 8) * smooth(0, 0.03, s) * (1 - s / 0.45));
+      // the stone comes down: one blow, felt once
+      const s = u - LAND;
+      if (s > 0 && s < 0.8) {
+        const k = Math.exp(-s * 6) * (1 - s / 0.8) * smooth(0, 0.03, s);
+        rig.rotateX(0.04 * k * Math.cos(s * 15));
+        rig.rotateZ(0.012 * k * Math.cos(s * 12));
+        rig.translateY(-0.9 * k * Math.cos(s * 15));
       }
       // each blow throws the camera back and rattles it, hardest at the moment of contact
       for (const [at, size, back] of [[FIRST, 0.022, 1.1], [SECOND, 0.036, 2], [BURST, 0.02, 1.2]]) {
@@ -270,7 +277,8 @@ export default function createScene(ctx) {
       U.uHeat.value = crack.heat * (broken ? Math.exp(-tb * 1.4) : 1);
       U.uBurst.value = broken ? tb : -1;
       U.uArrive.value = u;
-      U.uRimK.value = smooth(-1.2, 0.2, u) * (1 - smooth(2.4, 3.1, u));
+      // the light on the arrises answers the blow, once
+      U.uRimK.value = smooth(-1.2, 0.2, u) * (1 - smooth(2.4, 3.1, u)) * (1 + (calm || u < LAND ? 0 : 0.7 * Math.exp(-(u - LAND) * 4)));
       U.uStrike.value = calm ? -1 : tau;
       U.uDent.value = struck === null ? -9 : tau;
       U.uLive.value = calm ? 0 : 1;
@@ -316,6 +324,13 @@ export default function createScene(ctx) {
       else U.uHit.value.forEach((v) => v.set(-9, 0));
 
       // the next world's matter is shown only once the cubes lie exactly where it is
+      // arriving on a narrow screen, the packet is kept in the frame until the camera settles
+      if (u < 4) {
+        camera.updateMatrixWorld();
+        const back = keepIn(home.map((v, n) => v + offset[n]), camera, scratch);
+        const k = 1 - smooth(2.2, 3.8, u);
+        if (back) offset = offset.map((v, n) => v + back[n] * k);
+      }
       return { open: 0, cube: offset, squash: calm ? null : squash(tau), matter: frame.mix > 0 && (u < 0.6 || u > SWAP) };
     },
 

@@ -318,30 +318,34 @@ void main() {
     float col = clamp(floor((rest.x + ${f(BLOCK.w / 2)}) / 4.0), 0.0, ${f(INNER.cols - 1)});
     float rank = clamp(floor((${f(BLOCK.front)} - rest.z) / 4.0), 0.0, ${f(INNER.ranks - 1)});
     float outward = (abs(col - ${f((INNER.cols - 1) / 2)}) - 0.5) / 4.0;
-    float lock = -0.25 + 1.55 * outward + rank * 0.07;
+    // they all come down together, the middle a breath ahead: one blow
+    float lock = 0.55 + 0.1 * outward + rank * 0.02;
     vec3 from = vec3(
       ${f(PERIMETER[0])} + (col - ${f((INNER.cols - 1) / 2)}) * ${f(INNER.pitch)},
       ${f(PERIMETER[1] + FLOOR)} + (rest.y - GROUND) * ${f(INNER.height / BLOCK.h)},
       ${f(PERIMETER[2] + INNER_Z)} - rank * ${f(INNER.rankPitch)});
-    float travel = smoothstep(-1.9 + outward * 0.5, lock - 0.1, uArrive);
+    float travel = smoothstep(-1.3 + outward * 0.3, lock - 0.1, uArrive);
     float close = pow(clamp((uArrive - lock + 1.0) / 1.0, 0.0, 1.0), 2.6);
     float born = step(-3.6, uArrive);
-    float swell = smoothstep(-3.3 + outward * 0.4, -1.9 + outward * 0.4, uArrive);
+    float swell = smoothstep(-2.7 + outward * 0.4, -1.3 + outward * 0.4, uArrive);
     float wide = mix(mix(0.14, 1.75, swell) * born, full, close);
     float tall = mix(full * ${f(INNER.height / BLOCK.h)} * 1.02, full, close);
     p = vec3(mix(from.x, rest.x, close), mix(from.y, rest.y, close), mix(from.z, rest.z, travel));
+    // lifted as they close ranks, and let fall
+    float drop = clamp((uArrive - lock + 0.3) / 0.3, 0.0, 1.0);
+    p.y += 1.3 * smoothstep(lock - 1.3, lock - 0.45, uArrive) * (1.0 - drop * drop);
     // it strikes its place, gives, and stays
     p.y -= sin(clamp((uArrive - lock) / 0.22, 0.0, 1.0) * 3.14159265) * 0.28;
     angle = 0.0;
     size = full;
     slim = vec3(wide, tall, wide) / full;
     // still hot from the beam it was, cooled by the time it moves
-    vHeat = (1.0 - smoothstep(-3.5, -2.1 + outward * 0.4, uArrive)) * born;
+    vHeat = (1.0 - smoothstep(-2.8, -1.1 + outward * 0.4, uArrive)) * born;
     vAway = 1.0 - smoothstep(lock - 0.3, lock, uArrive);
     if (uCalm > 0.5) {
       // with less movement nothing flies: each column grows where it belongs
       p = rest;
-      float grow = smoothstep(lock - 3.3, lock - 1.4, uArrive);
+      float grow = smoothstep(-3.55 + outward * 0.9, -1.65 + outward * 0.9, uArrive);
       slim = vec3(grow, 1.0, grow);
       size = full * step(0.001, grow);
       vHeat *= 0.35;
@@ -1235,7 +1239,7 @@ function createPuffs(THREE, material, quad) {
   for (let k = 0; k < 66; k++) {
     const x = ((k + r()) / 66 - 0.5) * (BLOCK.w + 10);
     // thicker dust where and when the columns strike home: from the middle outwards
-    add([x, GROUND + 0.6, BLOCK.front + 0.8 + r()], [(r() - 0.5) * 6, 1 + r() * 2.5, 2 + r() * 6], -0.3 + Math.abs(x / BLOCK.w) * 3 + r() * 0.3, 2.2 + r(), 2.8 + r() * 3.8, 1);
+    add([x, GROUND + 0.6, BLOCK.front + 0.8 + r()], [(r() - 0.5) * 6, 1 + r() * 2.5, 2 + r() * 6], 0.62 + Math.abs(x / BLOCK.w) * 0.25 + r() * 0.12, 1.9 + r() * 0.8, 3.2 + r() * 4.2, 1);
   }
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = quad.index;

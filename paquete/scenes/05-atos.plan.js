@@ -66,7 +66,8 @@ export function outcome(decision) {
 // The seal closes round the packet at the start of its way to 443, and is broken by the
 // balancer. Seconds since the choice.
 export const sealTimes = (plan) => {
-  const start = plan.refused ? plan.times.go2 : plan.times.fold;
+  // sealed before it leaves: from the choice, or from the moment it is sent again
+  const start = plan.refused ? plan.times.resend : 0;
   return { from: start, closed: start + 0.4 * plan.times.k, open: plan.times.open };
 };
 
@@ -87,7 +88,7 @@ export function inHand(plan, tau, choices = {}) {
   }
   const seal = sealTimes(plan);
   const clear = packetAt(4, https);
-  return tau >= seal.closed && tau < seal.open ? sealed(clear) : clear;
+  return tau >= seal.from && tau < seal.open ? sealed(clear) : clear;
 }
 
 const ramp = (a, b, x) => smooth(a, b, x);
@@ -150,6 +151,22 @@ export function cubePose(u, plan, tall, calm, home) {
   // and it lets go of the packet as the path sets off again
   const free = 1 - ramp(OVER + 0.2, OVER + 1.8, u);
   return { p: mix3(home, p, free), scale: lerp(1, scale, free), squash };
+}
+
+// When the balancer and its servers go down through the floor, out of the way of the stones:
+// once it has broken the seal.
+export const sinkFrom = (plan) => Math.max(SOLIDIFY + 0.6, plan ? plan.at + plan.times.open + 0.35 : 0);
+
+// On a tall screen the stage 6 camera comes in with the packet's place near its right edge:
+// how far, in world units along the camera's right, to draw it back in. camera is up to date.
+export function keepIn(at, camera, scratch) {
+  if (camera.aspect >= 1) return null;
+  scratch.set(...at).applyMatrix4(camera.matrixWorldInverse);
+  const half = -scratch.z * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+  const over = scratch.x - half * 0.6;
+  if (over <= 0) return null;
+  scratch.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(-over);
+  return [scratch.x, scratch.y, scratch.z];
 }
 
 // The shell of the cube, 0 whole to 1 parted: open while the layers are out of it.
