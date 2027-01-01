@@ -131,7 +131,7 @@ function start() {
     }
     return fallbacks.get(i);
   };
-  const formOf = (i) => stages.call(i, 'matter') || fallback(i);
+  const formOf = (i, side) => stages.call(i, 'matter', side) || fallback(i);
 
   // ---------- state ----------
   const state = {
@@ -197,7 +197,7 @@ function start() {
       if (current && at.u < current.at + (action.hold ?? Infinity)) return;
       state.decisions[keyOf(at.i, action)] = { value: action.value ?? 1, at: at.u };
       stages.call(at.i, 'action', action.value ?? 1, at.u);
-      audio.act();
+      if (!action.quiet) audio.act(); // the scene may have its own answer
       dirty = true;
     },
     look(x, y) { if (!frozen) state.lookTarget = [x, y]; },
@@ -238,11 +238,15 @@ function start() {
     dirty = true;
   }
   resize();
+  // Stages are also built for one orientation, which can change while upright() does not.
+  const portraitNow = () => innerHeight > innerWidth;
+  let turned = portraitNow();
   addEventListener('resize', () => {
     resize();
-    if (vertical === upright()) return;
+    if (vertical === upright() && turned === portraitNow()) return;
     // the screen turned: the line and the stages built around it are laid out again
     vertical = upright();
+    turned = portraitNow();
     layLine();
     for (const i of stages.held()) stages.drop(i);
     matter.forget();
@@ -346,8 +350,9 @@ function start() {
     stages.keep(wanted);
 
     const k = ease(mix);
-    matter.set(0, formOf(from));
-    matter.set(1, formOf(to));
+    // a scene may hand over a different form from the one it received
+    matter.set(0, formOf(from, 'out'));
+    matter.set(1, formOf(to, 'in'));
 
     const lookA = stages.scene(from)?.look ?? LOOKS[from];
     const lookB = stages.scene(to)?.look ?? LOOKS[to];
@@ -373,25 +378,35 @@ function start() {
 
     let open = 0;
     let unfold = 0;
+    let nudge = null;
+    let showMatter = true;
+    let squash = null;
     for (const j of stages.held()) {
       const ctx = stages.ctx(j);
       const onScreen = j === from || j === to;
-      if (ctx) ctx.group.visible = onScreen;
+      if (ctx) ctx.group.visible = onScreen && !stages.failed(j);
       if (!onScreen) { entered.delete(stages.scene(j)); continue; }
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, lang, calm: calm(), camera };
+        decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
+      // one that failed half way through is not left half drawn behind what stands in for it
+      if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; }
+      // the one being left may keep the shared matter hidden until it is in place
+      if (j === from && from !== to && out?.matter === false) showMatter = false;
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; }
     }
+    // a scene may move the cube from its place, or hide the shared matter while it draws its own
+    matter.mesh.visible = showMatter;
 
     camera.updateMatrixWorld();
 
     const time = calm() ? at.t * 0.3 : at.t;
     const home = pointAt(stageCoord(at.t));
     cube.group.position.set(home[0], home[1] + Math.sin(time * 0.8) * 0.08, home[2]);
+    if (nudge) cube.group.position.x += nudge[0], cube.group.position.y += nudge[1], cube.group.position.z += nudge[2];
     // Seen from far away it stays a bright point at the end of the line.
     cube.group.scale.setScalar(lerp(1, 9, reveal) * (1 - unfold * 0.25));
     const accent = hexOf(lookA.accent, lookB.accent, k);
@@ -408,6 +423,8 @@ function start() {
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
+    // a scene may flatten the cube against what it hits (width, height)
+    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
 
     mu.uGrammar.value = from;
@@ -454,6 +471,8 @@ function start() {
       },
     });
     audio.update({ from, to, mix: from === to ? 0 : mix, stage: i, u });
+    // a scene with sounds of its own plays them on the same output
+    stages.call(i, 'sound', audio.graph());
   }
 
   // ---------- loop ----------
