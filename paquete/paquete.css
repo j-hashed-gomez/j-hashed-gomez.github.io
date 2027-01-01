@@ -170,6 +170,8 @@ body.frozen * { transition: none !important; animation: none !important; }
   #hex { right: 8px; width: calc(100vw - 16px); padding: 12px 10px; font-size: 11px; }
   #hex-rows span { min-width: calc(8 * 2.5ch); }
 }
+/* the narrowest phones: the four still fit while the sound one says what to do */
+@media (max-width: 340px) { .bar nav button, .bar nav a { padding: 0 6px; } }
 @media (max-height: 520px) {
   #intro { padding: 8px 14px; }
   #intro h1 { font-size: 20px; }

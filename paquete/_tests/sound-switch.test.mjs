@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSoundSwitch, GESTURES } from '../core/sound-switch.js';
+import { readFileSync } from 'node:fs';
 
 // A browser that lets the sound run at once, or only at a gesture it accepts.
 function setup({ allowed = false, frozen = false, kept = null, accepts = () => true } = {}) {
@@ -101,4 +102,10 @@ test('a frozen picture has no sound and no audio, whatever is pressed', () => {
   assert.equal(sound.state, 'off');
   assert.deepEqual(calls, []);
   assert.equal(store.value, null);
+});
+
+test('the sound button is first in its row, so that its change of width moves no neighbour', () => {
+  const page = readFileSync(new URL('../../paquete.html', import.meta.url), 'utf8');
+  const nav = page.slice(page.indexOf('<nav>'), page.indexOf('</nav>'));
+  assert.deepEqual([...nav.matchAll(/id="(btn-\w+)"/g)].map((m) => m[1]), ['btn-sound', 'btn-hex', 'btn-lang', 'btn-cv']);
 });

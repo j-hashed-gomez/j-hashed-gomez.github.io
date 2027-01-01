@@ -58,8 +58,9 @@
   <header class="bar">
     <p class="where"><button type="button" id="btn-console" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="`"><b>GET /jose</b></button><span><em id="where-year">1986</em> <span id="where-place">Spectrum 128K</span></span></p>
     <nav>
-      <button type="button" id="btn-hex" aria-pressed="false" aria-controls="hex">Bytes</button>
+      <!-- first, because it changes width: the row is set to the right, so nothing else moves -->
       <button type="button" id="btn-sound" aria-pressed="false"><i aria-hidden="true"><s></s><s></s><s></s></i><span id="sound-label">Sound</span></button>
+      <button type="button" id="btn-hex" aria-pressed="false" aria-controls="hex">Bytes</button>
       <button type="button" id="btn-lang">ES</button>
       <a id="btn-cv" href="resume.html">Go to the CV</a>
     </nav>
