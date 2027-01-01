@@ -1,6 +1,9 @@
 // jose.pcap against tshark, for many visits. Not part of `node --test` (it needs tshark):
 //   nice -n 10 node paquete/_tests/capture-tshark.mjs [random visits, default 500]
-// Every file must have no malformed packet, no bad checksum, no expert error, no warning or
+//   nice -n 10 node paquete/_tests/capture-tshark.mjs downloaded.pcap ...   (files from real journeys)
+// No stream may hold two years, and no packet may be read as sent again, out of order,
+// acknowledged twice, on a port used before or after one not captured, unless a tap's story
+// tells it. Every file must have no malformed packet, no bad checksum, no expert error, no warning or
 // note beyond those listed below, and the followed stream must be the request and the CV.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,13 +23,16 @@ const data = window.CV_DATA;
 // what the story itself explains
 const EXPECTED = new Map([
   ['Connection reset (RST)', 'the firewall refuses port 23'],
-  ['This frame is a (suspected) retransmission', 'a dropped VLAN or an unanswered SYN, sent again'],
-  ['A new tcp session is started with the same ports as an earlier session in this trace', 'the same connection seen at another tap'],
+  ['This frame is a (suspected) retransmission', 'sent again: only on the taps of TOLD'],
   ["Didn't find padding of zeros, and an undecoded trailer exists. There may be padding of non-zeros.", 'the hidden root cause'],
   ['This frame initiates the connection closing', 'FIN'],
   ['This frame undergoes the connection closing', 'FIN'],
 ]);
 const WARNING = 0x00600000, NOTE = 0x00400000;
+// The taps (by the year their name starts with) where the scene sends something again: the
+// frame the 2011 trunk refused, and a SYN nobody answers in 2022 or 2025.
+const TOLD = new Set(['2011', '2022', '2025']);
+const ANALYSIS = ['retransmission', 'fast_retransmission', 'spurious_retransmission', 'out_of_order', 'duplicate_ack', 'reused_ports', 'lost_segment', 'ack_lost_segment'];
 
 const random = rng(2026);
 const pick = (list) => list[Math.floor(random() * list.length)];
@@ -49,25 +55,42 @@ const did = (o) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, 
 const FAILED = { ...did({ volume1: 95, prio2: 3, vlan4: 30, dport5: 23, strike6: 1, place7: 54321, replica8: 1, share9: 1 }),
   retry3: { value: 1, at: 6.9, tries: [6.1, 6.9] } };
 
-const visits = [...['es', 'en'].flatMap((lang) => [{ lang, history: {} }, { lang, history: FAILED }]),
-  ...Array.from({ length: Number(process.argv[2] ?? 500) }, visit)];
+const RIGHT = did({ volume1: 60, prio2: 1, vlan4: 20, dport5: 443, strike6: 1, place7: 12345, replica8: 2, share9: 6 });
+const files = process.argv.slice(2).filter((a) => a.endsWith('.pcap'));
+const journeys = ['es', 'en'].flatMap((lang) => [{ lang, history: {} }, { lang, history: RIGHT }, { lang, history: FAILED }]);
+const visits = files.length ? files.map((file) => ({ file }))
+  : [...journeys, ...Array.from({ length: Number(process.argv[2] ?? 500) }, visit)];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jose-pcap-'));
 const seen = new Map();
+const sentAgain = new Set();
 const problems = [];
 const CHECKS = ['-o', 'ip.check_checksum:TRUE', '-o', 'tcp.check_checksum:TRUE'];
 
 async function check(n) {
-  const { lang, history } = visits[n];
-  const file = path.join(dir, `${n}.pcap`);
-  fs.writeFileSync(file, buildCapture({ lang, data, history }));
-  const fail = (what) => problems.push(`${what}: ${lang} ${JSON.stringify(history)}`);
+  const { lang, history, file: given } = visits[n];
+  const file = given ?? path.join(dir, `${n}.pcap`);
+  if (!given) fs.writeFileSync(file, buildCapture({ lang, data, history }));
+  const fail = (what) => problems.push(`${what}: ${given ?? `${lang} ${JSON.stringify(history)}`}`);
   const { stdout, stderr } = await run('tshark', ['-r', file, ...CHECKS, '-T', 'fields', '-E', 'separator=/t', '-E', 'aggregator=|',
     '-e', 'tcp.stream', '-e', 'ip.checksum.status', '-e', 'tcp.checksum.status', '-e', '_ws.malformed',
-    '-e', '_ws.expert.severity', '-e', '_ws.expert.message', '-e', 'frame.interface_id', '-e', 'http.response.code'], { maxBuffer: 1 << 26 });
+    '-e', '_ws.expert.severity', '-e', '_ws.expert.message', '-e', 'frame.interface_id', '-e', 'http.response.code', '-e', 'frame.interface_name', '-e', 'frame.time_epoch',
+    ...ANALYSIS.flatMap((a) => ['-e', `tcp.analysis.${a}`])], { maxBuffer: 1 << 26 });
   if (stderr.trim()) fail(`tshark said ${stderr.trim()}`);
   let stream = null;
-  for (const row of stdout.trim().split('\n')) {
-    const [tcpStream, ip, tcp, malformed, severities, messages, iface, code] = row.split('\t');
+  const years = new Map();
+  // (not trimmed: the last fields of a row are usually empty)
+  for (const row of stdout.split('\n').filter(Boolean)) {
+    const [tcpStream, ip, tcp, malformed, severities, messages, iface, code, tap, time, ...analysis] = row.split('\t');
+    const year = new Date(Number(time) * 1000).getUTCFullYear();
+    // (the trunk's handshake is stamped just before its first frame: the same day)
+    if (!years.has(tcpStream)) years.set(tcpStream, year);
+    else if (years.get(tcpStream) !== year) fail(`stream ${tcpStream} holds ${years.get(tcpStream)} and ${year}`);
+    ANALYSIS.forEach((name, i) => {
+      if (!analysis[i]) return;
+      // a fast or spurious retransmission is one too
+      if (name.endsWith('retransmission') && TOLD.has(tap.slice(0, 4))) { sentAgain.add(tap); return; }
+      fail(`${name} on ${tap}`);
+    });
     if (ip !== '1' || tcp !== '1') fail(`checksum status ${ip}/${tcp}`);
     if (malformed) fail('malformed');
     if (iface === '0' && code === '200') stream = tcpStream;
@@ -79,6 +102,7 @@ async function check(n) {
     });
   }
   if (stream === null) return fail('no 200 OK on interface 0');
+  if (given) return;
   const followed = await run('tshark', ['-r', file, '-q', '-z', `follow,tcp,raw,${stream}`], { maxBuffer: 1 << 26 });
   const lines = followed.stdout.split('\n').filter((l) => /^\t?[0-9a-f]+$/.test(l));
   const side = (back) => Buffer.from(lines.filter((l) => l.startsWith('\t') === back).join('').replace(/\t/g, ''), 'hex');
@@ -92,7 +116,8 @@ await Promise.all(Array.from({ length: Math.min(4, os.availableParallelism()) },
   while (next < visits.length) await check(next++);
 }));
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`${visits.length} captures checked (4 fixed visits, ${visits.length - 4} random), ${problems.length} problems`);
+console.log(`${visits.length} captures checked (${files.length ? 'given files' : `${journeys.length} journeys, ${visits.length - journeys.length} random`}), ${problems.length} problems`);
+console.log(`  taps with something sent again: ${[...sentAgain].sort().join(', ') || 'none'}`);
 for (const [message, count] of seen) console.log(`  ${count} × ${message} — ${EXPECTED.get(message) ?? 'UNEXPECTED'}`);
 for (const p of problems.slice(0, 20)) console.log(p);
 process.exitCode = problems.length ? 1 : 0;

@@ -240,7 +240,7 @@ export function createUI({ data, on, touch }) {
     const has = !failed && card(when.i);
     return {
       // the headline and its line go first; the controls and the notice stay on as a strip
-      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(5.8, 6.4, t) },
+      intro: { v: 1 - smooth(2.8, 3.5, t), k: 1 - smooth(3.5, 4.5, t), strip: 1 - smooth(4.8, 5.4, t) },
       card: { v: has ? when.v : 0, k: has ? when.k : 0 },
     };
   }

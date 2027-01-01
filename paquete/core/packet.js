@@ -132,7 +132,10 @@ export function packetAt(stage, decisions = {}) {
   // TTL drops one hop per era from stage 3 on.
   const ttl = 64 - Math.max(0, stage - 2);
   const dport = smtp ? 25 : stage === 4 ? (decisions.dport ?? DEFAULTS.dport) : 80;
-  const f = ethernetFrame({ payload, vlan, ttl, dport, id: 1986 + Number(resent) + Number(retried) });
+  // 2011 is a connection of its own: at the port and sequence number of the one at the end of
+  // the journey, a capture of both would read the later one as the earlier one sent again.
+  const own = stage === 3 ? { sport: 50011, seq: 2011 } : {};
+  const f = ethernetFrame({ payload, vlan, ttl, dport, ...own, id: 1986 + Number(resent) + Number(retried) });
   // stage 8: which replica the visitor chose (1 the fallen one again, 2 or 3 a healthy one);
   // its frames are in scenes/08-city.wire.js
   // stage 9: how the visitor shared the copies out (1..5 all to one destination, 6 evenly);

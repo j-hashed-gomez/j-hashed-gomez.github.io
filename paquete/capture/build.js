@@ -38,7 +38,6 @@ const MSS = 1460;
 // A frame of a scene that is not read byte for byte on screen, with what a real one would
 // carry: the segment size on a SYN, or the hops left where this tap listens.
 const rewritten = (bytes, change) => segment({ ...parse(bytes), ...change });
-const withMss = (bytes) => rewritten(bytes, { mss: MSS });
 
 function mailTap(history, words, sources) {
   const frames = sources.mail(history.retry3 ?? null);
@@ -83,11 +82,14 @@ function wallTap(choices, words) {
   return complete(frames, { serverTtl: replyTtl(parse(frames[0].bytes).ttl), opening });
 }
 
-// sized(flags): is this a SYN the screen does not show whole, so that it can carry its MSS?
-function sceneTap(capture, decision, when, sized) {
+// options(flags): what a SYN the screen does not show whole can still carry, or nothing.
+function sceneTap(capture, decision, when, options) {
   if (!capture) return [];
   const frames = capture(decision && { ...decision, by: 'visitor', at: decision.at ?? 0 })
-    .map((f, n) => ({ ts: when + Math.round(f.at * 1e6) + n * 5, bytes: sized(parse(f.bytes).flags) ? withMss(f.bytes) : f.bytes }));
+    .map((f, n) => {
+      const change = options(parse(f.bytes).flags);
+      return { ts: when + Math.round(f.at * 1e6) + n * 5, bytes: change ? rewritten(f.bytes, change) : f.bytes };
+    });
   return complete(frames, { serverTtl: 64 });
 }
 
@@ -174,8 +176,10 @@ export function taps(session, sources = join) {
     ['mail', 2, () => mailTap(history, words, sources)],
     ['trunk', 3, () => trunkTap(choices, words)],
     ['wall', 4, () => wallTap(choices, words)],
-    ['city', 7, () => sceneTap(sources.city, history.replica8, WHEN.city, (flags) => flags === (SYN | ACK))],
-    ['fleet', 8, () => sceneTap(sources.fleet, history.share9, WHEN.fleet, (flags) => flags & SYN)],
+    ['city', 7, () => sceneTap(sources.city, history.replica8, WHEN.city,
+      // its SYNs are on screen with no options, so the answer has none to agree to either
+      () => null)],
+    ['fleet', 8, () => sceneTap(sources.fleet, history.share9, WHEN.fleet, (flags) => flags & SYN && { mss: MSS })],
   ].filter(([, stage]) => stage === null || seen(stage))
     .map(([id, , make]) => ({ id, frames: make() }))
     .filter(({ frames }) => frames.length);

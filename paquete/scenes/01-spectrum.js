@@ -13,7 +13,7 @@ import { createSound } from './01-spectrum.sound.js';
 const look = { bg: '000000', haze: '05030a', key: 'ffffff', rim: '5a7890', accent: '3fe8ff', density: 0.03 };
 const LEAVE = 15.4; // the pixels start to go
 const CARD = [11.5, 17]; // the card: whole for four seconds, from 12.3
-const HINT_AT = 6.45; // the hint waits for the title's strip to go
+const FIXED_AT = 6.45; // when a volume given in the address without a time is set
 const WAVE = 190; // rings a second that a wave runs from the screen
 // where the next stage rests, seen from here
 const ROOM = ANCHORS[1].map((v, i) => v - ANCHORS[0][i]);
@@ -143,7 +143,7 @@ export default function createScene(ctx) {
     ownTape: true,
     cue: {
       // strict: nothing is recorded before the control it moves can be seen
-      id: 'volume', hint: 'volume', from: HINT_FROM, hintFrom: HINT_AT, auto: AUTO, quiet: true, strict: true,
+      id: 'volume', hint: 'volume', from: HINT_FROM, fixedAt: FIXED_AT, auto: AUTO, quiet: true, strict: true,
       // what a click records: where the wheel is at this moment
       get value() { return sweep(now.u); },
     },
@@ -277,9 +277,11 @@ export default function createScene(ctx) {
       let scale = shot.size;
       // (the title's place is an offset from the packet's rest; the laid out one is a place)
       if (set.beside) {
-        const k = calm ? 1 : ease((u - 3.3) / 0.8);
+        // (with less motion it does not travel: it is beside the screen once there is one)
+        const k = calm ? Number(!!s.plan || u >= 3.8) : ease((u - 3.3) / 0.8);
         cube = loadShot.cube.map((v, i) => v + anchor[i] - home[i]);
-        if (!calm && leaving <= 0) cube = set.title.cube.map((v, i) => lerp(v, set.load.cube[i] + anchor[i] - home[i], k));
+        if (leaving <= 0) cube = set.title.cube.map((v, i) => lerp(v, set.load.cube[i] + anchor[i] - home[i], k));
+        if (calm && !k) scale = set.title.size;
       }
       if (leaving > 0 && !calm) {
         const H = typeof innerHeight === 'number' ? innerHeight : 800, size = { width: H * camera.aspect, height: H };

@@ -179,7 +179,7 @@ function start() {
     if (fixed) {
       // an action that may be repeated keeps every attempt made so far
       const tries = fixed.tries?.filter((x) => x <= u);
-      const at = tries ? tries.at(-1) : fixed.at ?? action.hintFrom ?? action.from;
+      const at = tries ? tries.at(-1) : fixed.at ?? action.fixedAt ?? action.hintFrom ?? action.from;
       return at !== undefined && u >= at ? { value: fixed.value, at, by: 'visitor', ...(tries && { tries }) } : null;
     }
     return u >= action.auto ? { value: action.value ?? 1, at: action.auto, by: 'auto' } : null;

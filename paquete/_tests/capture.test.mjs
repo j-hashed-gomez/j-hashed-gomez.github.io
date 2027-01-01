@@ -215,7 +215,7 @@ test('the 2016 to 2019 tap is dated after TLS 1.3 was published, and the port 23
   assert.ok(telnet.at(-1).flags & RST);
 });
 
-test('answers come in milliseconds, SYNs say their segment size, and earlier taps close nothing', () => {
+test('answers come in milliseconds and earlier taps close nothing', () => {
   for (const history of [NOTHING, FAILED, did({ share9: 2, replica8: 2 })]) {
     const list = read(buildCapture({ lang: 'en', data, history })).packets;
     const syns = new Map();
@@ -224,6 +224,18 @@ test('answers come in milliseconds, SYNs say their segment size, and earlier tap
       if (iface && iface !== 1) assert.ok(!(f.flags & FIN), 'no close before an answer');
       if (f.flags === SYN) syns.set(`${iface} ${f.src} ${f.sport} ${f.dst}`, ts);
       if (f.flags === (SYN | ACK)) assert.ok(ts - syns.get(`${iface} ${f.dst} ${f.dport} ${f.src}`) < 10000, 'answered at once');
+    }
+  }
+});
+
+test('no connection is in two taps: none is read as an earlier one sent again', () => {
+  for (const history of [NOTHING, FAILED, did({ volume1: 60, vlan4: 20, dport5: 443, replica8: 2, share9: 6 })]) {
+    const tapOf = new Map();
+    for (const { iface, bytes } of frames(history)) {
+      const f = parse(bytes);
+      const pair = [`${f.src}:${f.sport}`, `${f.dst}:${f.dport}`].sort().join(' ');
+      if (!tapOf.has(pair)) tapOf.set(pair, iface);
+      assert.equal(iface, tapOf.get(pair), pair);
     }
   }
 });

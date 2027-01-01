@@ -7,6 +7,8 @@ export function createInput(surface, on) {
     const panel = e.target.closest?.('.scrolls');
     if (panel && panel.scrollHeight > panel.clientHeight) return;
     e.preventDefault();
+    // with the console open the journey behind it stays where and as it is
+    if (document.querySelector('#console:not([hidden])')) return;
     const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1;
     const delta = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
     if (e.shiftKey) return on.scrub(Math.max(-3, Math.min(3, delta * 0.012)));
