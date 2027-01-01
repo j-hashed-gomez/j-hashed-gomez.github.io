@@ -490,11 +490,13 @@ export default function createScene(ctx) {
           U.uRun.value = band;
           U.uLive.value = live;
           U.uCut.value = smooth(LEAVE - 0.5, LEAVE + 0.1, u);
-          U.uDim.value = dim;
+          // it goes dim before it comes apart: bright faces with blocks crossing them would flash
+          U.uDim.value = dim * (1 - 0.76 * smooth(LEAVE - 0.55, LEAVE + 0.15, u));
           U.uCube.value.fromArray(cube);
         }
         part.plate.material.opacity = i === 4 ? smooth(run + 0.15, run + 0.7, u) : p.seated ? 0.9 : 0.75;
         part.plate.material.color.setScalar(i === 4 ? 1 : 0.8 + heat * 0.5);
+        part.plate.material.opacity *= 1 - smooth(LEAVE - 0.55, LEAVE, u);
       });
 
       // the movement starts: the rim turns and the balance beats

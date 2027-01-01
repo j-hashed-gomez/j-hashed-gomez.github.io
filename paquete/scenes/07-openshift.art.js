@@ -411,7 +411,7 @@ uniform float uScaleAt[5], uGone[5];
 varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
 varying vec2 vUv;
-varying float vPx, vCity, vSolid, vLit, vHalf;
+varying float vPx, vCity, vSolid, vLit, vHalf, vCap;
 vec3 yawed(vec3 v, float a) { return vec3(cos(a) * v.x + sin(a) * v.z, v.y, cos(a) * v.z - sin(a) * v.x); }
 vec3 metalOf(int l) { return l == 0 ? vec3(0.09, 0.06, 0.065) : l == 1 ? vec3(0.2, 0.18, 0.185) : l == 2 ? vec3(0.22, 0.115, 0.04) : l == 3 ? vec3(0.26, 0.012, 0.018) : vec3(0.4, 0.34, 0.3); }
 void main() {
@@ -421,6 +421,7 @@ void main() {
   vCity = 0.0;
   vSolid = 0.0;
   vLit = 0.0;
+  vCap = 10.0;
   if (uU < ${(LEAVE - 1).toFixed(2)}) {
     int l = int(aInfo.x);
     // the frames, turning as the shared matter does, each closes in as one square
@@ -467,6 +468,7 @@ void main() {
     float near = length(d);
     p += d / max(near, 0.001) * max(3.4 - near, 0.0) * sin(k * 3.14159265);
     vCity = smoothstep(0.55, 1.0, k);
+    vCap = mix(0.45, 0.062, smoothstep(0.0, 0.22, uU - uGone[l]));
     vLit = up;
     s -= 0.03 * vCity;
     s *= step(0.001, aCityS.x) * step(uGone[l], uU);
@@ -510,7 +512,7 @@ uniform vec3 uKey, uRim, uFog, uPacket;
 varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
 varying vec2 vUv;
-varying float vPx, vCity, vSolid, vLit, vHalf;
+varying float vPx, vCity, vSolid, vLit, vHalf, vCap;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), k = fract(p);
@@ -518,7 +520,7 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), k.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), k.x), k.y);
 }
 // the facade, as scenes/08-city.art.js paints it before anything goes wrong there
-vec3 facade(vec3 n, vec3 V, vec2 grid, vec2 fw, float arris, float af) {
+vec3 facade(vec3 n, vec3 V, vec2 grid, vec2 fw, vec2 flat_, float arris, float af) {
   float seed = vCityI.x, tower = vCityI.y;
   float diff = max(dot(n, normalize(vec3(-0.55, 0.62, 0.56))), 0.0);
   float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
@@ -529,15 +531,36 @@ vec3 facade(vec3 n, vec3 V, vec2 grid, vec2 fw, float arris, float af) {
     vec2 edge = vSize.xz * 0.5 - abs(vUv);
     float rim = 1.0 - smoothstep(0.08, 0.08 + max(fw.x * 0.5, 0.02), min(edge.x, edge.y));
     col = vec3(0.0042, 0.0062, 0.0125) * (0.6 + 0.8 * noise(vUv * 2.3 + seed * 20.0)) * (0.5 + diff);
-    col += vec3(0.022, 0.035, 0.070) * rim;
+    // what is up there differs: plant, panels, a lit skylight, a painted pad or only gravel
+    float what = fract(seed * 13.7);
+    vec2 q = vUv / max(vSize.xz, vec2(0.01));
+    vec2 aa = flat_ / max(vSize.xz, vec2(0.01)) + 0.004;
+    float seen = 1.0 - smoothstep(0.012, 0.05, max(aa.x, aa.y));
+    if (what < 0.26) {
+      vec2 a = abs(q - vec2(-0.18, 0.12)) - vec2(0.13, 0.17), b = abs(q - vec2(0.2, -0.16)) - vec2(0.15, 0.1);
+      float unit = 1.0 - smoothstep(-aa.x, aa.x, min(max(a.x, a.y), max(b.x, b.y)));
+      col = mix(col, vec3(0.012, 0.017, 0.030) * (0.5 + diff), unit * seen);
+    } else if (what < 0.46) {
+      float rows = smoothstep(0.25, 0.4, abs(fract(q.y * 5.0) - 0.5)) * step(max(abs(q.x), abs(q.y)), 0.34);
+      col += vec3(0.004, 0.016, 0.045) * (1.0 - rows) * step(max(abs(q.x), abs(q.y)), 0.34) * seen;
+    } else if (what < 0.62) {
+      vec2 w = abs(q - vec2(0.12, 0.08)) - vec2(0.12, 0.2);
+      col += vec3(0.45, 0.28, 0.12) * (1.0 - smoothstep(-aa.x, aa.x, max(w.x, w.y))) * 0.22;
+    } else if (what < 0.74) {
+      col += vec3(0.05, 0.07, 0.11) * (1.0 - smoothstep(0.012, 0.012 + aa.x, abs(length(q) - 0.26))) * seen;
+    }
+    col += vec3(0.022, 0.035, 0.070) * rim * (what > 0.8 ? 2.0 : 1.0);
   } else {
     vec2 cell = floor(grid);
     vec2 in_ = fract(grid);
-    float far = smoothstep(0.15, 0.52, max(fw.x, fw.y));
+    float far = smoothstep(0.12, 0.44, max(fw.x, fw.y));
     vec2 soft = max(fw, vec2(0.03));
     float margin = smoothstep(0.16, 0.16 + fw.x * 0.5, vHalf - abs(vUv.x));
-    float win = smoothstep(0.1 - soft.x, 0.1 + soft.x, in_.x) * (1.0 - smoothstep(0.9 - soft.x, 0.9 + soft.x, in_.x))
-      * smoothstep(0.2 - soft.y, 0.2 + soft.y, in_.y) * (1.0 - smoothstep(0.78 - soft.y, 0.78 + soft.y, in_.y));
+    float glazing = fract(seed * 3.77);
+    float side = glazing > 0.78 && tower < 0.5 ? 0.015 : glazing < 0.25 ? 0.2 : 0.1;
+    float sill = glazing < 0.25 ? 0.1 : glazing > 0.78 ? 0.32 : 0.2;
+    float win = smoothstep(side - soft.x, side + soft.x, in_.x) * (1.0 - smoothstep(1.0 - side - soft.x, 1.0 - side + soft.x, in_.x))
+      * smoothstep(sill - soft.y, sill + soft.y, in_.y) * (1.0 - smoothstep(0.8 - soft.y, 0.8 + soft.y, in_.y));
     win = mix(win, 0.46, far) * margin;
     float face = floor(vLocal.x * 1.9) + 3.0 * floor(vLocal.z * 1.9);
     float s = seed * 317.0;
@@ -558,7 +581,8 @@ vec3 facade(vec3 n, vec3 V, vec2 grid, vec2 fw, float arris, float af) {
     wall *= 0.8 + 0.4 * noise(vUv * vec2(0.7, 0.35) + seed * 30.0);
     wall *= 1.0 - 0.35 * (1.0 - smoothstep(0.02, 0.09, in_.y)) * (1.0 - far);
     col = mix(wall, glass, win);
-    col += light * lit * win * vLit;
+    // stage 8 holds its windows a little low until its camera has crossed them
+    col += light * lit * win * vLit * 0.62;
     col += vec3(1.0, 0.42, 0.10) * exp(-max(vUv.y, 0.0) / 1.5) * (0.045 - 0.03 * win);
   }
   col += vec3(0.016, 0.028, 0.062) * (1.0 - smoothstep(0.0, af, arris)) * (0.35 + diff);
@@ -579,8 +603,11 @@ void main() {
   float mid = d.x + d.y + d.z - min(d.x, min(d.y, d.z)) - max(d.x, max(d.y, d.z));
   // (derivatives are all taken here, outside any branch)
   float w = max(0.012, fwidth(mid) * 1.3);
-  vec2 grid = vec2(vUv.x / 0.5 + 0.5, vUv.y / 0.6);
-  vec2 fw = fwidth(grid);
+  // not every building is glazed alike: narrow bays, wide ones, ribbons of glass
+  float style = fract(vCityI.x * 7.31);
+  float bay = mix(style < 0.3 ? 0.44 : style < 0.72 ? 0.5 : 0.78, 0.5, step(0.5, vCityI.y));
+  vec2 grid = vec2(vUv.x / bay + 0.5, vUv.y / 0.6);
+  vec2 fw = fwidth(grid), flat_ = fwidth(vUv);
   float edge = 1.0 - smoothstep(0.0, w, mid);
   edge *= mix(0.3, 1.0, smoothstep(3.0, 9.0, vPx));
   float diff = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
@@ -594,7 +621,13 @@ void main() {
   vec3 heavy = base * (0.35 + diff * 0.9) + studio(reflect(-v, n), 0.45) * (0.045 + base * 0.5) + base * edge * 0.3;
   col = mix(col, heavy * 0.85, vSolid);
   col = mix(col, uFog, 1.0 - exp(-pow(dist * uDensity, 1.6)));
-  if (vCity > 0.0) col = mix(col, facade(n, v, grid, fw, mid, w), vCity);
+  // in flight they keep their colour but not their glare: hundreds of bright blocks crossing
+  // the frame would flash
+  // (scaled by the colour's own brightest face, so that the sides stay darker than the tops)
+  vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+  col *= min(1.0, vCap / max(dot(base, luma) * 1.15, 0.001));
+  col *= min(1.0, vCap * 1.08 / max(dot(col, luma), 0.001));
+  if (vCity > 0.0) col = mix(col, facade(n, v, grid, fw, flat_, mid, w), vCity);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
