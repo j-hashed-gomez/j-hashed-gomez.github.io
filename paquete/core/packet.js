@@ -91,7 +91,9 @@ export function packetAt(stage, decisions = {}) {
   const f = ethernetFrame({ payload, vlan, ttl, dport });
   // stage 8: which replica the visitor chose (1 the fallen one again, 2 or 3 a healthy one);
   // its frames are in scenes/08-city.wire.js
-  const record = stage === 7 ? { replica: decisions.replica ?? null } : undefined;
+  // stage 9: how the visitor shared the copies out (1..5 all to one destination, 6 evenly);
+  // their frames are in scenes/09-fleet.wire.js
+  const record = stage === 7 ? { replica: decisions.replica ?? null } : stage === 8 ? { share: decisions.share ?? null } : undefined;
   const packet = build('ip', [['Ethernet', f.eth], ['IPv4', f.ip], ['TCP', f.tcp], [smtp ? 'SMTP' : 'HTTP', f.payload]], {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,

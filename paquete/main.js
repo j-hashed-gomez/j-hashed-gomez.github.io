@@ -168,7 +168,7 @@ function start() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport' || name === 'replica') out[name] = d.value;
+      if (name === 'vlan' || name === 'dport' || name === 'replica' || name === 'share') out[name] = d.value;
     }
     return out;
   }
