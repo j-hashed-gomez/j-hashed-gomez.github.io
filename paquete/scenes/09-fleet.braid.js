@@ -83,6 +83,11 @@ export function createBraid(from, to) {
     start = end;
   }
 
+  // along each strand, which boxes carry the rope on its way: one in four, end to end
+  for (let strand = 0; strand < 5; strand++) {
+    dst.filter((t) => t.near && t.strand === strand).sort((a, b) => a.along - b.along).forEach((t, n) => { t.carries = n % 4 === 0; });
+  }
+
   const form = {
     pos: new Float32Array(MATTER * 3), scale: new Float32Array(MATTER * 3), quat: new Float32Array(MATTER * 4),
     color: new Float32Array(MATTER * 4), motion: 0, origin: A.slice(),
@@ -102,7 +107,7 @@ export function createBraid(from, to) {
     const settle = smooth(DEPART + 2.6, ARRIVED - 0.4, u); // onto the exact line
     const ride = ease(clamp((u - DEPART - 0.4) / 1.8)); // carried along with the packet
     const packets = 1 - smooth(1.9, 3.1, u); // the small cubes of the lanes sink into them
-    const roll = (1 - settle) * (calm ? 0.3 : 2.6);
+    const roll = (1 - settle) * (calm ? 0.2 : 1.1);
     // the axis turns from straight ahead (-z) round to the side the line leaves by
     const ax = axis[0] * Math.sin(swing * Math.PI / 2), ay = axis[1] * Math.sin(swing * Math.PI / 2), az = -Math.cos(swing * Math.PI / 2);
     const al = Math.hypot(ax, ay, az);
@@ -143,6 +148,11 @@ export function createBraid(from, to) {
         const lit = s.lane % 2 ? [0.25, 0.15, 1.0] : [0.035, 0.87, 0.58];
         cr = lerp(cr, lit[0], k); cg = lerp(cg, lit[1], k); cb = lerp(cb, lit[2], k);
         glow = lerp(glow, 0.55, k);
+      }
+      // boxes laid over one another shimmer as they move: a few carry the rail until it is still
+      if (t.near && !t.carries) {
+        const thin = smooth(0.2, 0.9, close) * (1 - smooth(0.6, 1, settle));
+        sX *= 1 - thin; sY *= 1 - thin; sZ *= 1 - thin;
       }
       // dim while they slide into place: hundreds of edges in motion would fizz
       if (close > 0 && close < 1) { const hush = 1 - 0.55 * Math.sin(Math.PI * close); cr *= hush; cg *= hush; cb *= hush; glow *= hush; }
@@ -195,7 +205,7 @@ export function createBraid(from, to) {
         q = m.map((v) => v / ml);
       }
       // contained while they fill the frame on their way
-      if (t.near && twist > 0) { const hold = 1 - 0.3 * twist * (1 - settle); cr *= hold; cg *= hold; cb *= hold; glow *= hold; }
+      if (t.near && twist > 0) { const hold = 1 - 0.56 * twist * (1 - settle); cr *= hold; cg *= hold; cb *= hold; glow *= hold; }
       // the pulse the next world runs along its line, taken on as these become it
       if (swing > 0) {
         const pz = z + A[2];

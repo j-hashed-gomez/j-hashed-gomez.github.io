@@ -20,12 +20,12 @@ const look = { bg: '020208', haze: '120a2a', key: 'd8d0ff', rim: '9a7bff', accen
 // ---------- the camera: [seconds, azimuth, height, distance, aim x y z, fov] ----------
 const RIGS = {
   wide: [
-    [1.6, -0.3, 0.46, 18.5, 0, -1.2, -2, 40], [2.9, -0.2, 0.29, 15, 0, -1.35, -0.6, 40], [4.5, -0.05, 0.33, 18, 0, -1.2, -1.8, 40],
-    [7.4, 0.02, 0.29, 17.8, 0, -1.15, -2.1, 40], [9.8, 0.03, 0.282, 17.6, 0, -1.12, -2.15, 40], [11.4, 0.13, 0.25, 18, 0, -1, -2.1, 40],
+    [1.6, -0.3, 0.46, 18.5, 0, -1.2, -2, 40], [2.9, -0.2, 0.29, 15, 0, -1.35, -0.6, 40], [3.9, 0.02, 0.29, 18.5, 0, -1.72, -2.1, 40],
+    [7.4, 0.02, 0.29, 18.5, 0, -1.72, -2.1, 40], [11.4, 0.02, 0.29, 18.5, 0, -1.72, -2.1, 40],
   ],
   tall: [
-    [1.6, -0.16, 0.54, 29, 0, -0.9, 0, 54], [2.9, -0.1, 0.46, 23.5, 0, -1.2, 1.6, 54], [4.5, -0.02, 0.52, 26, 0, -1.3, 1.0, 54],
-    [7.4, 0.02, 0.48, 26, 0, -1.3, 0.9, 54], [9.8, 0.025, 0.47, 25.7, 0, -1.28, 0.9, 54], [11.4, 0.08, 0.46, 26.5, 0, -1.2, 0.9, 54],
+    [1.6, -0.16, 0.54, 29, 0, -0.9, 0, 54], [2.9, -0.1, 0.46, 23.5, 0, -1.2, 1.6, 54], [3.9, 0.02, 0.48, 26, 0, -1.3, 0.9, 54],
+    [7.4, 0.02, 0.48, 26, 0, -1.3, 0.9, 54], [11.4, 0.02, 0.48, 26, 0, -1.3, 0.9, 54],
   ],
 };
 const curves = (keys) => [1, 2, 3, 4, 5, 6, 7].map((c) => monotone(keys.map((k) => [k[0], k[c]])));
@@ -49,11 +49,11 @@ export default function createScene(ctx) {
   // The engine's own path on the way in and out, this scene's in between.
   function direct(frame, u, s) {
     const { camera, calm } = frame;
-    const weight = smooth(1.3, 3.0, u) * (1 - ease(clamp((u - DEPART - 0.4) / 2.6)));
+    const weight = smooth(1.3, 3.0, u) * (1 - ease(clamp((u - DEPART - 1.1) / 2.4)));
     if (weight <= 0) return;
     const tall = camera.aspect < 1;
     const set = CURVES[tall ? 'tall' : 'wide'];
-    const v = set.map((c) => c(calm ? 7.4 : Math.min(u, DEPART + 0.4)));
+    const v = set.map((c) => c(calm ? 7.4 : Math.min(u, DEPART)));
     // a squarer screen stands back so that the five still fit
     // (a sideways phone is short: it stands back too, for the words take a bigger share)
     const short = typeof innerHeight === 'number' ? clamp((560 - innerHeight) / 170) : 0;
@@ -93,7 +93,7 @@ export default function createScene(ctx) {
     if (!on) return;
     const time = frame.calm ? frame.t * 0.3 : frame.t;
     // quiet under the ensemble, bright again as they become the way on
-    const dim = 1 - 0.68 * smooth(2, 3.2, u) * (1 - smooth(DEPART + 0.9, DEPART + 1.7, u));
+    const dim = 1 - 0.78 * smooth(1.65, 2.5, u) * (1 - smooth(DEPART + 0.9, DEPART + 1.7, u));
     const form = lanes.braid.update({ u, time, head, dim, calm: frame.calm });
     const m = lanes.matter;
     m.set(0, { ...form });
@@ -117,7 +117,7 @@ export default function createScene(ctx) {
     look,
     style: 2,
     // strict: nothing counts before there is something to share out
-    cue: { id: 'share', hint: 'share', from: CUE_FROM, auto: AUTO, value: EVEN, quiet: true, strict: true },
+    cue: { id: 'share', hint: 'share', from: CUE_FROM, auto: AUTO, value: EVEN, quiet: true, strict: true, still: true },
 
     async load() {
       const received = worldForm('fleet', ctx.index);
@@ -185,7 +185,7 @@ export default function createScene(ctx) {
         // read again once the copy slows
         const was = pose(i, u - 0.05, s, plan, calm);
         const speed = was.size > 0 ? Math.hypot(c.p[0] - was.p[0], c.p[1] - was.p[1], c.p[2] - was.p[2]) / 0.05 : 9;
-        c.still = 1 - smooth(1.2, 5.5, speed);
+        c.still = 1 - smooth(0.8, 4, speed);
         c.bytes = face(i, u, s);
         list.push(c);
       }

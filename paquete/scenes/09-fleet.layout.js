@@ -10,10 +10,10 @@ export const OPEN = 1.15; // how long a copy takes to reach its place
 export const CUE_FROM = 4.6; // they can be shared out
 export const AUTO = 7.0; // left alone they share themselves out
 export const FLIGHT = 1.5; // from the formation to its socket
-export const STUCK = 2.1; // how long a queue lasts before the load is shared again
+export const STUCK = 2.0; // how long a queue lasts before the load is shared again
 export const AGAIN = 1.5; // the way from the queue to a free socket
 export const PERIOD = 1.05; // the measure they all keep once served
-export const DEPART = 11.25; // the copies come back into one
+export const DEPART = 11.4; // the copies come back into one
 export const GONE = 13.0; // and the last of them has
 
 export const FLOOR = -2.75;
@@ -38,7 +38,7 @@ export function plan(portrait) {
     // stepped like a choir's risers, so that every rank shows its face
     risers: [-0.5, -1.15, -1.82],
     hover: -1.95,
-    hero: portrait ? [0, -1.5, 6.8] : [0, -1.72, 4.1],
+    hero: portrait ? [0, -1.5, 6.8] : [0, -1.62, 4.0],
     heroSize: portrait ? 0.74 : 0.62,
   };
 }
@@ -120,7 +120,7 @@ export function pose(i, u, s, p, calm = false) {
   const own = smooth(0.35, 0.85, out);
   // while they wait for the word they breathe together, a wave running across the lanes
   const idle = smooth(born + OPEN, born + OPEN + 0.4, u) * (1 - smooth(s.at - 0.2, s.at, u));
-  pos[1] += Math.sin(u * 3.4 - col * 0.7 - row * 0.35) * 0.1 * idle * (calm ? 0.3 : 1);
+  pos[1] += Math.sin(u * 2.2 - col * 0.7 - row * 0.35) * 0.035 * idle * (calm ? 0.3 : 1);
 
   const goal = socket(p, a.client, a.level);
   const lift = calm ? 0 : 0.7;
@@ -139,12 +139,12 @@ export function pose(i, u, s, p, calm = false) {
       seat = k >= 1 ? 1 : 0;
     } else {
       const wait = inLine(p, s.flooded, a.queue);
-      const k = ease(clamp((u - s.at - a.queue * 0.045) / 0.85));
+      const k = ease(clamp((u - s.at - a.queue * 0.045) / 1.2));
       pos = mix3(grid, wait, k);
       if (!calm) pos[1] += Math.sin(Math.PI * k) * 0.5;
       yaw = lerp(0.42, 0.06 * (a.queue % 3 - 1), k);
       // each one runs into the one ahead and is held there
-      const hit = u - s.at - a.queue * 0.045 - 0.85;
+      const hit = u - s.at - a.queue * 0.045 - 1.2;
       if (!calm && hit > 0 && hit < 0.5) pos[2] += 0.16 * Math.sin(hit * 18) * Math.exp(-hit * 8);
       // and is shared out again, the tail of the line first
       const go = s.again + (11 - a.queue) * 0.028;
@@ -167,7 +167,6 @@ export function pose(i, u, s, p, calm = false) {
       // a quarter turn each measure, one destination after another: a hand passing over them
       const turn = ease(clamp((f * PERIOD - a.client * 0.07) / 0.5));
       yaw = (n + (n >= 1 ? turn : 0) - (n >= 1 ? 1 : 0)) * (Math.PI / 2);
-      if (n >= 1) pos[2] += Math.sin(Math.PI * turn) * 0.3;
     } else yaw = 0;
   }
   // and back into the one they came from
@@ -193,11 +192,11 @@ export function clients(u, s, p) {
   const filled = Array.from({ length: 5 }, () => [0, 0, 0]);
   who.forEach((a, i) => {
     const early = s.poor && a.queue === null ? s.at + 1.1 + 0.08 * (2 - a.level) : s.land;
-    filled[a.client][a.level] = smooth(early - 0.04, early + 0.06, u) * (1 - smooth(DEPART + 0.2, DEPART + 1.5, u));
+    filled[a.client][a.level] = smooth(early - 0.04, early + 0.06, u) * (1 - smooth(DEPART + 0.5, DEPART + 2.2, u));
   });
   const q = u - s.land;
   const beat = q < 0 ? 0 : Math.exp(-(q % PERIOD) * 4.2) * smooth(0, 0.07, q % PERIOD) * (q < PERIOD ? 1 : 0.22);
-  const out = 1 - smooth(DEPART + 0.2, DEPART + 1.8, u);
+  const out = 1 - smooth(DEPART + 0.5, DEPART + 2.4, u);
   return [0, 1, 2, 3, 4].map((c) => ({
     filled: filled[c],
     served: smooth(s.land - 0.02, s.land + 0.22, u) * out,
