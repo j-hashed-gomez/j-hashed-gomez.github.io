@@ -186,6 +186,10 @@ export default function createScene(ctx) {
         const was = pose(i, u - 0.05, s, plan, calm);
         const speed = was.size > 0 ? Math.hypot(c.p[0] - was.p[0], c.p[1] - was.p[1], c.p[2] - was.p[2]) / 0.05 : 9;
         c.still = 1 - smooth(0.8, 4, speed);
+        // five laid over one another on the cube would add up to a glare: they are faint
+        // until they have parted from it
+        const apart = smooth(0.4, 2.4, Math.hypot(c.p[0] - plan.hero[0], c.p[1] - plan.hero[1], c.p[2] - plan.hero[2]));
+        c.still = Math.min(c.still, apart);
         c.bytes = face(i, u, s);
         list.push(c);
       }

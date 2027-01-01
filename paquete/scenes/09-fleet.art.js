@@ -160,7 +160,7 @@ void main() {
   float edge = a.x + a.y + a.z - max(a.x, max(a.y, a.z)) - min(a.x, min(a.y, a.z));
   float line = smoothstep(0.08, 0.0, abs(edge - 0.86));
   vec3 col = vec3(0.004, 0.020, 0.032) + ${CYAN} * (line * 0.20 + smoothstep(0.6, 1.0, edge) * 0.06 + vState.y * 0.015);
-  gl_FragColor = vec4(mix(col, vec3(0.030, 0.010, 0.002) + vec3(0.30, 0.10, 0.0) * line, vState.w) * (0.3 + 0.7 * vState.z), 0.25 + 0.45 * vState.z);
+  gl_FragColor = vec4(mix(col, vec3(0.030, 0.010, 0.002) + vec3(0.30, 0.10, 0.0) * line, vState.w) * (0.15 + 0.85 * vState.z), 0.12 + 0.58 * vState.z);
 }`;
 
 // near wall: what glass gives back
@@ -184,7 +184,7 @@ void main() {
   col += tint * vState.y * bevel * 0.20;
   col = mix(col, vec3(1.0, 0.36, 0.03) * (bevel * 0.42 + fres * 0.18 + 0.012) + glint * bevel * 0.3, vState.w);
   // its edges too are softer while it flies
-  gl_FragColor = vec4(col * uGain * (0.3 + 0.7 * vState.z), 1.0);
+  gl_FragColor = vec4(col * uGain * (0.14 + 0.86 * vState.z), 1.0);
 }`;
 
 // ---------- the bytes inside them ----------
