@@ -13,7 +13,7 @@ const LAMP_Y = 3.95;
 const COMMON = /* glsl */`
 #define GATE ${f(GATE_Z)}
 #define WATER ${f(WATER)}
-uniform float uTime, uPresence, uLampI, uDusk, uWarm, uBuild;
+uniform float uTime, uPresence, uLampI, uDusk, uWarm, uBuild, uPass;
 uniform vec3 uCube, uLamp;
 const vec3 SUN_DIR = normalize(vec3(-0.11, 0.035, -1.0));
 const vec3 SUN = vec3(1.0, 0.45, 0.13);
@@ -192,6 +192,8 @@ void main() {
   col += base * CYAN * max(dot(n, normalize(d)), 0.0) * 7.0 / (1.0 + dot(d, d) * 0.3);
   col += base * GOLD * welcome(p) * 2.2;
   col *= uShade;
+  // stone sweeping past close to the lens stays dim: lit, it would flicker
+  col *= 1.0 - 0.7 * uPass * (1.0 - smoothstep(5.0, 20.0, distance(cameraPosition, vWorld)));
   // the bridge is laid stone by stone, from the water up, as the river forms
   float order = clamp((p.y - WATER) / (${f(ARCH.top)} - WATER), 0.0, 1.0) * 0.76 + hash(floor(cell) + 7.0) * 0.24;
   float laid = uBuild * 1.1 - order;
@@ -488,6 +490,7 @@ void main() {
   col = haze(col, vWorld, 0.009);
   // paper rushing past close to the lens stays dim, for the same reason
   col *= 1.0 - uTall * smoothstep(0.0, 0.2, uOut) * (0.08 + 0.42 * (1.0 - smoothstep(6.0, 30.0, dist)));
+  col *= 1.0 - (1.0 - uTall) * 0.35 * smoothstep(0.0, 0.2, uOut) * (1.0 - smoothstep(5.0, 18.0, dist));
 
   if (vUnit > 0.0) {
     // as the next world draws its boxes, so that the hand-over shows no seam
@@ -518,7 +521,7 @@ export function createArt(THREE, { set, home }) {
   };
   const shared = {
     uTime: { value: 0 }, uPresence: { value: 0 }, uLampI: { value: 1 }, uCube: { value: new THREE.Vector3() },
-    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 }, uWarm: { value: 0 }, uBuild: { value: 1 },
+    uLamp: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uDusk: { value: 0 }, uWarm: { value: 0 }, uBuild: { value: 1 }, uPass: { value: 0 },
   };
   const over = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   const material = (vertexShader, fragmentShader, uniforms = {}, extra = {}) =>
@@ -715,6 +718,7 @@ export function createArt(THREE, { set, home }) {
       sky.visible = water.visible = s.presence > 0;
       shared.uWarm.value = s.warm;
       shared.uBuild.value = s.build;
+      shared.uPass.value = smooth(12.8, 13.8, s.u);
       door.visible = s.warm > 0.001;
       // the bridge is built as the river forms, and is left behind
       bridge.visible = s.build > 0 && s.u < 16.4;

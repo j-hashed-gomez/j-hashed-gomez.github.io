@@ -52,8 +52,9 @@ export function ride(u, plan, calm = false) {
     y += Math.sin(span(u, T451, T451 + 0.7) * Math.PI) * (calm ? 0.25 : 0.9);
     for (const refused of early) {
       const k = span(u, refused - 0.6, refused + 0.55);
-      z = lerp(z, AT_GATE, Math.sin(k * Math.PI));
-      x *= 1 - Math.sin(k * Math.PI);
+      // half way to the shutter and back
+      z = lerp(z, AT_GATE, 0.55 * Math.sin(k * Math.PI));
+      x *= 1 - 0.55 * Math.sin(k * Math.PI);
     }
   } else {
     z = lerp(-2.4, AT_GATE, io(span(u, retry, retry + 0.9)));
