@@ -123,8 +123,8 @@ export default function createScene(ctx) {
     if (!tall) {
       // it moves across as the camera settles: sooner after an early choice, so that it is still
       // when the city comes back, and never with a step at the moment of the press
-      const across = clamp(s.jump, 6.8, 8.6);
-      const over = smooth(across, across + 1.6, u);
+      const across = clamp(s.jump, 6.8, 8.3);
+      const over = smooth(across, across + 2.4, u);
       const aside = -8.4 * clamp((camera.aspect - 0.85) / 0.55) * over;
       // a window too low for the card leaves less room still: lower and further right
       const cramped = clamp((320 - innerHeight) / 120) * over;
