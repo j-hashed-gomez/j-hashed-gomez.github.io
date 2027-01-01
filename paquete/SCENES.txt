@@ -132,8 +132,10 @@ What stage 8 receives from stage 7 (the image layers become the city)
   into the stage (t 127.18-127.52) and hides the shared matter at 127.55. Its sky and wet ground
   fade in from t 124.4 to 127.0, and its camera takes over from the shared path from t 124.5.
   Stage 7 brings the blocks itself and keeps the shared matter hidden (matter:false): its layers
-  come apart from t 122.65 and fly to exactly those boxes (from the same layout, a hair inside
-  them), lit with the same windows as stage 8 paints; all stand before 127.0, they are drawn
+  come apart from t 122.65 into blocks that fly to exactly those boxes (from the same layout, a
+  hair inside them): the trio's floors are set down one on another, the other blocks rise in
+  three storeys, each falling on the last (a second draw of the same instances). Once landed
+  they are lit with the same windows as stage 8 paints; all stand before 127.0, they are drawn
   until stage 8's city has covered them, and gone at 127.6. If stage 8 changes where or how big
   its blocks are (buildings, blocks, trio) stage 7 follows by itself; if it changes how a
   facade is lit (CITY_FRAG), copy the change to facade() in scenes/07-openshift.art.js.

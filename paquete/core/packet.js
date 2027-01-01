@@ -142,11 +142,12 @@ export function packetAt(stage, decisions = {}) {
     es: `TTL ${ttl} · puerto ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
     en: `TTL ${ttl} · port ${dport}${vlan === null ? '' : ` · VLAN ${vlan}`}`,
   });
-  // the layers the visitor placed, in the order tried: no header carries it, the record does
-  if (stage === 6 && decisions.place) return { ...packet, image: { picks: accepted(decisions.place) } };
+  // the layers the visitor placed, in the order tried: no header carries it, the record does,
+  // from the stage that takes them to the end of the journey
+  const image = stage >= 6 && decisions.place ? { picks: accepted(decisions.place) } : null;
   // the answer at the end keeps the whole journey: what each era recorded, together
-  if (stage === 9) return { ...packet, record: journeyRecord(decisions) };
-  return record ? { ...packet, record } : packet;
+  const kept = stage === 9 ? journeyRecord(decisions) : record;
+  return { ...packet, ...(kept && { record: kept }), ...(image && { image }) };
 }
 
 // What the visitor chose along the way (null: left to happen by itself).

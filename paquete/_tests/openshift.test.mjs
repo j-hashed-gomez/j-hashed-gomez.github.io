@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   LAYERS, IMAGE_DIGEST, sha256, manifest, schedule, picksOf, landings, runsAt, free, needAt, pose, station, failure,
-  held, accepted, AUTO_FIRST, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE,
+  held, accepted, AUTO_FIRST, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE, GRACE,
 } from '../scenes/07-openshift.plan.js';
 import { buildPieces, cityTargets, GONE } from '../scenes/07-openshift.js';
 import { buildings, blocks, trio } from '../scenes/08-city.layout.js';
@@ -45,7 +45,7 @@ test('whatever is picked, and whenever, nobody can lose', () => {
       .sort((a, b) => a.at - b.at);
     const events = schedule(picks);
     assert.deepEqual(seated(events), [1, 2, 3, 4, 5]);
-    for (const e of events) assert.ok(e.at <= LAST + 1e-9, `sets off at ${e.at}`);
+    for (const e of events) assert.ok(e.at <= LAST + GRACE + 1e-9, `sets off at ${e.at}`);
     for (let i = 1; i < events.length; i++) assert.ok(events[i].at >= events[i - 1].at + (events[i - 1].ok ? 0.4 : EJECT) - 1e-9);
     assert.ok(runsAt(events) < LEAVE - 0.9, `runs at ${runsAt(events)}`);
   }
@@ -73,6 +73,8 @@ test('the visitor\'s order is read from the URL and recorded in the packet', () 
   const decision = { value: 212, at: 5.8, tries: [3, 5.2, 5.8] };
   assert.deepEqual(packetAt(6, { place: decision }).image, { picks: [2, 1, 2] });
   assert.equal(packetAt(6).image, undefined);
+  for (const stage of [7, 8, 9]) assert.deepEqual(packetAt(stage, { place: decision }).image, { picks: [2, 1, 2] }, `stage ${stage + 1}`);
+  assert.equal(packetAt(5, { place: decision }).image, undefined);
   assert.deepEqual(packetAt(6, { place: decision }).bytes, packetAt(6).bytes);
 });
 
@@ -169,4 +171,22 @@ test('every wrong pick fails as the real tool would', () => {
 // the order can be read from the shapes
 test('each layer is narrower than the one it sits on', () => {
   for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].outer < LAYERS[i - 1].outer - 0.25);
+});
+
+// N3: a correcting tap must have time
+test('after a wrong layer nothing leaves by itself for a second', () => {
+  for (let at = CUE_FROM; at <= LAST; at += 0.05) {
+    const events = schedule([{ id: 5, at }]);
+    const wrong = events.find((e) => !e.ok);
+    if (!wrong) continue;
+    const next = events[events.indexOf(wrong) + 1];
+    assert.ok(next.at >= wrong.at + EJECT + 1, `jam at ${at.toFixed(2)}, next at ${next.at.toFixed(2)}`);
+    assert.ok(next.at <= LAST + GRACE);
+    assert.ok(runsAt(events) < LEAVE - 0.9, `jam at ${at.toFixed(2)}: READY must still be seen`);
+  }
+});
+
+test('a second wrong layer after a jam is still tried', () => {
+  const events = schedule([{ id: 4, at: 3 }, { id: 5, at: 5.4 }]);
+  assert.deepEqual(events.filter((e) => !e.ok).map((e) => e.id), [4, 5]);
 });

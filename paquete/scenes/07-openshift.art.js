@@ -347,7 +347,7 @@ function engraving(THREE) {
     write(text, dark) {
       const g = canvas.getContext('2d');
       g.clearRect(0, 0, 1024, 96);
-      g.font = '700 ' + (dark ? 76 : 58) + 'px ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace';
+      g.font = '700 ' + (dark ? 86 : 58) + 'px ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       // cut into the metal: a shadowed side and a lit lip
@@ -411,7 +411,7 @@ uniform float uScaleAt[5], uGone[5];
 varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
 varying vec2 vUv;
-varying float vPx, vCity, vSolid, vLit, vHalf, vCap;
+varying float vPx, vCity, vSolid, vLit, vHalf, vHit, vBlock;
 vec3 yawed(vec3 v, float a) { return vec3(cos(a) * v.x + sin(a) * v.z, v.y, cos(a) * v.z - sin(a) * v.x); }
 vec3 metalOf(int l) { return l == 0 ? vec3(0.09, 0.06, 0.065) : l == 1 ? vec3(0.2, 0.18, 0.185) : l == 2 ? vec3(0.22, 0.115, 0.04) : l == 3 ? vec3(0.26, 0.012, 0.018) : vec3(0.4, 0.34, 0.3); }
 void main() {
@@ -421,7 +421,8 @@ void main() {
   vCity = 0.0;
   vSolid = 0.0;
   vLit = 0.0;
-  vCap = 10.0;
+  vHit = 0.0;
+  vBlock = 0.0;
   if (uU < ${(LEAVE - 1).toFixed(2)}) {
     int l = int(aInfo.x);
     // the frames, turning as the shared matter does, each closes in as one square
@@ -447,37 +448,79 @@ void main() {
     // lit as plates of metal, face and all, not only along their edges
     c.rgb *= 1.0 + 0.9 * shut * (1.0 - e);
   } else {
-    // each layer comes apart into thick blocks that fly to their building, and the building
-    // grows out of them while others are still on their way
+    // each layer comes apart into thick blocks that fly to their building. A tower's floors
+    // are set down one on another, lowest first; the other buildings rise a storey at a time,
+    // each storey falling on the one before
     int l = int(aDrop.w);
     float go = aCityI.z;
-    float k = clamp((uU - go) / mix(1.2, 1.7, uCalm), 0.0, 1.0);
+    float tower = step(0.5, aCityI.y);
+    float fly = mix(1.1, 1.3, uCalm);
+    float k = clamp((uU - go) / fly, 0.0, 1.0);
     float e = k * k * (3.0 - 2.0 * k);
-    float r = clamp((uU - go - mix(0.8, 1.2, uCalm)) / mix(0.9, 1.2, uCalm), 0.0, 1.0);
-    float up = r * r * (3.0 - 2.0 * r);
     vec3 from = uFrom[l] + aDrop.xyz;
     float floor_ = uGround;
-    float low = mix(floor_, aCity.y - aCityS.y * 0.5, up);
-    float high = mix(floor_ + 0.5, aCity.y + aCityS.y * 0.5, up);
-    p = mix(from, vec3(aCity.x, floor_ + 0.25, aCity.z), e);
-    p.y += sin(3.14159265 * e) * mix(5.0, 1.5, uCalm);
-    s = mix(aPlate, vec3(aCityS.x, 0.5, aCityS.z), e);
-    if (r > 0.0) { p.y = (low + high) * 0.5; s.y = high - low; }
+    float foot = aCity.y - aCityS.y * 0.5;
+    float storey = aCityS.y / 3.0;
+    // on its way to just over its place
+    vec3 over = vec3(aCity.x, mix(floor_ + 0.5, aCity.y + 2.4, tower), aCity.z);
+    p = mix(from, over, e);
+    p.y += sin(3.14159265 * e) * mix(4.0, 1.5, uCalm);
+    s = mix(aPlate, vec3(aCityS.x, mix(min(storey, 0.9), aCityS.y, tower), aCityS.z), e);
+    float t = uU - go - fly;
+    if (tower > 0.5) {
+      // down onto the floor below, gathering speed
+      float q = clamp(t / mix(0.4, 0.7, uCalm), 0.0, 1.0);
+      if (k >= 1.0) p.y = mix(aCity.y + 2.4, aCity.y, q * q);
+      float since = t - mix(0.4, 0.7, uCalm);
+      if (since > 0.0) {
+        vHit = exp(-since * 5.0) * (1.0 - uCalm);
+        p.y -= 0.07 * sin(min(since / 0.22, 1.0) * 3.14159265) * (1.0 - uCalm);
+      }
+      vLit = smoothstep(0.0, 0.5, since);
+      vCity = smoothstep(0.0, 0.45, since);
+    } else if (k >= 1.0) {
+      float each = 0.38;
+      float n = clamp(floor(t / each), 0.0, 3.0);
+      float high = max(n * storey, min(0.5, aCityS.y));
+      float since = t - n * each;
+      if (n >= 1.0 && n < 3.0) vHit = exp(-since * 6.0) * (1.0 - uCalm);
+      if (n >= 3.0) vHit = exp(-(t - 3.0 * each) * 5.0) * (1.0 - uCalm);
+      high *= 1.0 - 0.1 * vHit * sin(min(since / 0.2, 1.0) * 3.14159265);
+      s = vec3(aCityS.x, high, aCityS.z);
+      p = vec3(aCity.x, foot + high * 0.5, aCity.z);
+      vLit = smoothstep(0.0, 2.6 * each, t);
+      vCity = smoothstep(0.0, 1.2 * each, t);
+#ifdef CAP
+      // the storey on its way down
+      float q = fract(clamp(t / each, 0.0, 2.999));
+      float base = min(floor(max(t, 0.0) / each), 2.0) * storey;
+      if (t >= 0.0 && t < 3.0 * each) {
+        s = vec3(aCityS.x - 0.04, storey * 0.96, aCityS.z - 0.04);
+        p = vec3(aCity.x, foot + base + storey * 0.5 + 2.6 * (1.0 - q * q), aCity.z);
+        vHit = 0.0;
+        vCity = smoothstep(0.0, 1.0, q) * 0.7;
+      } else s = vec3(0.0);
+#endif
+    }
+#ifdef CAP
+    if (tower > 0.5 || k < 1.0) s = vec3(0.0);
+#endif
     // wide of the packet on the way
     vec3 d = p - uHome;
     float near = length(d);
     p += d / max(near, 0.001) * max(3.4 - near, 0.0) * sin(k * 3.14159265);
-    vCity = smoothstep(0.55, 1.0, k);
-    vCap = mix(0.45, 0.062, smoothstep(0.0, 0.22, uU - uGone[l]));
-    vLit = up;
     s -= 0.03 * vCity;
     s *= step(0.001, aCityS.x) * step(uGone[l], uU);
-    // a block takes the colour of its layer and cools to concrete as it lands
+    // a block keeps the colour of its layer until it is part of a building
     c = vec4(metalOf(l), 0.0);
     vSolid = 1.0;
+    vBlock = 1.0;
     // a block about to fill the lens steps back
     s *= mix(1.0, smoothstep(1.5, 7.0, distance(p, cameraPosition)), sin(k * 3.14159265));
   }
+#ifdef CAP
+  if (uU < ${(LEAVE - 1).toFixed(2)}) s = vec3(0.0);
+#endif
   vPx = 100.0;
   if (s.x > 0.0) {
     float away = distance(p, cameraPosition);
@@ -512,7 +555,7 @@ uniform vec3 uKey, uRim, uFog, uPacket;
 varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
 varying vec2 vUv;
-varying float vPx, vCity, vSolid, vLit, vHalf, vCap;
+varying float vPx, vCity, vSolid, vLit, vHalf, vHit, vBlock;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), k = fract(p);
@@ -621,13 +664,42 @@ void main() {
   vec3 heavy = base * (0.35 + diff * 0.9) + studio(reflect(-v, n), 0.45) * (0.045 + base * 0.5) + base * edge * 0.3;
   col = mix(col, heavy * 0.85, vSolid);
   col = mix(col, uFog, 1.0 - exp(-pow(dist * uDensity, 1.6)));
-  // in flight they keep their colour but not their glare: hundreds of bright blocks crossing
-  // the frame would flash
-  // (scaled by the colour's own brightest face, so that the sides stay darker than the tops)
-  vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-  col *= min(1.0, vCap / max(dot(base, luma) * 1.15, 0.001));
-  col *= min(1.0, vCap * 1.08 / max(dot(col, luma), 0.001));
+  if (vBlock > 0.5 && vCity < 1.0) {
+    // a piece of the layer it was, with its machining: a lit lip round every face, a sunk
+    // panel, rows of small windows on the sides, grooves and studs on top, grain all over
+    bool top = abs(n.y) > 0.6;
+    vec3 at = vLocal * vSize;
+    vec2 q = top ? at.xz : vec2(abs(n.x) > abs(n.z) ? at.z : at.x, at.y);
+    vec2 half_ = (top ? vSize.xz : vec2(abs(n.x) > abs(n.z) ? vSize.z : vSize.x, vSize.y)) * 0.5;
+    vec2 edge_ = half_ - abs(q);
+    float rim = min(edge_.x, edge_.y);
+    float lip = 1.0 - smoothstep(0.035, 0.035 + w, rim);
+    float sunk = smoothstep(0.11, 0.11 + w, rim);
+    float light_ = 0.42 + 0.9 * diff + (top ? 0.16 : 0.0);
+    float grain = noise(q * 9.0 + vCityI.x * 40.0) * 0.6 + noise(q * 31.0) * 0.4;
+    if (base.g > 0.3) base *= 0.62; // the lid's white, held back
+    vec3 metal = base * light_ * (0.82 + 0.36 * grain) + studio(reflect(-v, n), 0.35) * (0.03 + base * 0.35);
+    metal *= 1.0 - 0.34 * sunk;
+    metal += (base * 1.5 + vec3(0.05, 0.03, 0.025)) * lip * (0.5 + 0.8 * diff);
+    float near_ = 1.0 - smoothstep(0.05, 0.14, w);
+    if (top) {
+      float groove = 1.0 - smoothstep(0.018, 0.018 + w, abs(fract(q.x / 0.24) - 0.5) * 0.24);
+      metal *= 1.0 - 0.45 * groove * sunk * near_;
+      vec2 stud = abs(q) - (half_ - 0.17);
+      metal += vec3(0.16, 0.13, 0.11) * (1.0 - smoothstep(0.045, 0.045 + w, length(stud))) * near_;
+    } else {
+      vec2 cell = vec2(q.x / 0.22, (q.y + half_.y) / 0.25);
+      vec2 in_ = abs(fract(cell) - 0.5);
+      float win = (1.0 - smoothstep(0.22, 0.34, in_.x)) * (1.0 - smoothstep(0.18, 0.3, in_.y)) * sunk;
+      float on = step(0.52, hash(floor(cell) + vCityI.x * 91.0));
+      metal = mix(metal, vec3(0.012, 0.012, 0.02), win * near_);
+      metal += vec3(0.95, 0.6, 0.3) * win * on * near_ * 0.55;
+    }
+    col = mix(metal, uFog, 1.0 - exp(-pow(dist * uDensity, 1.6)));
+  }
   if (vCity > 0.0) col = mix(col, facade(n, v, grid, fw, flat_, mid, w), vCity);
+  // the blow of a storey landing: its foot glows and cools
+  col += vec3(1.0, 0.45, 0.16) * vHit * (1.0 - smoothstep(0.0, 0.34, (vLocal.y + 0.5) * vSize.y)) * 0.55;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -661,7 +733,7 @@ export function createArt(THREE, { pieces }) {
     if (layer.id === 5) {
       // on the lid it is read from above, along the front of the bezel, as wide as it goes
       plate.rotation.x = -Math.PI / 2;
-      plate.scale.set(1.2, 1.9, 1);
+      plate.scale.set(0.96, 2.1, 1); // between the jewels
       plate.position.set(0, h + 0.012, (layer.inner + layer.outer) / 2 + 0.08);
     } else {
       // on the front face, at the height that has room for it
@@ -679,7 +751,7 @@ export function createArt(THREE, { pieces }) {
   const wheels = [rim, balance].map((shape, i) => {
     const mesh = new THREE.Mesh(geometryOf(shape), solid(0.2));
     mesh.position.y = seat + i * 0.02;
-    mesh.scale.set(0.76, 1, 0.76); // inside the shaft, which the packet leaves it room in
+    mesh.scale.set(0.83, 1, 0.83); // it fills the shaft, round the packet
     layers[0].node.add(mesh);
     return mesh;
   });
@@ -717,16 +789,20 @@ export function createArt(THREE, { pieces }) {
       uDensity: { value: 0.012 }, uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     } }));
   matter.frustumCulled = false;
+  // the storeys that are still falling: the same instances, drawn once more
+  const storeys = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: PIECE_VERT, fragmentShader: PIECE_FRAG,
+    defines: { CAP: 1 }, uniforms: matter.material.uniforms }));
+  storeys.frustumCulled = false;
 
   let lang = null;
   return {
-    layers, wheels, bars, bench, matter,
+    layers, wheels, bars, bench, matter, storeys,
     write(next, names) {
       if (next === lang) return;
       lang = next;
       layers.forEach((l, i) => {
         const digest = LAYERS[i].digest.slice(0, 12);
-        l.text.write(i === 4 ? `sha256:${IMAGE_DIGEST.slice(0, 20)}` : `${names[i].toUpperCase()}  ${digest}`, i === 4);
+        l.text.write(i === 4 ? `sha256:${IMAGE_DIGEST.slice(0, 12)}` : `${names[i].toUpperCase()}  ${digest}`, i === 4);
       });
     },
     dispose() { layers.forEach((l) => l.text.texture.dispose()); },

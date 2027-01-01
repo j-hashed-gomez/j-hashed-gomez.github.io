@@ -81,9 +81,11 @@ export function failure(picked, needed) {
       ? { state: 'CreateContainerError', text: 'Error: no command specified' }
       : { state: 'CrashLoopBackOff', text: 'Last State: Terminated · Reason: Completed · Exit Code: 0' };
   }
-  return { state: 'CrashLoopBackOff', text: needed <= 2
-    ? 'exec: "python3": executable file not found in $PATH'
-    : "python3: can't open file '/app/server.py': [Errno 2] No such file or directory" };
+  // with no python3 the runtime cannot even create the container; with it, and no script,
+  // the process starts, fails and is started again
+  return needed <= 2
+    ? { state: 'CreateContainerError', text: 'container create failed: exec: "python3": executable file not found in $PATH' }
+    : { state: 'CrashLoopBackOff', text: "python3: can't open file '/app/server.py': [Errno 2] No such file or directory" };
 }
 
 // ---------- time (seconds into the stage) ----------
@@ -95,7 +97,8 @@ export const AUTO_FIRST = 4.3; // left alone, the first layer goes down here
 export const AUTO_STEP = 1.05;
 export const FLIGHT = 0.82; // one layer, from where it waits to its seat
 export const EJECT = 2.15; // a wrong one: there, jammed, and back
-export const LAST = 9.2; // no layer sets off later than this
+export const LAST = 9.2; // no layer sets off later than this (a late jam's grace aside)
+export const GRACE = 1.1; // after a wrong one is back, before the next leaves by itself
 export const LEAVE = 12.5; // the finished image is cut into floor plates
 export const SWAP = 17.6; // the next stage stands alone
 
@@ -133,11 +136,12 @@ export function schedule(picks = []) {
   let busy = 0; // when the next may set off by itself
   let ready = 0; // and by hand: the visitor need not wait for one to land
   let auto = AUTO_FIRST;
+  let grace = 0; // nothing leaves by itself before this
   let next = 0;
   while (placed < 5) {
     const need = placed + 1;
     const deadline = LAST - (4 - placed) * 0.85;
-    const due = Math.min(auto, Math.max(deadline, busy));
+    const due = Math.max(grace, Math.min(auto, Math.max(deadline, busy)));
     const pick = picks[next];
     if (pick && pick.at < due && pick.at <= LAST) {
       next++;
@@ -148,7 +152,7 @@ export function schedule(picks = []) {
       if (!ok && pick.at > LAST - (4 - placed) * HURRY - EJECT) continue;
       events.push({ id: pick.id, at: pick.at, ok, need, by: 'visitor' });
       if (ok) { placed++; busy = pick.at + gap(pick.at, 5 - placed); ready = pick.at + HURRY; auto = pick.at + FLIGHT + 1.7; }
-      else { ready = busy = pick.at + EJECT; auto = busy + 0.1; }
+      else { ready = busy = pick.at + EJECT; grace = auto = busy + GRACE; }
     } else {
       events.push({ id: need, at: due, ok: true, need, by: 'auto' });
       placed++;
@@ -175,13 +179,13 @@ export const needAt = (events, u) => Math.min(5, events.filter((e) => e.ok && e.
 // Where each one waits: never in the order they go in.
 const ORDER_WIDE = [3, 4, 5, 1, 2];
 const ORDER_TALL = [4, 1, 5, 2, 3];
-const WIDE = [[-7.2, 2.5, -1], [-7.2, -1.8, 0.8], [7.2, 4.1, -2], [7.2, 0.9, -0.4], [7.2, -2.3, 1]];
-const TALL = [[-2.65, 3.1, 0.6], [2.65, 4.6, 0], [-2.65, 6.9, -0.8], [2.65, 8.4, -1.4], [0, 11, -2]];
+const WIDE = [[-6.6, 3, -1], [-6.6, -1.5, 0.6], [6.4, 4.7, -2], [6.4, 2.1, -1], [6.2, -1.5, 0]];
+const TALL = [[-2.25, 3.5, 0.4], [1.4, 5.1, -0.4], [-2.2, 6.9, -0.8], [1.7, 8.5, -1.4], [-0.4, 10.1, -2]];
 
 export function station(id, tall) {
   const i = (tall ? ORDER_TALL : ORDER_WIDE).indexOf(id);
   const [x, y, z] = (tall ? TALL : WIDE)[i];
-  return { x, y, z, scale: tall ? 0.6 : 0.8 };
+  return { x, y, z, scale: tall ? 0.7 : 0.94 };
 }
 
 const bez = (a, b, c, k) => lerp(lerp(a, b, k), lerp(b, c, k), k);

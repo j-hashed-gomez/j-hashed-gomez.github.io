@@ -10,7 +10,7 @@ import {
   LAYERS, IMAGE_DIGEST, TAKE, SOLID, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE, SWAP,
   schedule, picksOf, held, landings, runsAt, free, needAt, pose, station, failure,
 } from './07-openshift.plan.js';
-import { buildings, blocks, trio, GROUND, FLOOR } from './08-city.layout.js';
+import { buildings, blocks, trio, GROUND, FLOOR, TRIO_Z } from './08-city.layout.js';
 import { OUT, IN, STAGES } from '../core/timeline.js';
 import { CARRY } from './06-monolith.layout.js';
 import { WORLDS, LOOKS } from './worlds.js';
@@ -20,8 +20,8 @@ import { createSound } from './07-openshift.sound.js';
 const look = { bg: '040203', haze: '17070b', key: 'fff1e6', rim: 'ff7a66', accent: 'ff5a4a', density: 0.012 };
 
 const TEXT = {
-  es: { place: (n, d) => `Colocar la capa ${n}, ${d}`, running: 'Running · READY 1/1', image: 'imagen' },
-  en: { place: (n, d) => `Place the ${n} layer, ${d}`, running: 'Running · READY 1/1', image: 'image' },
+  es: { place: (n, d) => `Colocar la capa ${n}, ${d}`, running: 'Running · READY 1/1' },
+  en: { place: (n, d) => `Place the ${n} layer, ${d}`, running: 'Running · READY 1/1' },
 };
 
 // a blow is felt as one dip and back: anything that rings would flicker on so many edges
@@ -68,6 +68,7 @@ export function cityTargets(portrait) {
 
 const SPREAD = 1.5; // seconds between the first block leaving and the last
 const FIRST = LEAVE + 0.15;
+const FLOOR_STEP = 0.12; // between one floor of a tower and the next
 // the top layer comes apart first
 export const GONE = [4, 3, 2, 1, 0].map((n) => FIRST + (n / 5) * SPREAD);
 
@@ -121,7 +122,10 @@ export function buildPieces(ctx, portrait = false) {
     const chunk = chunks[l][taken[l]++ % chunks[l].length];
     out.aCity.set([next[0] + t.x, next[1] + t.y, next[2] + t.z], k * 3);
     out.aCityS.set([t.w, t.h, t.d], k * 3);
-    out.aCityI.set([t.seed, t.tower, Math.max(GONE[l], FIRST + (k / targets.length) * SPREAD + r() * 0.08)], k * 3);
+    const wait = r() * 0.08;
+    const level = t.tower ? Math.round((t.y - GROUND) / FLOOR - 0.5) : 0;
+    const go = t.tower ? FIRST + level * FLOOR_STEP : Math.max(GONE[l], FIRST + (k / targets.length) * SPREAD + wait);
+    out.aCityI.set([t.seed, t.tower, Math.max(GONE[l], go)], k * 3);
     out.aDrop.set([...chunk.p, l], k * 4);
     out.aPlate.set(chunk.s, k * 3);
   });
@@ -170,10 +174,12 @@ export default function createScene(ctx) {
       + '#ship7 code{font:500 11px var(--mono,monospace);color:#d9a9a0}'
       + '#ship7 p{position:absolute;left:0;top:0;margin:0;width:max-content;max-width:min(360px,calc(100vw - 20px));'
       + 'text-align:left;padding:6px 12px;border-left:3px solid #ff3b30;background:rgba(14,3,5,.9);font-size:12.5px;overflow-wrap:anywhere}'
-      + '#ship7 p b{display:block;color:#ff8a7a}#ship7 p.ok{border-color:#ffd9b0}#ship7 p.ok b{color:#ffe2c4;font-size:15px}'
-      + '#ship7 p.ok span{display:block;font-size:17px;margin-top:2px;color:#fff4ea}'
-      + '@media (max-width:520px){#ship7 .tag{min-height:34px;padding:2px 4px;font-size:10px}#ship7 code{font-size:9px}#ship7 p.ok span{font-size:13px}}'
-      + '@media (max-height:520px){#ship7 .tag{min-height:30px;padding:1px 6px;font-size:10.5px}#ship7 code{font-size:9.5px}#ship7 p{font-size:11px;padding:3px 10px}#ship7 p.ok span{font-size:13px}}'
+      + '#ship7 p b{display:block;color:#ff8a7a}'
+      + '#ship7 p.ok{border-color:#ffd9b0;padding:10px 18px;border-left-width:4px;max-width:calc(100vw - 20px)}'
+      + '#ship7 p.ok b{color:#ffe2c4;font-size:clamp(20px,2.3vw,32px)}'
+      + '#ship7 p.ok span{display:block;font-size:clamp(19px,2.2vw,30px);margin-top:4px;color:#fff4ea;white-space:nowrap}'
+      + '@media (max-width:520px){#ship7 .tag{min-height:34px;padding:2px 4px;font-size:10px}#ship7 code{font-size:9px}#ship7 p.ok{text-align:center}}'
+      + '@media (max-height:520px){#ship7 .tag{min-height:30px;padding:1px 6px;font-size:10.5px}#ship7 code{font-size:9.5px}#ship7 p{font-size:11px;padding:3px 10px}#ship7 p.ok{padding:5px 12px}#ship7 p.ok b{font-size:17px}#ship7 p.ok span{font-size:16px}}'
       + '@media (max-height:420px){#ship7 button .tag{flex-direction:row;gap:7px;min-height:24px;padding:3px 6px}}'
       + '</style>';
     const buttons = LAYERS.map((layer) => {
@@ -294,10 +300,18 @@ export default function createScene(ctx) {
       box(x - dom.status.offsetWidth / 2, y + 6);
     } else if (on && u > run + 0.4 && u < LEAVE) {
       say(head, TEXT[lang].running);
-      say(body, `${TEXT[lang].image} sha256:${IMAGE_DIGEST.slice(0, 20)}`);
+      say(body, `sha256:${IMAGE_DIGEST.slice(0, 12)}`);
       show(dom.status, smooth(run + 0.4, run + 0.8, u) * (1 - smooth(LEAVE - 0.3, LEAVE, u)));
       const head_ = parseFloat(document.documentElement.style.getPropertyValue('--head')) || 64;
-      box(innerWidth > innerHeight ? 14 : (innerWidth - dom.status.offsetWidth) / 2, head_ + 4);
+      const w = dom.status.offsetWidth, h = dom.status.offsetHeight;
+      if (innerWidth > innerHeight && lastCamera) {
+        // beside the image: level with its upper half, just off the lid's left edge
+        const lid = LAYERS[4];
+        const corners = [-1, 1].flatMap((i) => [-1, 1].map((k) => onScreen(i * lid.outer, lid.y1, k * lid.outer)));
+        const left = Math.min(...corners.map((c) => c[0]));
+        const middle = onScreen(0, lid.y1, 0)[1];
+        box(left - w - 18, Math.max(head_ + 4, middle - h));
+      } else box((innerWidth - w) / 2, head_ + 10);
     } else show(dom.status, 0);
   }
 
@@ -313,19 +327,24 @@ export default function createScene(ctx) {
     const top = smooth(run - 4.2, run - 0.9, u);
     let az = lerp(0.24, -0.14, n / 5);
     let el = lerp(0.29, narrow ? 0.7 : 0.62, n / 5);
-    let dist = narrow ? lerp(27, 22, inward) : lerp(21.5, 17, inward);
-    let ay = narrow ? lerp(3.4, -0.2, inward) : lerp(0.35, -0.6, inward);
+    let dist = narrow ? lerp(23.5, 23.8, inward) : lerp(19.5, 17, inward);
+    let ay = narrow ? lerp(4.2 + 1.4 * smooth(0.4, 2.2, n), 1.9, inward) : lerp(0.7, -0.6, inward);
     if (calm) az *= 0.4;
     // the waiting layers stand either side: squarer and very long screens need more distance
     if (!narrow) dist *= camera.aspect < 1.6 ? 1.6 / camera.aspect : camera.aspect > 1.95 ? 1.12 : 1;
+    // held sideways there is little height: a step back while they wait
+    if (!narrow && typeof innerHeight === 'number' && innerHeight <= 520) dist *= 1 + 0.1 * (1 - inward);
     // the image whole: square on, from above, and very slowly turning
     az = lerp(az, calm ? 0 : Math.max(0, u - run - 0.8) * 0.01, top);
     el = lerp(el, narrow ? 1.12 : 1.18, top);
     dist = lerp(dist, narrow ? 25 : 17.8, top);
     ay = lerp(ay, -0.7, top);
-    // it has closed: a breath, and then in, to where the digest can be read
-    const push = smooth(run + 0.35, run + 2.3, u);
-    dist = lerp(dist, narrow ? 20 : 13.8, calm ? push * 0.4 : push);
+    // it has closed: everything holds for a breath, and then in, close over the digest and the
+    // movement
+    const push = smooth(run + 0.45, run + 2.2, u);
+    dist = lerp(dist, narrow ? 17.5 : 12.2, calm ? push * 0.4 : push);
+    // (the whole image stays in frame: looking lower lifts it)
+    ay = lerp(ay, -1.9, calm ? 0 : push);
 
     const home = pointAt(stageCoord(frame.t)).map((v, k) => v - anchor[k]);
     const v = [
@@ -343,8 +362,11 @@ export default function createScene(ctx) {
     // leaving: close behind the blocks, looking down the way to where the city is rising
     const depart = smooth(LEAVE - 0.1, LEAVE + 2.4, u);
     if (depart > 0) {
-      const from = narrow ? [7, 10, 25] : [7, 6, 17];
-      const to = [...from.map((x, k) => home[k] + x), home[0] - 4, home[1] - 5, home[2] - 16, narrow ? 56 : 48];
+      // on the towers, as their floors are set down, with a longer lens
+      const from = narrow ? [6, 7, 18] : [5, 5, 12];
+      const next = ANCHORS[ctx.index + 1];
+      const to = [...from.map((x, k) => home[k] + x),
+        next[0] - anchor[0], next[1] - anchor[1] + GROUND + 2.5, next[2] - anchor[2] + TRIO_Z, narrow ? 46 : 31];
       to.forEach((x, k) => { v[k] = lerp(v[k], x, depart); });
     }
 
@@ -408,7 +430,7 @@ export default function createScene(ctx) {
       form = { in: received, out: received };
       art = createArt(THREE, { pieces: buildPieces(ctx, portrait) });
       art.write('en', LAYERS.map((l) => l.name.en));
-      group.add(art.bench, art.matter, ...art.bars, ...art.layers.map((l) => l.node));
+      group.add(art.bench, art.matter, art.storeys, ...art.bars, ...art.layers.map((l) => l.node));
       sound = createSound();
       buildDom();
     },
@@ -449,10 +471,11 @@ export default function createScene(ctx) {
       const down = [anchor[0], anchor[1] - 0.45, anchor[2]];
       const cube = rest.map((x, i) => lerp(x, down[i] - (i === 1 ? 0.1 * jolt : 0), sunk));
       const nudge = cube.map((x, i) => x - home[i]);
-      const small = lerp(1, 0.56, sunk);
+      // smaller still once it has closed, so that the movement shows all round it
+      const small = lerp(1, 0.56, sunk) * (1 - 0.36 * sunk * smooth(run + 0.3, run + 1.1, u));
 
       const solid = u >= SOLID && u < LEAVE + 1.8;
-      const live = smooth(run + 0.2, run + 1.2, u);
+      const live = smooth(run + 0.5, run + 1.4, u);
       // the band that says it runs: down the whole image once, then faintly now and then
       const again = u > run + 2.2 && u < LEAVE - 1 ? ((u - run - 2.2) % 1.8) / 1.8 : null;
       const sweep = again === null ? smooth(run, run + 1.15, u) : smooth(0, 0.62, again);
@@ -490,8 +513,7 @@ export default function createScene(ctx) {
           U.uRun.value = band;
           U.uLive.value = live;
           U.uCut.value = smooth(LEAVE - 0.5, LEAVE + 0.1, u);
-          // it goes dim before it comes apart: bright faces with blocks crossing them would flash
-          U.uDim.value = dim * (1 - 0.76 * smooth(LEAVE - 0.55, LEAVE + 0.15, u));
+          U.uDim.value = dim;
           U.uCube.value.fromArray(cube);
         }
         part.plate.material.opacity = i === 4 ? smooth(run + 0.15, run + 0.7, u) : p.seated ? 0.9 : 0.75;
@@ -500,7 +522,7 @@ export default function createScene(ctx) {
       });
 
       // the movement starts: the rim turns and the balance beats
-      const wound = Math.max(0, u - run - 0.25);
+      const wound = Math.max(0, u - run - 0.5);
       art.wheels[0].rotation.y = -0.17 * (wound - 0.5 * (1 - Math.exp(-2 * wound)));
       art.wheels[1].rotation.y = Math.sin(wound * (calm ? 1.6 : 3.4)) * 0.4 * smooth(0, 0.8, wound);
 
@@ -536,6 +558,7 @@ export default function createScene(ctx) {
 
       // the pieces: as they arrive, and again as they leave
       art.matter.visible = u >= TAKE && u < SWAP && (u < SOLID + 0.12 || u >= LEAVE);
+      art.storeys.visible = u >= LEAVE && u < SWAP;
       const M = art.matter.material.uniforms;
       M.uU.value = u;
       // stage 6 is still setting its frames down: where it has them, these are
