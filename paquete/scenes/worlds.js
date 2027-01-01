@@ -2,6 +2,7 @@
 // the camera looks towards -z from about 8 units away, so the space around that line stays clear.
 import { journeyPoint, ANCHORS } from '../core/path.js';
 import { packetAt } from '../core/packet.js';
+import { perimeter } from './05-atos.wall.js';
 
 const PI = Math.PI;
 const rgb = (hex, k = 1) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i, 2), 16) / 255, 2.2) * k);
@@ -128,48 +129,6 @@ function aisle(f) {
       f.add([x, y, z], [0.035, 0.035, 0.7], c, 0.55, [1, 0, 0, slope]);
     }
   });
-}
-
-function laser(f) {
-  const red = rgb('ff1f3a'), deep = rgb('8a0c1c'), r = f.rand;
-  // A curved wall behind the packet: uneven beams, so it has depth and rhythm.
-  for (let i = 0; i < 54; i++) {
-    const a = (i / 53 - 0.5) * 2.5;
-    const radius = 15 + (i % 3) * 1.1;
-    const x = Math.sin(a) * radius, z = 5 - Math.cos(a) * radius;
-    const top = 3 + r() * 6.5;
-    const bright = i % 7 === 3;
-    for (let k = 0; k < 24; k++) {
-      f.add([x, -7 + (k + 0.5) * ((top + 7) / 24), z], [bright ? 0.05 : 0.022, (top + 7) / 24, bright ? 0.05 : 0.022], bright ? red : deep, bright ? 1.3 : 0.7);
-    }
-    f.add([x, -7.1, z], [0.34, 0.2, 0.34], rgb('3a0c14'), 0.6);
-  }
-  // Two scanners fan their beams across the space behind it.
-  for (const side of [-1, 1]) {
-    const from = [side * 11, -7, -6];
-    for (let ray = 0; ray < 11; ray++) {
-      const to = [-side * (6 - ray * 1.5), 7.5 - ray * 0.25, -10];
-      const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-      const len = Math.hypot(...d);
-      const u = d.map((v) => v / len);
-      // turn the box's z axis onto the ray
-      const axis = [-u[1], u[0], 0];
-      const al = Math.hypot(axis[0], axis[1]) || 1;
-      const turn = [axis[0] / al, axis[1] / al, 0, Math.acos(u[2])];
-      for (let k = 0; k < 30; k++) {
-        const s = (k + 0.5) / 30;
-        f.add([from[0] + d[0] * s, from[1] + d[1] * s, from[2] + d[2] * s], [0.014, 0.014, len / 30], red, 0.85 * (1 - s * 0.6), turn);
-      }
-    }
-  }
-  // The reading ring that travels up and down over the packet.
-  for (let ring = 0; ring < 2; ring++) {
-    for (let k = 0; k < 150; k++) {
-      const a = (k / 150) * PI * 2;
-      const rad = 2.5 + ring * 0.55;
-      f.add([Math.sin(a) * rad, 0, Math.cos(a) * rad], [ring ? 0.05 : 0.11, 0.018, 0.018], red, ring ? 0.6 : 2.2, a);
-    }
-  }
 }
 
 function monolith(f) {
@@ -307,7 +266,7 @@ function line(f, ctx) {
 
 const builders = [
   ['tape', 'tape', tape], ['mainframe', 'blink', mainframe], ['river', 'river', river], ['aisle', 'blink', aisle],
-  ['laser', 'laser', laser], ['monolith', 'crack', monolith], ['layers', 'orbit', layers], ['city', 'windows', city],
+  ['laser', 'laser', perimeter], ['monolith', 'crack', monolith], ['layers', 'orbit', layers], ['city', 'windows', city],
   ['fleet', 'lanes', fleet], ['line', 'pulse', line],
 ];
 export const WORLDS = Object.fromEntries(builders.map(([name, motion, build], i) => [name, { motion, build, look: LOOKS[i] }]));

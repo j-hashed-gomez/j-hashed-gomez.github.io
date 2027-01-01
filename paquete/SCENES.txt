@@ -31,9 +31,11 @@ The object you return (all members optional)
                      (what it hands over); a scene may return the same form for both
   enter()            it has just come on screen
   update(frame)      draw the instant; may return { open: 0..1, unfold: 0..1, cube: [dx,dy,dz],
-                     matter: false, scale: 1 }: cube moves the protagonist from its place, scale
-                     shrinks it, matter:false hides the shared matter while the scene draws its
-                     own (also honoured while the scene is handing over to the next one)
+                     matter: false, scale: 1, squash: [width, height] }: cube moves the protagonist from its
+                     place, scale shrinks it, squash flattens it on screen, matter:false hides the
+                     shared matter while the scene draws its own (also honoured while the scene is
+                     handing over). A box that is identical in the two forms of a boundary stays
+                     where it is (core/matter.js)
   packet()           after update, optional: the packet in hand, if not packetAt(stage)
                      (a retransmission, say); same shape as packetAt
   leave()            off screen but still loaded: hide anything drawn outside group

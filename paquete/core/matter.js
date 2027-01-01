@@ -117,8 +117,8 @@ void main() {
     vec3 heart = B + vec3(0.0, 6.0, -24.0);
     W = heart + (pb - heart) * vec3(1.3, 1.0, 1.3) + vec3(0.0, 4.5, 0.0);
     Ws = sb * 0.86; Wq = qb;
-    // still warm from the beams, cooling into stone as they land
-    tint = mix(vec3(0.3, 0.06, 0.04), vec3(0.11, 0.14, 0.27), step(0.45, aSeed.w)); glow = 0.45;
+    // the beams have gone out: what flies in is stone already, heavy and unlit
+    tint = vec3(0.03, 0.037, 0.056) * (0.6 + aSeed.w * 0.9); glow = 0.2;
     order = clamp((pb.y - B.y + 9.0) / 31.0, 0.0, 1.0) * 0.85 + aSeed.y * 0.15; spread = 1.1;
   } else if (g == 5) {
     // stones flatten into wide sheets that settle above and below, then draw in
@@ -153,6 +153,9 @@ void main() {
     tint = mod(strand, 2.0) < 0.5 ? vec3(0.02, 0.8, 0.55) : vec3(0.28, 0.14, 1.0); glow = 0.8;
     order = aSeed.x; spread = 0.35;
   }
+
+  // what is already where it is going stays there, without passing through the shape between
+  if (distance(pa, pb) < 0.01 && distance(sa, sb) < 0.01) { W = pa; Ws = sa; Wq = qb; tint = ca.rgb; glow = ca.a; }
 
   float k = clamp(uMix * (1.0 + spread) - order * spread, 0.0, 1.0);
   // there, a hold in which the intermediate shape can be seen, and on
@@ -192,6 +195,8 @@ void main() {
     s *= mix(1.0, smoothstep(1.5, 8.0, distance(p, cameraPosition)), mid);
   }
   c.rgb *= 1.0 - mid * 0.35 * smoothstep(0.5, 1.0, dot(c.rgb, vec3(0.33)));
+  // beams that start to travel go dim first, and with less movement stay dimmer
+  if (uMotionA == 4) c *= 1.0 - (g < 0 ? 0.82 : 0.6) * smoothstep(0.0, 0.14, uMix) * (1.0 - smoothstep(0.8, 1.0, uMix));
   // the camera flies between the pieces here: near faces stay dim so they cannot strobe,
   // and their edges stay lit (see the fragment shader)
   float transit = smoothstep(0.0, 0.12, uMix) * (1.0 - smoothstep(0.88, 1.0, uMix));
