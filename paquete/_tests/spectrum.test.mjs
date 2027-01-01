@@ -7,8 +7,8 @@ import {
   CELLS, RED, CYAN, BLUE, YELLOW, AUTO, AUTO_LEVEL, LINE_STARTS, COMMAND, waveAt, HINT_FROM, METER_FROM, TEXT_BYTES, tapeMap, sweep, plan, stateAt,
 } from '../scenes/01-spectrum.tape.js';
 import { pieces, REEL_KIND } from '../scenes/01-spectrum.cabinets.js';
-import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK } from '../scenes/01-spectrum.art.js';
-import createScene, { composition, widen } from '../scenes/01-spectrum.js';
+import { tube, onTube, warp, loadedCode, emit, typed, drawMeter, INK, pixelAt, FLYING } from '../scenes/01-spectrum.art.js';
+import createScene, { composition, widen, SHOTS } from '../scenes/01-spectrum.js';
 import { pixels, hasGlyph } from '../scenes/01-spectrum.font.js';
 import { mixAt } from '../scenes/01-spectrum.sound.js';
 
@@ -212,5 +212,30 @@ test('the machine room stands one piece to a block, and has the drives of the ne
     assert.equal(list.length, 368);
     assert.equal(list.filter((m) => m.kind === REEL_KIND).length, 2 * 12);
     assert.deepEqual(list, pieces(portrait, 368));
+  }
+});
+
+test('the bytes of a good load leave from the rim of the screen and end on the walls', () => {
+  const screen = [0.2, 0.85, -6, 6.2];
+  for (const portrait of [false, true]) {
+    for (let i = 0; i < FLYING; i++) {
+      const [x, y, z] = pixelAt(i, 0, 0, screen, portrait);
+      // on the border, never over the picture
+      const out = Math.max(Math.abs(x - screen[0]) / (screen[3] * 0.5), Math.abs(y - screen[1]) / (screen[3] * 0.375));
+      assert.ok(Math.abs(out - 1.02) < 1e-9 && z > screen[2]);
+      const end = pixelAt(i, 0, 9, screen, portrait);
+      assert.ok(Math.hypot(end[0], end[1]) > 3 && end[2] > z);
+    }
+  }
+});
+
+test('with the screen up, packet, screen and control stand on one axis of a wide picture', () => {
+  for (const name of ['wide', 'low']) {
+    const { screen, cube, meter, size } = composition(SHOTS[name], 8);
+    // (each at its own depth: compared as seen from the eye)
+    const seen = (x, z) => (x - 0.5) / (10 - z);
+    assert.ok(Math.abs(seen(cube[0], cube[2]) - seen(meter[0], meter[2])) < 1e-9);
+    assert.ok(Math.abs(seen(cube[0], cube[2]) - seen(screen[0], screen[2])) < 0.01);
+    assert.ok(cube[1] > meter[1] && size < 1);
   }
 });

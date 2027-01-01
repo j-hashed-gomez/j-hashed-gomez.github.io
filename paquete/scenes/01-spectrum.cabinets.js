@@ -53,7 +53,7 @@ export function pieces(portrait, count) {
     for (let j = 0; j < 4; j++) out.push({ kind: BANK, at: place(m, 0, FLOOR + (j + 0.5) * m.h / 4, 0), size: [m.w, m.h / 4, m.d], yaw: m.yaw, face: [0, j / 4, 1, 1 / 4] });
   }
   for (let n = 0; out.length < count; n++) {
-    const across = 6;
+    const across = 10;
     out.push({ kind: TILE, at: [((n % across) - (across - 1) / 2) * 2.4, FLOOR, 8 - Math.floor(n / across) * 2.4], size: [2.25, 0.12, 2.25], yaw: 0, face: [0, 0, 1, 1] });
   }
   return out.slice(0, count).sort((a, b) => b.at[2] - a.at[2]);

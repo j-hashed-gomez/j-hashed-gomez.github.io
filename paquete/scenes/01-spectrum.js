@@ -6,47 +6,48 @@ import { makeForm } from '../core/form.js';
 import { pointAt, stageCoord, shotAt, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, ease } from '../core/math.js';
 import { HINT_FROM, METER_FROM, AUTO, AUTO_LEVEL, HOLD, stateAt, sweep, waveAt } from './01-spectrum.tape.js';
-import { createArt, pixelForm, SPEED, Z0, tube } from './01-spectrum.art.js';
+import { createArt, pixelForm, flight, SPEED, Z0, tube } from './01-spectrum.art.js';
 import { createSound } from './01-spectrum.sound.js';
 
 const look = { bg: '000000', haze: '05030a', key: 'ffffff', rim: '5a7890', accent: '3fe8ff', density: 0.03 };
 const LEAVE = 15.4; // the pixels start to go
+const HINT_AT = 6.45; // the hint waits for the title's strip to go
 const WAVE = 190; // rings a second that a wave runs from the screen
 // where the next stage rests, seen from here
 const ROOM = ANCHORS[1].map((v, i) => v - ANCHORS[0][i]);
 
 // Compositions: where the camera stands and looks, where the screen (its width, border and
-// all), the packet and the volume control are. Scenes blend between them. Each is drawn for
-// one shape of frame; a narrower one keeps its width and gains height (see `widen`).
-// The camera does not move between them: stripes this strong would shimmer if it did.
+// all), the packet (`size` of its full one) and the volume control are. Scenes blend between
+// them. Each is drawn for one shape of frame; a narrower one keeps its width and gains height
+// (see `widen`). The camera does not move between them: stripes this strong would shimmer if
+// it did. With the screen up everything stands on one axis: packet, screen, control.
 const view = (of, eye, aim, fov, shots) => ({ of, ...Object.fromEntries(Object.entries(shots).map(([name, shot]) => [name, { eye, aim, fov, ...shot }])) });
-const SHOTS = {
+export const SHOTS = {
   wide: view(16 / 9, [0.5, 0.2, 10], [0.2, -0.15, -6], 42, {
-    title: { screen: [-2.35, 1.4, -14, 8.8], cube: [0.2, 0.7, 0], meter: [-0.5, -1.55, 1.6, 3.6] },
-    load: { screen: [-1.4, 1.0, -6, 8.8], cube: [4.2, 0.0, 1.6], meter: [-0.5, -1.55, 1.6, 3.6] },
+    title: { screen: [0.2, -0.3, -14, 8.8], cube: [0.2, 0.7, 0], size: 1, meter: [0.34, -0.86, 1.6, 2.6] },
+    load: { screen: [0.2, 0.85, -6, 6.2], cube: [0.34, 2.7, 1.6], size: 0.5, meter: [0.34, -0.86, 1.6, 2.6] },
   }),
-  // landscape with little height (a phone on its side, a short window): the words take much of
-  // it, so the screen stands beside the card
+  // landscape with little height (a short window)
   low: view(844 / 390, [0.5, 0.2, 10], [0.2, -0.15, -6], 42, {
-    title: { screen: [4.25, 1.25, -14, 8.0], cube: [0.2, 0.9, 0], meter: [1.8, -1.45, 1.6, 3.6] },
-    load: { screen: [3.25, 0.9, -6, 8.0], cube: [5.7, 0.6, 1.6], meter: [1.8, -1.45, 1.6, 3.6] },
+    title: { screen: [0.2, -0.3, -14, 8.0], cube: [0.2, 0.9, 0], size: 1, meter: [0.34, -0.86, 1.6, 2.6] },
+    load: { screen: [0.2, 0.85, -6, 5.9], cube: [0.34, 2.7, 1.6], size: 0.5, meter: [0.34, -0.86, 1.6, 2.6] },
   }),
   tall: view(390 / 844, [0, 0.2, 14], [0, 0, -6], 52, {
-    title: { screen: [0, -0.3, -14, 7.0], cube: [0, 0.3, 0], meter: [0, -3.3, 1, 3.8] },
-    load: { screen: [0, -0.1, -3, 7.0], cube: [0, 3.9, 0], meter: [0, -3.3, 1, 3.8] },
+    title: { screen: [0, -0.3, -14, 7.0], cube: [0, 0.3, 0], size: 1, meter: [0, -3.3, 1, 3.8] },
+    load: { screen: [0, -0.1, -3, 7.0], cube: [0, 3.9, 0], size: 1, meter: [0, -3.3, 1, 3.8] },
   }),
   // a small phone held upright: everything higher, the packet further off, so that the card
   // fits underneath
   squat: view(0.6, [0, 0.2, 14], [0, 0, -6], 52, {
-    title: { screen: [0, 2.4, -14, 6.5], cube: [0, 0.3, 0], meter: [0, -1.85, 1, 3.8] },
-    load: { screen: [0, 1.55, -3, 6.5], cube: [0, 5.7, -5], meter: [0, -1.85, 1, 3.8] },
+    title: { screen: [0, 2.4, -14, 6.5], cube: [0, 0.3, 0], size: 1, meter: [0, -1.85, 1, 3.8] },
+    load: { screen: [0, 1.55, -3, 6.5], cube: [0, 5.7, -5], size: 1, meter: [0, -1.85, 1, 3.8] },
   }),
 };
 
 // A phone on its side: the words reach up under the screen there, so the control stands to its
-// left, where the card only comes once the control has gone.
-const beside = (shot) => ({ ...shot, meter: [-3.9, 0.3, 1.6, 3.8] });
-SHOTS.side = { ...SHOTS.low, title: beside(SHOTS.low.title), load: beside(SHOTS.low.load) };
+// left and the packet, small, to its right, the three on one line.
+const across = (shot, cube, size) => ({ ...shot, screen: [shot.screen[0], 0.35, shot.screen[2], shot.screen[3]], cube, size, meter: [-3.75, 0.25, 1.6, 3.0] });
+SHOTS.side = { ...SHOTS.low, title: across(SHOTS.low.title, SHOTS.low.title.cube, 1), load: across(SHOTS.low.load, [4.55, 0.25, 1.6], 0.55) };
 
 // The vertical angle that keeps, in a frame narrower than the one drawn for, all of its width.
 export const widen = (fov, of, aspect) => (aspect >= of ? fov : (Math.atan(Math.tan((fov * Math.PI) / 360) * (of / aspect)) * 360) / Math.PI);
@@ -118,7 +119,7 @@ export default function createScene(ctx) {
     ownTape: true,
     cue: {
       // strict: nothing is recorded before the control it moves can be seen
-      id: 'volume', hint: 'volume', from: HINT_FROM, auto: AUTO, quiet: true, strict: true,
+      id: 'volume', hint: 'volume', from: HINT_FROM, hintFrom: HINT_AT, auto: AUTO, quiet: true, strict: true,
       // what a click records: where the wheel is at this moment
       get value() { return sweep(now.u); },
     },
@@ -144,7 +145,7 @@ export default function createScene(ctx) {
       // (the end of this one), and looks from there into the room.
       // (calm: the same way in, begun with the first blocks and spread over much longer, so that
       // neither the room nor the packet is left far off and small)
-      const follow = calm ? ease((u - LEAVE - 0.8) / 3.0) : ease((u - LEAVE - 1.6) / 1.5);
+      const follow = calm ? ease((u - LEAVE - 0.8) / 3.0) : ease((u - LEAVE - 1.4) / 1.4);
       if (follow > 0) {
         const arrive = shotAt(ctx.dur, { calm, portrait, aspect: camera.aspect });
         const eyeThere = arrive.position.map((v, i) => v - anchor[i]);
@@ -184,20 +185,32 @@ export default function createScene(ctx) {
       // the walls follow the wheel, and settle down behind the screen and the card
       const settle = smooth(10.6, 12.4, u);
       const wheel = 1 - set_ * 0.28 * (1 - clamp(level / AUTO_LEVEL));
-      U.uGain.value = lerp((1 - weak * 0.62) * wheel, 0.05, s.error) * hush * (1 - 0.45 * settle) * (1 + hit) * (1 + 0.25 * smooth(LEAVE, LEAVE + 0.6, u));
+      // while the wheel turns, the screen and the control are the brightest things there are:
+      // the walls stand back until the load hits them
+      const waiting = smooth(METER_FROM - 0.4, METER_FROM + 0.6, u) * (s.plan ? 1 - smooth(s.plan.first.data - 0.05, s.plan.first.data + 0.15, u) : 1);
+      U.uGain.value = lerp((1 - weak * 0.62) * wheel, 0.05, s.error) * (1 - 0.55 * waiting) * hush * (1 - 0.45 * settle) * (1 + hit) * (1 + 0.25 * smooth(LEAVE, LEAVE + 0.6, u));
       U.uCard.value = smooth(11.2, 12.4, u) * (1 - smooth(LEAVE, LEAVE + 0.6, u));
       U.uT.value = Math.max(0, leaving);
       U.uCalm.value = calm ? 1 : 0;
       art.tunnel.mesh.visible = leaving <= 0;
-      art.tunnel.blocks.visible = leaving > 0 && leaving < 5.2;
+      art.tunnel.blocks.visible = leaving > 0 && leaving < 3.2;
+      art.tunnel.room.visible = leaving > 0 && leaving < 5.2;
+      // what lies beyond the tube stays dark until the walls have begun to come away
+      art.shutter.mesh.visible = leaving > 0 && leaving < 1.6;
+      art.shutter.mesh.material.opacity = 1 - smooth(0.9, 1.6, leaving);
+
+      // a good load: its first bytes leave the screen, each bit a pixel, and go into the walls
+      flight(art.pixels, calm ? null : s.plan, u, shot.screen, portrait);
 
       const S = art.screen.mesh;
       // switched off like a tube: to a line, then to nothing (calm: it only fades)
       const flat = calm ? 0 : smooth(0, 0.35, leaving), shut = calm ? 0 : smooth(0.35, 0.65, leaving);
-      S.visible = leaving < 0.65;
+      S.visible = leaving < 0.65 && (!!s.plan || u >= 3.8);
       const [sx, sy, sz, sw] = shot.screen;
       S.position.set(sx, sy, sz);
-      S.scale.set(sw * (1 - shut), sw * lerp(1, 0.012, flat), sw * (1 - flat));
+      // and it comes on the same way, a line that opens
+      const wide_ = calm || s.plan ? 1 : smooth(3.8, 4.1, u), high = calm || s.plan ? 1 : smooth(4.05, 4.4, u);
+      S.scale.set(sw * (1 - shut) * wide_, sw * lerp(1, 0.012, flat) * lerp(0.012, 1, high), sw * (1 - flat) * high);
       const SU = art.screen.uniforms;
       SU.uGain.value = s.phase === 'error' ? lerp(0.25, 0.82, s.error) : 1;
       // the border: white while the tape is not being read, the pilot, then the data
@@ -207,7 +220,7 @@ export default function createScene(ctx) {
       SU.uDrift.value = (calm ? HOLD : s.drift) * SPEED.data * 2;
       art.screen.uniforms.uOff.value = calm ? 0 : smooth(0.1, 0.35, leaving);
       // the far screen comes out of the dark as the tape starts to play
-      art.screen.uniforms.uAlpha.value = (s.plan ? 1 : smooth(3.9, 4.7, u)) * (calm ? 1 - smooth(0, 0.65, leaving) : 1);
+      art.screen.uniforms.uAlpha.value = (s.plan ? 1 : smooth(3.8, 3.95, u)) * (calm ? 1 - smooth(0, 0.65, leaving) : 1);
 
       const M = art.meter.mesh;
       const shown = smooth(METER_FROM - 0.2, METER_FROM + 0.5, u) * (s.plan?.ok ? 1 - smooth(s.plan.first.data + 1.6, s.plan.first.data + 2.3, u) : 1)
@@ -230,9 +243,15 @@ export default function createScene(ctx) {
       const back = 1 - smooth(LEAVE + 1.6, LEAVE + 3.2, u);
       // and goes ahead of the camera to where the next stage will take it
       const taken = pointAt(stageCoord(ctx.dur));
-      const cube = shot.cube.map((v, i) => lerp(v * back, taken[i] - home[i], follow));
+      let cube = shot.cube.map((v, i) => lerp(v * back, taken[i] - home[i], follow));
+      // while the room is built it comes nearer the eye, on the same line of sight, so that its
+      // bytes can still be read
+      const near = calm ? 0 : 0.4 * smooth(LEAVE + 0.6, LEAVE + 1.4, u) * (1 - smooth(LEAVE + 2.2, LEAVE + 3.0, u));
+      cube = cube.map((v, i) => lerp(v, camera.position.getComponent(i) - home[i], near));
+      // small beside the screen, whole again once the screen has gone
+      const scale = lerp(shot.size, 1, smooth(LEAVE + 0.4, LEAVE + 1.4, u));
       U.uPacket.value.set(home[0] + cube[0], home[1] + cube[1], home[2] + cube[2]);
-      return { open: 0, cube, matter: frame.mix > 0, light: U.uPacket.value };
+      return { open: 0, cube, scale, matter: frame.mix > 0, light: U.uPacket.value };
     },
 
     sound(graph) { sound?.play(graph, now.u, now.state); },
