@@ -1,6 +1,6 @@
 // The sound of the perimeter: the beams coming on, a scan that rises and stops dead, the
 // verdict, the seal and the balancer, and the walls turning to stone.
-import { IGNITE, OPEN, READ_FROM, READ_TO, FOLD, CUE_FROM, SOLIDIFY } from './05-atos.plan.js';
+import { IGNITE, OPEN, READ_FROM, READ_TO, FOLD, CUE_FROM, SOLIDIFY, OTHER } from './05-atos.plan.js';
 
 export function createSound() {
   let last = null;
@@ -105,7 +105,9 @@ export function createSound() {
       if (ctx !== graph.ctx) setup(graph);
       // only what has just been passed: a jump makes no noise
       if (last !== null && u > last && u - last < 0.6) {
-        for (const [at, run] of [...fixed, ...(plan ? choice(plan) : [])]) if (at > last && at <= u) run();
+        // someone else is refused on 23, unless the visitor has already chosen
+        const other = plan && plan.at <= OTHER.hit ? [] : [[OTHER.hit, () => { tone(82, { length: 0.4, gain: 0.07, to: 40 }); hiss(900, { length: 0.09, gain: 0.05, q: 1 }); }]];
+        for (const [at, run] of [...fixed, ...other, ...(plan ? choice(plan) : [])]) if (at > last && at <= u) run();
       }
       last = u;
     },
