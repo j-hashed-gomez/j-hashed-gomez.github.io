@@ -1,6 +1,6 @@
 // The answer to GET /jose: a real HTTP/1.1 response whose body is the CV as plain text,
-// built from resume-data.js (nothing is copied here). The screen shows these very lines and
-// the capture of phase 6 puts these very bytes on the wire.
+// built from resume-data.js (nothing is copied here). The screen shows these lines (the
+// email and the two addresses as links under them) and the capture of phase 6 puts these very bytes on the wire.
 import { ADDR, REQUEST, ethernetFrame, ascii } from '../core/packet.js';
 
 const HEAD = {
@@ -17,7 +17,7 @@ export function cvLines(data, lang) {
   const section = (title) => { add('gap', ''); add('section', title); };
   add('name', m.name);
   add('role', m.role[lang]);
-  add('meta', [m.location, m.remote ? h.remote : null, m.b2b ? 'B2B' : null].filter(Boolean).join(' · '));
+  add('meta', [lang === 'es' ? m.location.replace('Spain', 'España') : m.location, m.remote ? h.remote : null, m.b2b ? 'B2B' : null].filter(Boolean).join(' · '));
   for (const line of [m.email, m.linkedin, m.github]) if (line) add('meta', line);
   section(h.path);
   for (const job of data.experience) add('stop', `${job.start.slice(0, 4)}  ${job.company} · ${job.title[lang]}`);

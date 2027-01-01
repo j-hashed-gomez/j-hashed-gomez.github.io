@@ -40,17 +40,21 @@ for d in sys.argv[1:]:
         # the phone's map: the drawing brighter, its ground exactly the page's, so that it has no box
         corner = sorted(list(zip(*[iter(first.crop((0, first.height // 2, 60, first.height)).tobytes())] * 3)), key=sum)  # the ground: the median pixel of the empty corner
         bg = corner[len(corner) // 2]
-        lut = [round(g + (255 - g) * min(1, max(0, v - b - 9) / (255 - b - 9) * 1.18) ** (1 / 1.45)) for b, g in zip(bg, GROUND) for v in range(256)]
+        lut = [round(g + (255 - g) * min(1, max(0, v - b - 9) / (255 - b - 9)) ** (1 / 1.9)) for b, g in zip(bg, GROUND) for v in range(256)]
     def grade(im):
         im = im.point(lut)
         if d != 'route-p':
             return im
-        # on a phone the line is hair-thin: more colour, and a glow around it. Only what stands
-        # out of the ground glows, so the ground stays exactly the page's
-        im = ImageEnhance.Color(im).enhance(1.2)
+        # on a phone the line is hair-thin: more colour, and a glow round it. Only what stands
+        # out of the ground glows, so the ground stays exactly the page's; and none of it over
+        # what is already bright, which would burn the scene to white
+        im = ImageEnhance.Color(im).enhance(1.15)
         lit = ImageChops.subtract(im, Image.new('RGB', im.size, (10, 12, 22)))
-        for radius, gain in ((3, 1.5), (14, 1.3)):
-            im = ImageChops.screen(im, lit.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: min(255, int(v * gain))))
+        r, g, b = im.split()
+        room = ImageChops.invert(ImageChops.lighter(ImageChops.lighter(r, g), b)).convert('RGB')
+        for radius, gain in ((3, 1.4), (14, 1.4)):
+            halo = lit.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: min(255, int(v * gain)))
+            im = ImageChops.screen(im, ImageChops.multiply(halo, room))
         return im
     if n == 1:
         first.save(f'{OUT}/{d}.webp', quality=72, method=6)

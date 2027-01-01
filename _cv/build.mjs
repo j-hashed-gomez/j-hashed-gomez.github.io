@@ -26,8 +26,8 @@ const SITE = 'https://joseluis.gomezmarin.es';
 export const CARD = 'v1';
 export const cardFile = (name) => `assets/card-${name}-${CARD}.jpg`;
 const SHARE = {
-  en: { url: `${SITE}/`, locale: 'en_GB', other: 'es_ES', description: 'Senior DevOps Engineer. Looking for senior leadership', alt: 'Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, under a glowing cube of bytes' },
-  es: { url: `${SITE}/es/`, locale: 'es_ES', other: 'en_GB', description: 'Senior DevOps Engineer. Busco liderazgo senior', alt: 'Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, bajo un cubo de bytes encendido' },
+  en: { url: `${SITE}/`, locale: 'en_GB', other: 'es_ES', description: 'Senior DevOps Engineer. Open to senior leadership roles', alt: 'Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, under a glowing cube of bytes' },
+  es: { url: `${SITE}/es/`, locale: 'es_ES', other: 'en_GB', description: 'Senior DevOps Engineer. Busco un puesto de liderazgo senior', alt: 'Jose Luis Gómez Marín, DevOps · SRE · Tech Lead, bajo un cubo de bytes encendido' },
 };
 export function cardTags(lang) {
   const c = SHARE[lang];
@@ -60,21 +60,21 @@ const ERAS = {
 // Where each era stands on the journey's last frame, in per cent of the picture (wide, then the
 // phone's crop of it).
 const STATIONS = [
-  [1986, [44.4, 28.1], [16, 16.5], 'root'], [2006, [58.1, 24.9], [41.2, 6.8], 'ibm_2006'],
-  [2008, [72, 29.9], [14.9, 27.1], 'valnera_2008'], [2011, [85.7, 26], [55.3, 19.1], 'ambar_2011'],
-  [2016, [90.9, 53.9], [47.3, 44.9], 'atos_2016'], [2019, [73.3, 54.6], [68.7, 36.8], 'ingram_cloud_2019'],
-  [2021, [58.5, 54.6], [43.9, 64.6], 'redhat_2021'], [2022, [46.1, 94], [85.9, 62.8], 'ingram_sre_2022'],
-  [2025, [66.6, 89.5], [61.4, 75.2], 'cloudappi_2025'], [2026, [83.1, 93.9], [80.5, 90.1], 'cloudblue_2026'],
+  [1986, [44.4, 28.1], [16, 16.5], 'root'], [2006, [58.1, 24.9], [37.2, 5.6], 'ibm_2006'],
+  [2008, [72, 29.9], [14.9, 27.1], 'valnera_2008'], [2011, [85.7, 26], [45.6, 16.9], 'ambar_2011'],
+  [2016, [90.9, 53.9], [47.3, 44.9], 'atos_2016'], [2019, [73.3, 54.6], [64.0, 34.6], 'ingram_cloud_2019'],
+  [2021, [58.5, 54.6], [43.9, 65.7], 'redhat_2021'], [2022, [46.1, 94], [79.3, 52.3], 'ingram_sre_2022'],
+  [2025, [66.6, 89.5], [59.7, 75.2], 'cloudappi_2025'], [2026, [83.1, 93.9], [80.5, 90.1], 'cloudblue_2026'],
 ];
 
 const T = {
   en: {
     code: 'en', other: 'es', otherName: 'Español', otherHref: 'es/', base: '',
     title: 'Jose Luis Gómez Marín — DevOps · SRE · Tech Lead',
-    meta: 'Senior DevOps Engineer at CloudBlue, looking for senior leadership. Cantabria, remote, B2B.',
-    skip: 'Skip to the experience', now: 'Now', seeking: 'Looking for', seekingValue: 'senior leadership',
-    place: 'Cantabria · Remote · B2B', door: 'Travel 40 years', doorTime: '3 min', pdf: 'PDF', email: 'Email me',
-    render: '3D recreation', enter: (y) => `Enter ${y} in the journey`, experience: 'Experience', present: 'Present',
+    meta: 'Senior DevOps Engineer at CloudBlue, open to senior leadership roles. Cantabria, remote, B2B.',
+    skip: 'Skip to the experience', now: 'Now', seeking: 'Open to', seekingValue: 'senior leadership roles',
+    place: 'Cantabria · Remote · B2B', door: 'Travel through 40 years', doorTime: '3 min', pdf: 'PDF', email: 'Email me',
+    render: '3D recreation', enter: (y) => `See ${y} in the journey`, experience: 'Experience', present: 'Present',
     root: 'Root cause: in 1986, my parents gave me a Spectrum.', next: 'What came of it', about: 'About me', toContact: 'Contact', ar: 'See it in AR',
     certs: 'Certifications', trainings: 'Training', hours: 'h', langs: 'Languages', skills: 'Skills', project: 'Side project',
     openProject: 'Open Holoflota', contact: 'Contact', name: 'Name', mail: 'Your email', message: 'Message', send: 'Send message',
@@ -86,8 +86,8 @@ const T = {
   es: {
     code: 'es', other: 'en', otherName: 'English', otherHref: '../', base: '../',
     title: 'Jose Luis Gómez Marín — DevOps · SRE · Tech Lead',
-    meta: 'Senior DevOps Engineer en CloudBlue, busco liderazgo senior. Cantabria, remoto, B2B.',
-    skip: 'Ir a la experiencia', now: 'Ahora', seeking: 'Busco', seekingValue: 'liderazgo senior',
+    meta: 'Senior DevOps Engineer en CloudBlue, busco un puesto de liderazgo senior. Cantabria, remoto, B2B.',
+    skip: 'Ir a la experiencia', now: 'Ahora', seeking: 'Busco', seekingValue: 'un puesto de liderazgo senior',
     place: 'Cantabria · Remoto · B2B', door: 'Recorrer 40 años', doorTime: '3 min', pdf: 'PDF', email: 'Escríbeme',
     render: 'Recreación 3D', enter: (y) => `Entrar en ${y} en el viaje`, experience: 'Experiencia', present: 'Presente',
     root: 'Causa raíz: en 1986, mis padres me regalaron un Spectrum.', next: 'Lo que vino de aquello', about: 'Sobre mí', toContact: 'Contacto', ar: 'Verlo en AR',
@@ -254,7 +254,7 @@ ${ruler}
     </nav>
     <a class="door enter" href="${journey(0)}" data-at="0">
       <span class="door-mark" aria-hidden="true"></span>
-      <span><b>${s.door}</b> · ${s.doorTime}</span>
+      <span><b>${s.door}</b> <small>${s.doorTime}</small></span>
       <span aria-hidden="true">→</span>
     </a>
   </div>

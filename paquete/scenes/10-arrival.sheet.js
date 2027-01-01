@@ -1,5 +1,5 @@
 // Stage 10, the words: the response that grows out of the end of the line (status, headers
-// and the CV as its body, with the three things to do next), the names along the line and the
+// and the CV as its body, with how to reach him and the three things to do next), the names along the line and the
 // closing sentence.
 // Everything shown derives from the values given each frame.
 import { httpResponse } from './10-arrival.response.js';
@@ -27,6 +27,7 @@ const CSS = `
 #arrival .root { white-space: normal; width: max-content; font: 500 16px/1.35 var(--sans); color: var(--ink); text-align: left;
   border-left: 2px solid #ff3a44; padding: 3px 0 3px 10px; background: linear-gradient(90deg, rgba(2,4,12,.78), rgba(2,4,12,.35)); }
 #arrival .era.plain small { display: none; }
+#arrival .knot.one { white-space: nowrap; max-width: none; }
 #arrival .way { font-size: 38px; line-height: 1.1; padding: 4px 18px 6px; border-radius: 4px; background: rgba(2,5,14,.74); }
 #arrival .way small { font-size: 15px; color: var(--ink); }
 #arrival .lead, #arrival .tether { position: absolute; left: 0; top: 0; height: 1px; transform-origin: 0 50%; }
@@ -38,11 +39,15 @@ const CSS = `
 #response.left .edge { right: 0; top: 0; bottom: 0; width: 3px; --to: to bottom; }
 #response.below .edge { left: 0; right: 0; top: 0; height: 3px; --to: to right; }
 #response .body { scrollbar-width: thin; scrollbar-color: rgba(143,196,255,.35) transparent; }
-#response .cause { margin: 0 12px 6px; padding: 2px 0 2px 9px; border-left: 2px solid #ff3a44; font: 500 12.5px/1.35 var(--sans); color: var(--ink); }
+#arrival .cause { position: absolute; margin: 0; padding: 2px 8px 2px 9px; border-left: 2px solid #ff3a44; font: 500 12.5px/1.35 var(--sans); color: var(--ink);
+  background: linear-gradient(90deg, rgba(2,4,12,.82), rgba(2,4,12,.55)); }
 #response header { padding: 12px 18px 9px; flex: none; font: 12px/1.5 var(--mono); color: var(--dim); border-bottom: 1px solid rgba(255,255,255,.13); }
 #response header strong { display: block; color: #7dffa8; font-size: 16px; }
 #response header span { display: block; overflow-wrap: anywhere; }
 #response .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 18px 18px; font: 13px/1.45 var(--sans); overflow-wrap: break-word; }
+/* the list scrolls: its last rows fade out, so none is ever seen cut through */
+#response .body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent calc(100% - 2px)); mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent calc(100% - 2px)); }
+#response .body::after { content: ''; display: block; height: 22px; }
 #response .body p { white-space: pre-wrap; }
 #response .body .gap { height: .8em; }
 #response .body .name { font-size: 22px; font-weight: 700; line-height: 1.2; }
@@ -53,7 +58,10 @@ const CSS = `
 #response .body .job { font-weight: 650; }
 #response .body .company, #response .body .stack { color: var(--dim); font-size: 12px; }
 #response .body .bullet { padding-left: 1.2ch; text-indent: -1.2ch; }
-#response .actions { display: flex; flex: none; gap: 8px; margin: 0; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.13); }
+#response .contact { display: flex; flex: none; flex-wrap: wrap; align-items: center; column-gap: 16px; margin: 0; padding: 10px 14px 0; border-top: 1px solid #252d45; }
+#response .contact a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; font-size: 14px; color: #edf1fa; text-underline-offset: .2em; }
+#response .contact .mail { flex: 1 1 150px; padding: 0 10px; background: var(--ink); color: #04070f; border-radius: 6px; font-weight: 600; text-decoration: none; }
+#response .actions { display: flex; flex: none; gap: 8px; margin: 0; padding: 8px 14px 10px; }
 #response .actions > * { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 #response .actions button[aria-disabled="true"] { color: var(--faint); cursor: default; }
 #response .actions em { margin-left: 6px; font: normal 10px var(--mono); text-transform: uppercase; }
@@ -62,6 +70,8 @@ const CSS = `
 #response.small header span { display: inline; margin-right: 8px; }
 #response.small .body { padding: 8px 12px; font-size: 12px; }
 #response.small .body .name { font-size: 17px; }
+#response.small .contact { padding: 6px 8px 0; column-gap: 10px; }
+#response.small .contact a { min-height: 34px; font-size: 12.5px; }
 #response.small .actions { padding: 6px 8px; gap: 6px; }
 #response.narrow .actions > * { padding: 0 5px; font-size: 11.5px; }
 #response.narrow .actions em { margin-left: 4px; font-size: 9px; }
@@ -83,10 +93,14 @@ const CSS = `
 @media (max-width: 640px) {
   #arrival .tag { font-size: 11px; }
   #arrival .tag small { font-size: 9px; }
-  #arrival .knot { font-size: 10px; padding: 1px 5px; }
+  /* two short lines find room next to their year where one long one would not */
+  #arrival .knot { font-size: 10px; padding: 1px 5px; white-space: normal; width: max-content; max-width: 15ch; }
   #arrival .root { font-size: 13.5px; }
   #response.below header { padding-top: 5px; padding-bottom: 5px; font-size: 9.5px; }
-  #response.below .cause { margin-bottom: 2px; font-size: 11px; letter-spacing: -.005em; }
+  #arrival .cause { font-size: 11.5px; }
+}
+@media (max-width: 380px) {
+  #arrival .knot { font-size: 9.5px; max-width: 13ch; }
 }
 @media (max-height: 560px) {
   #arrival .tag { font-size: 11.5px; }
@@ -145,7 +159,7 @@ export function createSheet({ data, history, seen }) {
   const actions = el('p', 'actions');
   const see = el('a');
   see.href = './';
-  see.style.cssText = 'display:inline-flex;align-items:center;background:var(--ink);color:#04070f;border:1px solid var(--ink);border-radius:6px;font-weight:600;text-decoration:none';
+  see.style.cssText = 'display:inline-flex;align-items:center;background:none;color:var(--ink);border:1px solid var(--faint);border-radius:6px;font-weight:400;text-decoration:none';
   const get = el('button');
   const again = el('button');
   for (const b of [get, again]) {
@@ -158,17 +172,29 @@ export function createSheet({ data, history, seen }) {
   // the engine's own replay control does the going back
   again.addEventListener('click', () => document.getElementById('btn-again')?.click());
   actions.append(see, get, again);
+  // how to reach him: always in sight, ahead of the three buttons
+  const contact = el('p', 'contact');
+  const reach = [['mail', `mailto:${data.meta.email}`, data.meta.email], ['', data.meta.linkedin, 'LinkedIn'], ['', data.meta.github, 'GitHub']];
+  contact.append(...reach.map(([cls, href, text]) => {
+    const a = el('a', cls, text);
+    a.href = href;
+    // a new tab, so that the end of the journey is still here on the way back
+    if (!cls) Object.assign(a, { target: '_blank', rel: 'me noopener' });
+    return a;
+  }));
+  const plain = new Set([data.meta.email, data.meta.linkedin, data.meta.github]);
   const edge = el('i', 'edge');
   const cause = el('p', 'cause');
-  response.append(header, body, cause, actions, edge);
+  response.append(header, body, contact, actions, edge);
   const tether = el('i', 'tether');
   const rootLine = el('p', 'tag root');
-  root.append(tags, tether, rootLine, response);
+  root.append(tags, tether, rootLine, response, cause);
   document.head.append(style);
   document.body.insertBefore(root, document.getElementById('hex'));
   show(response, 0);
   show(rootLine, 0);
   show(tether, 0);
+  show(cause, 0);
 
   function write(next) {
     if (next === lang) return;
@@ -179,7 +205,7 @@ export function createSheet({ data, history, seen }) {
     const status = el('strong', null, answer.status.replace(/ 200 OK$/, ' '));
     status.append(el('b', null, '200 OK'));
     header.replaceChildren(status, ...answer.headers.map(([k, v]) => el('span', null, `${k}: ${v}`)));
-    body.replaceChildren(...answer.lines.map(([kind, text]) => el('p', kind, text)));
+    body.replaceChildren(...answer.lines.filter(([kind, text]) => kind !== 'meta' || !plain.has(text)).map(([kind, text]) => el('p', kind, text)));
     body.scrollTop = 0;
     body.setAttribute('aria-label', t.label);
     see.textContent = t.see;
@@ -221,9 +247,13 @@ export function createSheet({ data, history, seen }) {
   function panel({ unfold, fade, room, end, strip }) {
     const rect = sheetRect(room);
     const below = rect.side === 'below';
-    Object.assign(response.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
     for (const [name, on] of [['small', rect.small], ['below', below], ['left', !below], ['narrow', rect.w < 420]]) response.classList.toggle(name, on);
+    // under the card on tall screens, never on top of it: the card gives up that much height
     cause.style.display = below ? 'block' : 'none';
+    Object.assign(cause.style, { left: `${rect.x}px`, width: `${rect.w}px` });
+    const h = below ? rect.h - cause.offsetHeight - 4 : rect.h;
+    cause.style.top = `${rect.y + h + 4}px`;
+    Object.assign(response.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${h}px` });
     edge.style.background = `linear-gradient(${below ? 'to right' : 'to bottom'}, ${ERA_COLORS.map((c) => `#${c}`).join()})`;
     edge.style.width = below ? '' : '2px';
     download(rect.w < 420);
@@ -234,6 +264,7 @@ export function createSheet({ data, history, seen }) {
     response.style.transformOrigin = `${(foot.x - rect.x).toFixed(1)}px ${(foot.y - rect.y).toFixed(1)}px`;
     response.style.transform = grown >= 1 ? 'none' : `scale(${(0.03 + 0.97 * grown).toFixed(4)})`;
     show(response, smooth(0.2, 0.34, unfold) * fade);
+    show(cause, below ? smooth(0.85, 1, unfold) * fade : 0);
     const reach = smooth(0, 0.22, unfold);
     if (end) stroke(tether, end, { x: end.x + (foot.x - end.x) * reach, y: end.y + (foot.y - end.y) * reach });
     // once the panel is out the thread stays, quieter
@@ -275,12 +306,20 @@ export function createSheet({ data, history, seen }) {
         }
         entry.node.style.color = label.color;
         if (label.opacity < 0.01) { hideTag(entry); continue; }
-        shown.push({ ...label, entry, w: entry.node.offsetWidth, h: entry.node.offsetHeight });
+        const size = () => ({ w: entry.node.offsetWidth, h: entry.node.offsetHeight });
+        const item = { ...label, entry, ...size() };
+        if (label.beside) {
+          entry.node.classList.add('one');
+          item.other = size();
+          entry.node.classList.remove('one');
+        }
+        shown.push(item);
       }
       const places = place(shown, blocked, { x0: 4, y0: room.top, x1: room.width - 4, y1: room.bottom });
       shown.forEach(({ entry, x, y, w, h, opacity, color }, i) => {
         const at = places[i];
         if (!at) { hideTag(entry); return; }
+        if (at.turned) { entry.node.classList.add('one'); ({ offsetWidth: w, offsetHeight: h } = entry.node); }
         entry.node.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
         show(entry.node, opacity);
         // one that had to move away is tied back to what it names
@@ -292,7 +331,7 @@ export function createSheet({ data, history, seen }) {
       });
       for (const entry of pool.values()) if (!seen.has(entry)) hideTag(entry);
     },
-    hide() { show(response, 0); show(rootLine, 0); show(tether, 0); for (const entry of pool.values()) hideTag(entry); },
+    hide() { show(response, 0); show(cause, 0); show(rootLine, 0); show(tether, 0); for (const entry of pool.values()) hideTag(entry); },
     dispose() { root.remove(); style.remove(); },
   };
 }
