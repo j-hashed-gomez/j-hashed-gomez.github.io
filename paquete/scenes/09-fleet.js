@@ -20,12 +20,12 @@ const look = { bg: '020208', haze: '120a2a', key: 'd8d0ff', rim: '9a7bff', accen
 // ---------- the camera: [seconds, azimuth, height, distance, aim x y z, fov] ----------
 const RIGS = {
   wide: [
-    [1.6, -0.3, 0.46, 18.5, 0, -0.9, -2, 40], [3.0, -0.18, 0.28, 18.8, 0, 0.1, -2.1, 40], [4.1, 0.0, 0.27, 19.8, 0, 0.25, -2.1, 40],
+    [1.6, -0.3, 0.44, 19.5, 0, 0.3, -2, 40], [3.0, -0.18, 0.28, 18.8, 0, 0.1, -2.1, 40], [4.1, 0.0, 0.27, 19.8, 0, 0.25, -2.1, 40],
     // one long slow move while they play: round to one side, closer, and back past the middle
     [7.5, -0.09, 0.27, 19.4, 0, 0.2, -2.1, 40], [9.5, -0.04, 0.255, 18.6, 0, 0.15, -2.1, 40], [12.0, 0.13, 0.24, 17.6, 0, 0.2, -2.1, 40],
   ],
   tall: [
-    [1.6, -0.16, 0.6, 29, 0, -0.5, 0, 54], [3.0, -0.08, 0.62, 23.2, 0, 0.7, 1.2, 54], [4.1, 0.0, 0.63, 23.6, 0, 0.7, 1.2, 54],
+    [1.6, -0.16, 0.6, 29, 0, 1.2, 0, 54], [3.0, -0.08, 0.62, 23.2, 0, 0.7, 1.2, 54], [4.1, 0.0, 0.63, 23.6, 0, 0.7, 1.2, 54],
     [7.5, -0.05, 0.63, 23.3, 0, 0.7, 1.2, 54], [9.5, -0.02, 0.62, 22.8, 0, 0.65, 1.2, 54], [12.0, 0.07, 0.59, 22.2, 0, 0.65, 1.2, 54],
   ],
 };
@@ -50,7 +50,8 @@ export default function createScene(ctx) {
   // The engine's own path on the way in and out, this scene's in between.
   function direct(frame, u, s) {
     const { camera, calm } = frame;
-    const weight = smooth(1.3, 3.0, u) * (1 - ease(clamp((u - DEPART - 1.1) / 2.4)));
+    // (ahead of the cube as it climbs, so that it never leaves the frame)
+    const weight = smooth(1.15, 2.35, u) * (1 - ease(clamp((u - DEPART - 1.1) / 2.4)));
     if (weight <= 0) return;
     const tall = camera.aspect < 1;
     const set = CURVES[tall ? 'tall' : 'wide'];

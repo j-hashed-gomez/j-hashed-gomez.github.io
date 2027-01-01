@@ -231,7 +231,7 @@ export function knock(s, u) {
 // The cube the others come out of: where it is, relative to the anchor. home is where the
 // engine would put it; it rises from there to lead from above and is back in it to go on.
 export function heroAt(u, s, p, home, calm = false) {
-  const go = ease(clamp((u - 1.35) / 1.0));
+  const go = ease(clamp((u - 1.4) / 1.2));
   const back = ease(clamp((u - DEPART - 0.5) / 2.4));
   const pos = home.map((v, i) => lerp(lerp(v, p.hero[i], go), v, back));
   if (!calm) {
