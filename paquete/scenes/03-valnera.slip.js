@@ -19,7 +19,7 @@ const CSS = `
 #valnera-slip p.gap { display: block; text-align: center; opacity: .6; }
 #valnera-slip p span { min-height: 1.45em; white-space: pre-wrap; }
 @media (orientation: landscape) {
-  body[data-valnera]:not(.hex-open) #card { left: auto; right: var(--edge); }
+  body[data-valnera]:not(.hex-open) #card[data-stage="3"] { left: auto; right: var(--edge); }
 }
 @media (orientation: portrait) {
   #valnera-slip { left: 12px; right: 12px; width: auto; font-size: 11px; }
