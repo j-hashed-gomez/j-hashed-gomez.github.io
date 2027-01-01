@@ -276,7 +276,8 @@ void main() {
     // stone: a cool light from one side and the warm one inside catching the arrises
     float flank = max(dot(n, normalize(vec3(-0.85, 0.35, 0.4))), 0.0);
     col += (base * flank * 1.5 + vec3(0.02, 0.028, 0.055) * flank) * vDim;
-    col += vec3(0.5, 0.26, 0.09) * edge * (0.05 + 0.22 * vTransit);
+    // solid lumps: no outlines, which read as empty frames as they go
+    col = mix(col, base * (0.3 + uKey * diff * 0.6) * vDim + vec3(0.012, 0.016, 0.03) * (diff + fres), 0.85);
   }
   if (motion == 2 && n.y > 0.5) {
     // the flap of an envelope

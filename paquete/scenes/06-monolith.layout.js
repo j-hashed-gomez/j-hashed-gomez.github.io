@@ -4,7 +4,7 @@ import { rng, clamp } from '../core/math.js';
 
 // Seconds into the stage.
 export const CUE_FROM = 4.8; // the hint, after the silence
-export const AUTO = 7.2; // the blow lands by itself
+export const AUTO = 6.6; // the blow lands by itself
 export const EARLIEST = 2.2; // an earlier strike waits for the block to have formed
 
 // Seconds after the strike.
@@ -13,11 +13,12 @@ export const SECOND = 2.05; // second blow lands
 export const BURST = 3.2; // it gives way
 
 // Seconds after the burst.
-export const ORDER = 1.1; // the first wave takes off
+export const ORDER = 1.9; // the cloud hangs for a breath, then the first wave takes off
 export const WAVES = 5; // the services leave in turns, those that lead first
-export const WAVE = 0.5; // between one wave and the next
-export const STAGGER = 0.35; // and between the replicas of a service
-export const TRAVEL = 1.15; // one cube's flight to its place
+export const WAVE = 0.55; // between one wave and the next
+export const STAGGER = 0.15; // and between the replicas of a service
+export const TRAVEL = 0.95; // one cube's flight to its place
+export const BEAT = ORDER + (WAVES - 1) * WAVE + STAGGER + TRAVEL + 0.2; // then everything lights at once
 export const SETTLED = ORDER + (WAVES - 1) * WAVE + STAGGER + TRAVEL;
 
 // how big the replicas of a service are drawn: the gateway, the hubs, the rest
@@ -224,11 +225,11 @@ export function snaps(list, edges) {
 }
 
 // ---------- while it runs ----------
-export const ASK = SETTLED - 0.9; // the first request leaves the packet
+export const ASK = SETTLED + 0.4; // the first request leaves the packet
 export const EVERY = 0.32; // and then one after another
 export const LEG = 1.15; // there, and the same again back
 // one service is asked so much that it grows: twice, so that an early strike is not left still
-export const SCALES = [SETTLED + 1.5, SETTLED + 6];
+export const SCALES = [SETTLED + 1.4, SETTLED + 5.2];
 
 // The hubs that grow: the two nearest the middle of the view.
 export function scaled(list, hubs) {
@@ -278,13 +279,23 @@ export function route(list, to) {
 }
 
 // ---------- leaving ----------
-// The image layers of the next world, as scenes/worlds.js builds them: heights,
-// half widths and which of the four tones each one takes.
+// The image layers of the next world, as scenes/worlds.js builds them: heights, half
+// widths and which of the four tones each one takes.
 export const LAYERS = [-5.4, -4.1, -2.9, -1.9, 2.6, 3.9, 5.2].map((y, l) => ({ y, half: 3.3 + (l % 3) * 0.35, tone: [0, 1, 2, 1, 0, 2, 3][l] }));
 export const LAYER_TONES = ['4a0c12', '8c161c', '2c2226', 'b8b0b0'];
 
-// Where every cube goes as the scene is left: each service, whole, to one layer, lower ones
-// to lower layers; there its replicas spread into a stretch of the square frame.
+// Seconds into the stage. The services leave one after another, lowest layer first; each
+// flies whole to its stretch of a frame and lays itself down in it. The frames form round
+// the packet, travel with it and come to rest where the next stage keeps them.
+export const LEAVE = 18.0; // the first service goes
+export const SPREAD = 1.6; // until the last one does
+export const FLY = 1.25; // there
+export const LAY = 0.7; // and down into the frame (it starts before the flight ends)
+export const BUILT = LEAVE + SPREAD + FLY - 0.2 + LAY;
+export const CARRY = [21.4, 23.1]; // the finished frames are set down at the next stage
+export const SWAP = 23.15; // and the next stage's own matter takes over
+
+// Where every cube goes as the scene is left, and when each service sets off.
 export function folds(list, places) {
   const order = list.map((_, i) => i).sort((a, b) => list[a].c[1] - list[b].c[1] || list[a].c[0] - list[b].c[0] || a - b);
   const total = places.length;
@@ -297,10 +308,12 @@ export function folds(list, places) {
   const members = LAYERS.map(() => []);
   places.forEach((place, i) => members[layerOf[place.service]].push(i));
   const out = new Array(total);
+  const rank = [];
   members.forEach((mine, l) => {
     const { y, half, tone } = LAYERS[l];
-    // round the frame in the order the cubes already have round its middle
-    mine.sort((a, b) => Math.atan2(places[a].p[0], places[a].p[1] - 12) - Math.atan2(places[b].p[0], places[b].p[1] - 12) || a - b);
+    // round the frame, service after service, so that each keeps one unbroken stretch
+    const turn = (s) => Math.atan2(list[s].c[0], list[s].c[1] - 12);
+    mine.sort((a, b) => turn(places[a].service) - turn(places[b].service) || places[a].service - places[b].service || a - b);
     const mid = half + 0.56, width = 1.68;
     const each = mine.length / 4;
     mine.forEach((piece, k) => {
@@ -311,7 +324,11 @@ export function folds(list, places) {
       const xz = [[a, mid], [mid, -a], [-a, -mid], [-mid, a]][side];
       // along: how long its stretch is, negative on the sides that run in depth
       out[piece] = { p: [xz[0], y, xz[1] - 0.6], along: side % 2 ? -(len - 0.02) : len - 0.02, tone, layer: l };
+      if (!rank.includes(places[piece].service)) rank.push(places[piece].service);
     });
   });
+  const go = new Array(list.length);
+  rank.forEach((s, k) => { go[s] = LEAVE + (k / (rank.length - 1)) * SPREAD; });
+  out.go = go;
   return out;
 }
