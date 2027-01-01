@@ -95,8 +95,6 @@ figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mon
 
 /* ---------- a job: words on solid ground, its era filling the rest ---------- */
 .job { display: grid; grid-template-columns: var(--copy) 1fr; position: relative; border-top: 1px solid var(--line); }
-/* what is far below is not laid out, nor its still fetched, until it comes near */
-@media screen { .job, .root { content-visibility: auto; contain-intrinsic-size: auto 100vh; } }
 .job.tall { min-height: 100vh; min-height: 100svh; }
 .job.short { min-height: 68vh; }
 .copy { padding: calc(var(--bar) + 4vh) clamp(24px, 4vw, 72px) calc(var(--foot) + 6vh); align-self: center; position: relative; z-index: 1; }
@@ -114,6 +112,11 @@ figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mon
 .go { margin-top: 22px; }
 .go a { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; font-family: var(--head); font-weight: 700; text-decoration: underline; text-decoration-color: var(--era); text-decoration-thickness: 2px; }
 .short .year { font-size: clamp(60px, 6vw, 104px); }
+/* the present says little in the data: it says it larger, on less ground */
+.job.now { min-height: 74vh; min-height: 74svh; }
+.job.now .year { font-size: clamp(76px, 9vw, 160px); }
+.job.now h3 { font-size: clamp(28px, 2.9vw, 54px); }
+.job.now .company + p { font-size: 1.4em; }
 .short .copy { padding-top: 7vh; padding-bottom: 7vh; }
 
 .job .frag { position: sticky; top: 0; height: 100vh; height: 100svh; align-self: start; overflow: hidden; }
@@ -121,6 +124,9 @@ figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mon
 .frag > a, .frag picture, .frag img, .frag video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .frag video, .map video, .tape video { pointer-events: none; }
 .tall .frag figcaption { bottom: calc(var(--foot) + 10px); }
+
+/* a still far below is not fetched until it comes near; the words are always laid out */
+@media screen { .job .frag picture, .tape picture { content-visibility: auto; } }
 
 /* the thread between words and footage, with the packet on it */
 .thread { display: none; position: fixed; z-index: 5; left: calc(var(--copy) - 2px); top: var(--bar); bottom: var(--foot); width: 2px; background: var(--era, #fff); }
@@ -136,30 +142,48 @@ figcaption { position: absolute; right: 14px; bottom: 10px; font: 12px var(--mon
 .cause p { max-width: 36em; margin-top: 32px; font-size: 1.18em; }
 
 /* ---------- daylight ---------- */
-.day { --ink: #10141f; --dim: #394052; --line: #cfc9bb; background: #f4f1ea; color: var(--ink); padding: 0 clamp(20px, 7vw, 140px) calc(var(--foot) + 20px); color-scheme: light; }
+.day { --ink: #10141f; --dim: #394052; --line: #cfc9bb; --pad: clamp(20px, 7vw, 140px); background: #f4f1ea; color: var(--ink); padding: 0 var(--pad) calc(var(--foot) + 20px); color-scheme: light; }
 .day :focus-visible { outline-color: #0a4fa8; }
-.day section { padding: 72px 0; border-bottom: 1px solid var(--line); }
-.day h2 { font: 700 27px/1.2 var(--head); margin-bottom: 18px; }
+.day section { padding: 88px 0; border-bottom: 1px solid var(--line); }
+.day h2 { font: 700 clamp(32px, 4vw, 60px)/1.05 var(--head); letter-spacing: -.025em; margin-bottom: 32px; }
 .about { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
-.about h2 { grid-column: 1 / -1; font-size: clamp(32px, 4vw, 60px) !important; }
+.about h2 { grid-column: 1 / -1; }
 .about p { font-size: 1.18em; max-width: 32em; }
-.facts { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 48px; }
-.facts li { margin-bottom: 10px; }
-.facts .certs li { display: grid; grid-template-columns: 3.6em 1fr; }
-.facts li span { font: 14px var(--mono); color: var(--dim); }
-.facts .certs li span { line-height: 1.9; }
-.facts li span:not(:first-child), .facts ul li span { display: block; }
-.facts dt { font-family: var(--head); font-weight: 700; }
-.facts dd { margin-bottom: 14px; color: var(--dim); }
-.facts dl + h2 { margin-top: 36px; }
-.project { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center; }
-.project img { width: 100%; height: auto; border-radius: 6px; }
+/* each matter on its own rows: the heading at the left, as a job has its year */
+.facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 40px; padding: 44px 0; border-top: 2px solid var(--ink); }
+.facts > div:first-child { border: 0; padding-top: 0; }
+.facts > div:last-child { padding-bottom: 0; }
+.facts h2 { margin: 0; font-size: clamp(28px, 2.8vw, 44px); }
+.certs > ol { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 40px; align-content: start; }
+.certs > ol > li { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: start; }
+.certs p { font: 700 clamp(40px, 4.4vw, 72px)/.9 var(--head); letter-spacing: -.035em; }
+.certs p::after { content: ''; display: block; width: 44px; height: 5px; background: var(--era); margin-top: 10px; box-shadow: 0 0 0 1px rgba(16,20,31,.35); }
+.certs ul li { line-height: 1.35; }
+.certs ul li + li { margin-top: 10px; }
+.trainings li { display: grid; grid-template-columns: minmax(0, 1fr) 11em 3.4em; gap: 20px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.trainings li:first-child { padding-top: 0; }
+.trainings li:last-child { border: 0; }
+.trainings b { font-weight: 400; }
+.trainings span { font: 14px var(--mono); color: var(--dim); }
+.trainings span:last-child { text-align: right; }
+.skills dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: 32px 28px; }
+.skills dt { font: 700 20px var(--head); padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.langs ul { display: flex; flex-wrap: wrap; gap: 20px 72px; }
+.langs b { display: block; font: 700 clamp(32px, 3.6vw, 56px)/1.1 var(--head); letter-spacing: -.02em; }
+.langs span { font: 15px var(--mono); color: var(--dim); }
+/* the project's picture runs to the edge, as the scenes do */
+.day section.project { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 48px; align-items: center; padding: 0; margin: 0 calc(-1 * var(--pad)) 0 0; }
+.project .shot { order: 2; }
+.project img { width: 100%; height: auto; }
+.project h2 { margin-bottom: 14px; }
 .project p + p { margin-top: 14px; }
 .kicker { font: 13px var(--mono); color: var(--dim); }
-.contact { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; }
-.contact .big { font: 700 clamp(24px, 3.4vw, 52px)/1.2 var(--head); margin-bottom: 20px; overflow-wrap: anywhere; }
+.contact { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 48px; align-items: start; }
+.contact h2, .contact .big { grid-column: 1 / -1; }
+.contact .big { font: 700 min(112px, calc((100vw - 2 * var(--pad)) / 10.4))/1.05 var(--head); letter-spacing: -.035em; margin-bottom: 48px; overflow-wrap: anywhere; }
+.contact .big a { text-decoration-thickness: 3px; text-underline-offset: .12em; }
 .contact li a { display: inline-flex; min-height: 40px; align-items: center; }
-.contact li + li + li + li, .contact ul + p { margin-top: 12px; }
+.contact ul + p { margin-top: 12px; }
 form { display: grid; gap: 14px; align-content: start; }
 form[hidden] { display: none; }
 label { display: grid; gap: 4px; font-family: var(--head); font-weight: 700; font-size: 15px; }
@@ -182,11 +206,11 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
 .ruler li:last-child span { left: auto; right: 0; }
 
 /* the fragment on its way to fill the screen, and back */
-.grow { position: fixed; z-index: 40; object-fit: cover; margin: 0; pointer-events: none; background: var(--ground); }
+.grow { position: fixed; z-index: 40; object-fit: cover; margin: 0; pointer-events: none; }
 
 @media (max-width: 1100px) and (min-width: 761px) {
   :root { --copy: 48vw; --sheet: 400px; }
-  .facts { grid-template-columns: 1fr 1fr; }
+  .certs > ol { grid-template-columns: 1fr; }
 }
 @media (max-height: 760px) and (min-width: 761px) {
   h1 { font-size: 42px; padding-top: 10px; }
@@ -205,6 +229,8 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .hero { height: auto; min-height: 100svh; display: flex; flex-direction: column; padding: var(--bar) 0 calc(var(--foot) + 8px); }
   .route { position: relative; order: -1; inset: auto; height: 36svh; min-height: 230px; flex: none; }
   .map { width: min(100cqw, 118.18cqh); aspect-ratio: 780 / 660; }
+  /* five years say the route on a phone; the ruler has them all */
+  .stations a:not([href='#root'], [href='#ambar_2011'], [href='#ingram_cloud_2019'], [href='#ingram_sre_2022'], [href='#cloudblue_2026']) { display: none; }
   .stations a { left: var(--px); top: var(--py); font-size: 11px; padding: 1px 4px; min-width: 0; margin-top: 4%; }
   .route figcaption { right: auto; left: 8px; bottom: 0; font-size: 11px; }
   .sheet { position: relative; inset: auto; width: auto; margin: 4px var(--edge) 0; padding: 0 16px 14px; flex: 1; overflow: visible; }
@@ -215,16 +241,19 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .sheet dl { margin-top: 8px; padding-top: 8px; gap: 1px 12px; font-size: 16px; line-height: 1.4; }
   .contact-links { margin-top: 10px; row-gap: 2px; }
   .contact-links .button { min-height: 46px; }
-  .door { margin-top: 12px; min-height: 58px; }
+  .door { margin-top: auto; min-height: 58px; }
+  .sheet .place { margin-bottom: 12px; }
 
-  .job.tall, .job.short { min-height: 0; }
+  .job.tall, .job.short, .job.now { min-height: 0; }
   .job .frag, .job.short .frag { position: sticky; top: var(--bar); height: 38svh; z-index: 2; border-bottom: 2px solid var(--era); }
   /* the words come first in the document and second on the screen */
   .job, .job.tall, .job.short { display: flex; flex-direction: column; }
   .job .frag { order: -1; align-self: stretch; }
   .copy { z-index: 0; padding: 26px 20px 48px; }
   .job.tall .copy { min-height: 58svh; }
-  .year, .short .year { font-size: 76px; }
+  .year, .short .year, .job.now .year { font-size: 76px; }
+  .job.now h3 { font-size: 28px; }
+  .job.now .company + p { font-size: 20px; }
   .year::after { margin-top: 12px; }
   .tall .frag figcaption { bottom: 10px; }
   .thread, .thread.on { display: none; }
@@ -233,21 +262,31 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .cause { padding: 40px 20px 72px; }
   .cause h2 { font-size: clamp(38px, 11.6vw, 64px); }
   .cause p { font-size: 18px; margin-top: 22px; }
-  .about, .facts, .project, .contact { grid-template-columns: 1fr; gap: 24px; }
+  .about, .contact, .facts > div { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .contact h2 { margin-bottom: 0; }
+  .certs > ol { grid-template-columns: 1fr; gap: 24px; }
+  .certs > ol > li { grid-template-columns: 5.2rem 1fr; gap: 14px; }
+  .certs p { font-size: 40px; }
+  .trainings li { grid-template-columns: 1fr auto; gap: 2px 12px; }
+  .trainings b { grid-column: 1 / -1; }
+  .skills dl { grid-template-columns: 1fr 1fr; gap: 24px 20px; }
+  .day section.project { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin: 0 calc(-1 * var(--pad)); padding: 0 0 48px; }
+  .project .shot { order: 0; }
+  .project > div { padding: 24px var(--pad) 0; }
   .about p { font-size: 18px; }
   .day section { padding: 48px 0; }
-  .facts dl + h2, .facts h2 { margin-top: 12px; }
+  .contact .big { margin-bottom: 0; }
   .ruler { padding: 0 var(--edge); }
   /* no room for nine years: the bar is to scale, and only the ends and where you are carry one */
   .ruler li span { display: none; }
   .ruler li.origin span, .ruler li:last-child span, .ruler [aria-current] span { display: block; top: 5px; }
   /* the neighbours of the present would print over it */
-  .ruler ol:has(li:nth-last-child(2) [aria-current], li:nth-last-child(3) [aria-current]) li:last-child span { display: none; }
+  .ruler ol:has(li:nth-last-child(2) [aria-current], li:nth-last-child(3) [aria-current], li:nth-last-child(4) [aria-current]) li:last-child span { display: none; }
+  .ruler li:nth-last-child(2) span, .ruler li:nth-last-child(3) span { left: auto; right: 0; margin: 0; }
 }
 
 @media (max-width: 760px) and (max-height: 700px) {
   .route { height: 30svh; min-height: 170px; }
-  .stations a[href='#ibm_2006'], .stations a[href='#redhat_2021'], .stations a[href='#cloudappi_2025'] { display: none; }
   .response { padding-top: 5px; padding-bottom: 5px; }
   .status { font-size: 15px; margin: 0; }
   .sheet { padding-bottom: 8px; }
@@ -258,13 +297,30 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .contact-links .button { min-height: 42px; }
   .contact-links a { min-height: 34px; }
   .place { display: none; }
-  .door { margin-top: 5px; min-height: 44px; }
+  .door { min-height: 44px; }
   .door b { font-size: 17px; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
+/* ---------- the change of era: small, exact, and never over a word ---------- */
+.year i { font-style: normal; display: inline-block; }
+.year b { font-weight: inherit; display: inline-block; }
+.year .roll { position: relative; overflow: hidden; vertical-align: top; }
+.year .roll::before { content: attr(data-from); content: attr(data-from) / ''; position: absolute; left: 0; bottom: 100%; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .turns .job::before { content: ''; position: absolute; z-index: 3; left: 0; right: 0; top: -1px; height: 3px; background: var(--era); transform-origin: left; scale: 0 1; }
+  .turns .job::after { content: ''; position: absolute; z-index: 4; left: 0; top: -7px; width: 13px; height: 13px; border: 2px solid #7fe9ff; border-radius: 3px; background: var(--ground); rotate: 45deg; opacity: 0; }
+  .turns .job .frag { clip-path: inset(0 100% 0 0); }
+  .turns .job.there .frag { clip-path: none; }
+  .turns .job.there::before { scale: 1 1; }
+  .turns .job.turn::before { animation: era-line .6s cubic-bezier(.6,0,.2,1) forwards; }
+  .turns .job.turn::after { animation: era-cube .6s cubic-bezier(.6,0,.2,1) forwards; }
+  .turns .job.turn .frag { animation: era-scene .6s cubic-bezier(.6,0,.2,1) forwards; }
+  .turns .job.turn .roll::before, .turns .job.turn .roll b { animation: era-year .5s .1s cubic-bezier(.2,.7,.2,1) both; }
 }
+@keyframes era-line { to { scale: 1 1; } }
+@keyframes era-cube { 0% { left: 0; opacity: 1; } 85% { opacity: 1; } 100% { left: calc(100% - 13px); opacity: 0; } }
+@keyframes era-scene { to { clip-path: inset(0); } }
+@keyframes era-year { from { translate: 0 100%; } }
 
 /* ---------- print: light, and whole addresses ---------- */
 @page { size: A4; margin: 13mm 14mm; }
@@ -287,7 +343,7 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .contact-links li:not(.mail) a::after { content: ': ' attr(href); }
   .contact-links li a[download] { display: none; }
   .contact-links li:last-child { display: none; }
-  .job, .job.tall, .job.short { display: block; min-height: 0; border: 0; border-top: .5pt solid #bbb; margin-top: 8pt; padding-top: 6pt; break-inside: avoid; }
+  .job, .job.tall, .job.short, .job.now { display: block; min-height: 0; border: 0; border-top: .5pt solid #bbb; margin-top: 8pt; padding-top: 6pt; break-inside: avoid; }
   .copy { padding: 0 !important; min-height: 0 !important; }
   .copy > * { max-width: none; }
   .year { display: none; }
@@ -295,6 +351,8 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .copy h3 { font-size: 11.5pt; margin: 0; }
   .company, .company + p, .copy ul, .stack { margin-top: 0; font-size: 9pt; }
   .copy li { margin: 0; }
+  .job.now h3 { font-size: 11.5pt; }
+  .job.now .company + p { font-size: 9pt; }
   .stack { font-size: 7.6pt; line-height: 1.4; }
   .cause { padding: 10pt 0 0; break-inside: avoid; }
   .cause h2 { font-size: 13pt; max-width: none; }
@@ -302,22 +360,43 @@ input, textarea { font: 17px var(--sans); color: var(--ink); background: #fff; b
   .day { padding: 0; }
   .day section { padding: 7pt 0; display: block; }
   .day section.contact { border: 0; }
-  .contact li + li + li + li, .contact ul + p { margin: 0; }
+  .contact ul + p { margin: 0; }
   .day h2 { font-size: 12pt; margin: 0 0 4pt; }
-  .about h2 { font-size: 12pt !important; }
+  .about h2 { font-size: 12pt; }
   .about p { font-size: 9pt; max-width: none; margin-bottom: 3pt; }
   .day .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14pt; }
-  .facts > div:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 0 10pt; align-items: baseline; }
-  .facts > div:last-child h2 { margin: 5pt 0 0; }
-  .facts > div:last-child ul { display: flex; gap: 14pt; }
-  .facts dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8pt; }
-  .facts li { margin: 0; break-inside: avoid; }
-  .facts li span:not(:first-child), .facts ul li span { display: inline; font: 8pt var(--sans); }
-  .facts .certs li span { line-height: 1.32; font: 8.4pt var(--sans); }
-  .facts dd { margin: 0 0 2pt; }
-  .facts h2, .facts dl + h2 { margin-top: 8pt; }
+  .facts > div, .facts > div:first-child { display: block; padding: 0; border: 0; }
+  .facts > div.skills, .facts > div.langs { grid-column: 1 / -1; }
+  .facts h2 { margin: 7pt 0 3pt; font-size: 11pt; }
+  .certs > ol { display: block; }
+  .certs > ol > li { display: grid; grid-template-columns: 3em 1fr; gap: 0; break-inside: avoid; }
+  .certs p { font: 8.4pt var(--sans); line-height: 1.32; }
+  .certs p::after { display: none; }
+  .certs ul li, .certs ul li + li { margin: 0; line-height: 1.32; }
+  .trainings li, .trainings li:first-child { display: block; padding: 0; border: 0; break-inside: avoid; }
+  .trainings span { font: 8pt var(--sans); }
+  .skills dl { display: block; }
+  .skills dl > div { display: block; }
+  .skills dt { display: inline; font-size: 9pt; border: 0; margin: 0; padding: 0; }
+  .skills dt::after { content: ': '; }
+  .skills dd { display: inline; }
+  .skills dd + dd::before { content: '· '; }
+  .langs ul { gap: 14pt; }
+  .langs b { display: inline; font-size: 9pt; letter-spacing: 0; }
+  .langs span { font: 8pt var(--sans); }
+  .day section.project { display: block; margin: 0; padding: 7pt 0; }
+  .project > div { padding: 0; }
+  .contact h2 { margin: 7pt 0 3pt; }
+  .contact .big { line-height: 1.3; letter-spacing: 0; }
   .project, .contact { break-inside: avoid; }
   .contact .big { font-size: 10pt; margin: 0; }
   .contact li a { min-height: 0; }
   .contact li a[download] { display: none; }
+}
+
+/* ---------- from the end of the journey: its 200 OK sheet becomes this one (see JOURNEY.md) ---------- */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .sheet { view-transition-name: sheet; }
+  ::view-transition-group(*) { animation-duration: .6s; }
 }

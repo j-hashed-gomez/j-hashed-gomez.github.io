@@ -5,9 +5,10 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const phone = matchMedia('(max-width: 760px)');
   const saving = () => !!navigator.connection?.saveData;
-  // t0, length in seconds, journey seconds per second of each fragment (see build.mjs)…
-  // …and the second of its loop that each file opens on (the poster)
-  const CLOCK = { route: [171.6, 5, 1, 0], city: [130.3, 6, 1, 1.7], mono: [95.3, 6, 1, 2], mail: [41.4, 5.5, 0.65, 4], tape: [3, 6, 0.25, 0.5] };
+  // Each fragment goes from one instant of the journey to another and back, once per loop:
+  // [first instant, far instant, seconds of the loop] (see render/clips.mjs)
+  const CLOCK = { route: [171.6, 173.4, 4], arrival: [171.6, 173.6, 4], fleet: [155.6, 153.8, 4], city: [130.6, 132.2, 5], redhat: [118.2, 115.6, 4.5],
+    mono: [97.5, 96.9, 4], atos: [80, 82.2, 4], ambar: [55.2, 57, 4], mail: [44, 42.6, 5], ibm: [29.3, 29.42, 4], tape: [3.5, 2.6, 5] };
   const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
   const H264 = 'video/mp4; codecs="avc1.640028"';
 
@@ -85,6 +86,21 @@
   phone.addEventListener('change', motion);
   addEventListener('visibilitychange', choose);
 
+  // ---------- the change of era: the line crosses, the year turns, the scene opens ----------
+  if ('IntersectionObserver' in window && !still.matches) {
+    // what is already on screen when the page opens is simply there: only what arrives later moves
+    let first = true;
+    const arrive = new IntersectionObserver((all) => {
+      for (const e of all) if (e.isIntersecting) e.target.classList.add(first ? 'there' : 'turn');
+      first = false;
+    }, { rootMargin: '0px 0px -10% 0px' });
+    const gone = new IntersectionObserver((all) => {
+      for (const e of all) if (!e.isIntersecting) e.target.classList.remove('turn', 'there');
+    });
+    for (const s of document.querySelectorAll('.job')) { arrive.observe(s); gone.observe(s); }
+    body.classList.add('turns');
+  }
+
   // ---------- where you are ----------
   const jobs = [...document.querySelectorAll('.job, .root')];
   const ticks = [...document.querySelectorAll('.ruler a')];
@@ -136,8 +152,8 @@
     const clock = CLOCK[figure?.dataset.kind];
     // the door starts the story from the beginning
     if (link.dataset.at === '0' || !clock || !video || video.style.visibility) return null;
-    const [t0, length, speed, opens] = clock;
-    return +(t0 + ((video.currentTime + opens) % length) * speed).toFixed(1);
+    const [from, to, length] = clock;
+    return +(from + (to - from) * (1 - Math.cos((2 * Math.PI * video.currentTime) / length)) / 2).toFixed(1);
   }
 
   // A copy of what the figure shows, as a still that can be moved about.
@@ -155,7 +171,14 @@
   }
   const box = (r) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   const screen = () => box({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+  // nothing is laid over the page unless there is a picture to lay
+  const ready = (figure) => {
+    const video = figure.querySelector('video');
+    const img = figure.querySelector('img');
+    return (video && !video.style.visibility && video.videoWidth > 0) || (img.complete && img.naturalWidth > 0);
+  };
   function move(figure, from, to, done) {
+    if (!ready(figure)) { done(); return null; }
     const node = copyOf(figure);
     node.className = 'grow';
     node.setAttribute('aria-hidden', 'true');
@@ -163,6 +186,8 @@
     body.append(node);
     const run = node.animate([from, to], { duration: 520, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' });
     run.finished.then(done, done);
+    // if the animation never runs, the copy still leaves
+    setTimeout(() => node.remove(), 2500);
     return node;
   }
 
@@ -192,7 +217,7 @@
     const figure = section?.querySelector('figure');
     if (!figure || still.matches) return;
     section.scrollIntoView({ behavior: 'instant' });
-    const node = move(figure, screen(), box(figure.getBoundingClientRect()), () => node.remove());
+    move(figure, screen(), box(figure.getBoundingClientRect()), () => document.querySelector('.grow')?.remove());
     const words = section.querySelector('.copy, .sheet');
     words?.animate([{ transform: 'translateX(-100%)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }

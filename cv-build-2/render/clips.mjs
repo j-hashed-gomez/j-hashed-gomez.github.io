@@ -1,33 +1,18 @@
-// Renders loop frames from the engine copy, frame by frame. node clips.mjs <set> [name...]
-// Loop: frames t0-xf..t0 are kept aside and dissolved into the tail, so last -> first has no seam.
-import { browser } from './cdp.mjs';
-import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
-const FPS = 24;
-//            t0     len  xfade speed  desktop      phone       lang
+// Every fragment. a and b are instants of paquete.html: the loop opens on a (its poster),
+// reaches b half way and comes back. d and p are the desktop and phone frames.
+export const FPS = 24;
+const job = { d: [900, 900], p: [780, 600] };
 export const CLIPS = {
-  route:  { t0: 171.6, len: 5.0, xf: 1.0, speed: 1,    d: [1296, 996], p: [780, 660], q: '&d=unfold10:1@999' },
-  city:   { t0: 130.3, len: 6.0, xf: 0.8, speed: 1,    d: [900, 900],  p: [780, 600] },
-  mono:   { t0: 95.3,  len: 6.0, xf: 0.8, speed: 1,    d: [900, 900],  p: [780, 600] },
-  mail:   { t0: 41.4,  len: 5.5, xf: 0.8, speed: 0.65,    d: [960, 960],  p: [780, 600] },
-  'mail-en': { t0: 41.4, len: 5.5, xf: 0.8, speed: 0.65,  d: [960, 960],  p: [780, 600], lang: 'en' },
-  tape:   { t0: 3.0,   len: 6.0, xf: 1.0, speed: 0.25, d: [1600, 600], p: [780, 600] },
+  route:     { a: 171.6, b: 173.4, len: 4, sway: [1.5, 0, 2], d: [1152, 886], p: [780, 660] },
+  arrival:   { a: 171.6, b: 173.6, len: 4, base: [50, -35, -90], basep: [50, -35, -84], sway: [4, 0, 6], ...job },
+  fleet:     { a: 155.6, b: 153.8, len: 4, sway: [1.2, 0, 1.2], ...job },
+  city:      { a: 130.6, b: 132.2, len: 5, sway: [0.8, 0, 0], ...job },
+  redhat:    { a: 118.2, b: 115.6, len: 4.5, sway: [0.6, 0, 0], ...job },
+  mono:      { a: 97.5, b: 96.9, len: 4, sway: [0.8, 0, 0], ...job },
+  atos:      { a: 80,    b: 82.2,  len: 4, sway: [0.9, 0, 0.5], ...job },
+  ambar:     { a: 55.2,  b: 57,    len: 4, sway: [0.5, 0, 0], ...job },
+  ibm:       { a: 29.3,  b: 29.42, len: 4, sway: [0.6, 0, 0], ...job },
+  mail:      { a: 44,    b: 42.6,  len: 5, sway: [0.5, 0, 0], ...job },
+  'mail-en': { a: 44,    b: 42.6,  len: 5, sway: [0.5, 0, 0], lang: 'en', ...job },
+  tape:      { a: 3.5,   b: 2.6,   len: 5, d: [1600, 600], p: [780, 600] },
 };
-const [set, ...names] = process.argv.slice(2);
-const b = await browser();
-for (const name of names) {
-  const c = CLIPS[name], [w, h] = c[set], dir = `frames/${name}-${set}`;
-  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-  await b.size(w, h);
-  const xf = Math.round(c.xf * FPS), n = Math.round(c.len * FPS);
-  const time = (i) => +(c.t0 + (i * c.speed) / FPS).toFixed(4);
-  await b.go(`http://127.0.0.1:8791/paquete.html?t=${time(-xf)}&q=2&lang=${c.lang || 'es'}&clean=1${c.q || ''}`);
-  await b.until(`!!document.body.dataset.ready`);
-  await b.ev(`paquete.render(${time(0)})`); await new Promise((r) => setTimeout(r, 600));
-  for (let i = -xf; i < n; i++) {
-    const d = await b.ev(`(()=>{paquete.render(${time(i)});return document.getElementById('stage').toDataURL('image/jpeg',0.97)})()`);
-    writeFileSync(`${dir}/${i < 0 ? 'pre' : 'f'}${String(i < 0 ? i + xf : i).padStart(4, '0')}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
-  }
-  console.log(name, set, n, 'frames');
-}
-if (b.log.length) console.log(b.log.slice(0, 5).join('\n'));
-await b.close();

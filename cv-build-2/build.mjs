@@ -15,19 +15,18 @@ export function readData(file = here('../resume-data.js')) {
 
 const SITE = 'https://joseluis.gomezmarin.es';
 
-// What the journey needs to know about each job. `at` is the instant of paquete.html where
-// its era begins, or the first instant of the fragment when there is one.
-// `clip` is a moving fragment; without it the job has only its still.
+// What the journey needs to know about each job. `clip` is its moving fragment and `at` the
+// instant of paquete.html that fragment starts on (its poster).
 const ERAS = {
-  cloudblue_2026: { short: 'CloudBlue', color: '#e8f1ff', at: 160.6, still: 'arrival', size: 'tall' },
-  cloudappi_2025: { short: 'CloudAppi', color: '#9a7bff', at: 145.6, still: 'fleet', size: 'tall' },
-  ingram_sre_2022: { short: 'Ingram Micro Cloud', color: '#4fa8ff', at: 130.3, clip: 'city', size: 'tall' },
-  redhat_2021: { short: 'Red Hat', color: '#ff6a5a', at: 111.6, still: 'redhat', size: 'short' },
-  ingram_cloud_2019: { short: 'Ingram Micro Cloud', color: '#ffd9a0', at: 95.3, clip: 'mono', size: 'tall' },
-  atos_2016: { short: 'ATOS', color: '#ff4058', at: 71.6, still: 'atos', size: 'short' },
-  ambar_2011: { short: 'Ambar', color: '#29c7ff', at: 54.6, still: 'ambar', size: 'short' },
-  valnera_2008: { short: 'Valnera', color: '#ffb04a', at: 41.4, clip: 'mail', size: 'short' },
-  ibm_2006: { short: 'IBM Global Services', color: '#39ff7a', at: 20.6, still: 'ibm', size: 'short' },
+  cloudblue_2026: { short: 'CloudBlue', color: '#e8f1ff', at: 171.6, clip: 'arrival', size: 'short now' },
+  cloudappi_2025: { short: 'CloudAppi', color: '#9a7bff', at: 155.6, clip: 'fleet', size: 'tall' },
+  ingram_sre_2022: { short: 'Ingram Micro Cloud', color: '#4fa8ff', at: 130.6, clip: 'city', size: 'tall' },
+  redhat_2021: { short: 'Red Hat', color: '#ff6a5a', at: 118.2, clip: 'redhat', size: 'short' },
+  ingram_cloud_2019: { short: 'Ingram Micro Cloud', color: '#ffd9a0', at: 97.5, clip: 'mono', size: 'tall' },
+  atos_2016: { short: 'ATOS', color: '#ff4058', at: 80, clip: 'atos', size: 'short' },
+  ambar_2011: { short: 'Ambar', color: '#29c7ff', at: 55.2, clip: 'ambar', size: 'short' },
+  valnera_2008: { short: 'Valnera', color: '#ffb04a', at: 44, clip: 'mail', size: 'short' },
+  ibm_2006: { short: 'IBM Global Services', color: '#39ff7a', at: 29.3, clip: 'ibm', size: 'short' },
 };
 
 // Where each era stands on the final route, in per cent of the frame (wide, then phone).
@@ -87,17 +86,18 @@ export function page(data, lang) {
   const clipName = (c) => (c === 'mail' && lang === 'en' ? 'mail-en' : c);
   const picture = (name, alt, { eager = false, w = 960, h = 960, pw = 780, ph = 600 } = {}) => `<picture><source media="(max-width: 760px)" srcset="${media}/${name}-p.webp" width="${pw}" height="${ph}"><img src="${media}/${name}-d.webp" width="${w}" height="${h}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture>`;
 
-  const job = (j) => {
+  const job = (j, i) => {
     const era = ERAS[j.id];
     if (!era) throw new Error(`no era for ${j.id}: add it to ERAS in build.mjs`);
     const year = j.start.slice(0, 4);
-    const name = era.clip ? clipName(era.clip) : era.still;
-    const alt = s.alt[era.clip || era.still];
+    // the digits that change from the job read just before this one roll into place
+    const before = data.experience[i - 1]?.start.slice(0, 4);
+    const digits = [...year].map((d, k) => (before && before[k] !== d ? `<i class="roll" data-from="${before[k]}"><b>${d}</b></i>` : `<i>${d}</i>`)).join('');
     const bullets = j.bullets[lang];
     return `
-<section class="job ${era.size}${era.clip ? '' : ' quiet'}" id="${j.id}" style="--era:${era.color}" data-year="${year}" aria-labelledby="h-${j.id}">
+<section class="job ${era.size}" id="${j.id}" style="--era:${era.color}" data-year="${year}" aria-labelledby="h-${j.id}">
   <div class="copy">
-    <p class="year">${year}</p>
+    <p class="year"><span class="sr">${year}</span><span aria-hidden="true">${digits}</span></p>
     <p class="period">${esc(j.period[lang])}</p>
     <h3 id="h-${j.id}">${esc(j.title[lang])}</h3>
     <p class="company">${esc(j.company)}</p>
@@ -106,8 +106,8 @@ export function page(data, lang) {
     <p class="stack">${j.stack.map(esc).join(' · ')}</p>
     <p class="go"><a class="enter" href="${journey(era.at)}" data-at="${era.at}">${esc(s.enter(year))} <span aria-hidden="true">→</span></a></p>
   </div>
-  <figure class="frag"${era.clip ? ` data-clip="${clipName(era.clip)}" data-kind="${era.clip}"` : ''}>
-    <a class="enter" href="${journey(era.at)}" data-at="${era.at}" tabindex="-1" aria-hidden="true">${picture(name, alt)}</a>
+  <figure class="frag" data-clip="${clipName(era.clip)}" data-kind="${era.clip}">
+    <a class="enter" href="${journey(era.at)}" data-at="${era.at}" tabindex="-1" aria-hidden="true">${picture(clipName(era.clip), s.alt[era.clip])}</a>
     <figcaption>${s.render}</figcaption>
   </figure>
 </section>`;
@@ -140,6 +140,9 @@ ${[...data.experience].reverse().map((j, i) => {
 </ul>`;
 
   const project = data.projects[0];
+  // each certification year wears the colour of the job held then
+  const eraOf = (year) => ERAS[data.experience.find((j) => +j.start.slice(0, 4) <= year).id].color;
+  const certYears = [...new Set(data.certifications.map((c) => c.year))];
 
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -227,17 +230,19 @@ ${data.experience.map(job).join('\n')}
 <section class="facts" aria-labelledby="h-certs">
   <div class="certs">
     <h2 id="h-certs">${s.certs}</h2>
-    <ol>${data.certifications.map((c) => `<li><span>${c.year}</span> ${esc(c.name)}</li>`).join('\n')}</ol>
+    <ol>${certYears.map((y) => `<li style="--era:${eraOf(y)}"><p>${y}</p><ul>${data.certifications.filter((c) => c.year === y).map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul></li>`).join('\n')}</ol>
   </div>
-  <div>
+  <div class="trainings">
     <h2>${s.trainings}</h2>
-    <ul>${data.trainings.map((t) => `<li>${esc(t.name[lang])} <span>${esc(t.provider)}, ${t.hours} ${s.hours}</span></li>`).join('\n')}</ul>
+    <ul>${data.trainings.map((t) => `<li><b>${esc(t.name[lang])}</b> <span>${esc(t.provider)}</span> <span>${t.hours} ${s.hours}</span></li>`).join('\n')}</ul>
   </div>
-  <div>
+  <div class="skills">
     <h2>${s.skills}</h2>
-    <dl>${data.skills[lang].map((g) => `<dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(' · ')}</dd>`).join('\n')}</dl>
+    <dl>${data.skills[lang].map((g) => `<div><dt>${esc(g.group)}</dt>${g.items.map((i) => `<dd>${esc(i)}</dd>`).join(' ')}</div>`).join('\n')}</dl>
+  </div>
+  <div class="langs">
     <h2>${s.langs}</h2>
-    <ul>${data.languages.map((l) => `<li>${esc(l.name[lang])} <span>${esc(l.level[lang])}</span></li>`).join('')}</ul>
+    <ul>${data.languages.map((l) => `<li><b>${esc(l.name[lang])}</b> <span>${esc(l.level[lang])}</span></li>`).join('')}</ul>
   </div>
 </section>
 <section class="project" aria-labelledby="h-project">
@@ -250,9 +255,9 @@ ${data.experience.map(job).join('\n')}
   </div>
 </section>
 <section class="contact" id="contact" aria-labelledby="h-contact">
+  <h2 id="h-contact">${s.contact}</h2>
+  <p class="big"><a href="mailto:${meta.email}">${meta.email}</a></p>
   <div>
-    <h2 id="h-contact">${s.contact}</h2>
-    <p class="big"><a href="mailto:${meta.email}">${meta.email}</a></p>
     <ul>
       <li><a href="${meta.linkedin}" rel="me noopener">LinkedIn</a> <span class="print-only">${meta.linkedin}</span></li>
       <li><a href="${meta.github}" rel="me noopener">GitHub</a> <span class="print-only">${meta.github}</span></li>
