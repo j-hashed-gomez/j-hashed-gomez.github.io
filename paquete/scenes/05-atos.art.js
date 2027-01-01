@@ -375,16 +375,16 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   const r = rng(5105);
   const beam = (a, b, when, radius, group) => { A.push(...a); B.push(...b); info.push(when, radius, group, r()); };
   // they come on from the middle outwards
-  for (const x of outer) beam([x, FLOOR + 0.66, WALL_Z], [x, TOP, WALL_Z], 1.25 + Math.abs(x) * 0.075, 0.035, 0);
+  for (const x of outer) beam([x, FLOOR + 0.66, WALL_Z], [x, TOP, WALL_Z], 0.45 + Math.abs(x) * 0.06, 0.035, 0);
   for (const [sign, group] of [[-1, 1], [1, 2]]) {
     const x = sign * G;
     for (let k = 0; k < 8; k++) {
       const y = FLOOR + 0.75 + k * ((LINTEL - FLOOR - 1.1) / 7);
       const from = k % 2 ? x + half : x - half;
-      beam([from, y, WALL_Z + 0.05], [2 * x - from, y, WALL_Z + 0.05], 1.9 + k * 0.05, 0.028, group);
+      beam([from, y, WALL_Z + 0.05], [2 * x - from, y, WALL_Z + 0.05], 1.0 + k * 0.05, 0.028, group);
     }
     // above each gate the wall goes on
-    for (let k = -1; k <= 1; k++) beam([x + k * half * 0.66, LINTEL + 1.44, WALL_Z], [x + k * half * 0.66, TOP, WALL_Z], 1.6, 0.03, 0);
+    for (let k = -1; k <= 1; k++) beam([x + k * half * 0.66, LINTEL + 1.44, WALL_Z], [x + k * half * 0.66, TOP, WALL_Z], 0.8, 0.03, 0);
   }
   // the gate that refuses also crosses its bars
   beam([-G - half, FLOOR + 0.3, WALL_Z + 0.2], [-G + half, LINTEL - 0.2, WALL_Z + 0.2], 0, 0.055, 4);
@@ -392,7 +392,7 @@ export function createPerimeter(THREE, { tall, rails = true }) {
   for (let rank = 0; rank < INNER.ranks; rank++) {
     for (let col = 0; col < INNER.cols; col++) {
       const [x, z] = innerRod(col, rank);
-      beam([x, FLOOR + 0.4, z], [x, FLOOR + INNER.height, z], 1.8 + rank * 0.12 + Math.abs(col - 4.5) * 0.05, 0.04, 3);
+      beam([x, FLOOR + 0.4, z], [x, FLOOR + INNER.height, z], 1.0 + rank * 0.12 + Math.abs(col - 4.5) * 0.05, 0.04, 3);
     }
   }
   const strip = new THREE.BufferGeometry();

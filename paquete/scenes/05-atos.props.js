@@ -3,6 +3,7 @@
 import { BALANCER_Z, FLOOR, WALL_Z, LINTEL, gateX } from './05-atos.plan.js';
 import { rng } from '../core/math.js';
 import { slip, textureOf, layout, COLOURS } from './05-atos.plates.js';
+import { createTraffic, slice } from './05-atos.traffic.js';
 
 const VERT = /* glsl */`
 varying vec2 vUv;
@@ -289,11 +290,22 @@ export function createProps(THREE, { tall }) {
   const signs = [slipMesh(6, true), slipMesh(6, true)];
   const named = slipMesh(6, true);
 
+  // ----- the rest of the traffic, on its own fade -----
+  const laneUniforms = { uFade: { value: 1 } };
+  const lanes = boxes(THREE, 420, laneUniforms);
+  objects.push(lanes.mesh);
+  const traffic = createTraffic({ tall, metal: {
+    add: lanes.add,
+    begin(fade) { laneUniforms.uFade.value = fade; lanes.mesh.visible = fade > 0.003; lanes.start(); },
+    done: lanes.done,
+  } });
+
   // ----- slips that follow the packet -----
   const tag = hudMesh(13);
   const answer = hudMesh(14);
   const readout = hudMesh(13);
   const seal = hudMesh(13);
+  const other = hudMesh(13);
 
   // ----- the rings of the two blows -----
   const ring = (colour) => {
@@ -329,7 +341,7 @@ export function createProps(THREE, { tall }) {
 
   // clamp: 0 open jaws, 1 closed on the seal; seal: 0 gone, 1 whole; broken: seconds since
   // the balancer broke it (negative before); hit: where and how long ago the gate was struck
-  function setHardware({ cube, scale, sealed, broken, clamp: grip, served, fade, hit, camera, scanY, scan, sunk }) {
+  function setHardware({ cube, scale, sealed, broken, clamp: grip, served, fade, hit, camera, scanY, scan, sunk, u, calm }) {
     metalUniforms.uFade.value = fade;
     metal.mesh.visible = fade > 0.003;
     metal.start();
@@ -410,7 +422,7 @@ export function createProps(THREE, { tall }) {
     // broken: it comes apart in pieces, thrown out from the packet
     if (broken >= 0 && broken < 1.1) {
       const [x, y, z] = cube;
-      burst([x, y, z], broken, 44, 0.5);
+      burst([x, y, z], broken, 26, 0.45);
       for (const s of [-1, 1]) {
         const k = 1 - Math.pow(1 - Math.min(1, broken / 0.8), 3);
         const q = 1.34 * scale;
@@ -421,6 +433,7 @@ export function createProps(THREE, { tall }) {
       }
     }
     if (hit) burst(hit.at, hit.s, 34, -0.9);
+    if (scan > 0.001) slice(metal, { cube, scale, scanY, scan, u, calm });
     metal.done();
     const face = (mesh, at, s, size) => {
       mesh.visible = s >= 0 && s < 0.9;
@@ -431,7 +444,7 @@ export function createProps(THREE, { tall }) {
       mesh.material.uniforms.uK.value = 1 - Math.pow(1 - s / 0.9, 2);
     };
     face(rings[0], hit?.at ?? [0, 0, 0], hit?.s ?? -1, 9);
-    face(rings[1], cube, broken, 6);
+    face(rings[1], cube, broken, 4.5);
   }
 
   return {
@@ -440,6 +453,8 @@ export function createProps(THREE, { tall }) {
     setPlates,
     signs,
     named,
+    other,
+    traffic,
     tag,
     answer,
     readout,
@@ -451,8 +466,7 @@ export function createProps(THREE, { tall }) {
       for (const t of textures) t.dispose();
       quad.dispose();
       for (const m of materials) m.dispose();
-      metal.mesh.geometry.dispose();
-      metal.mesh.material.dispose();
+      for (const b of [metal, lanes]) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); }
     },
   };
 }
