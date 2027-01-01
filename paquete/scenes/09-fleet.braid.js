@@ -227,5 +227,24 @@ export function createBraid(from, to) {
     }
     return form;
   }
-  return { form, update, order, axis };
+  // The five strands as lines of points, for the rope of light drawn over them: each point is
+  // the middle of the boxes of one stretch. Relative to the anchor, nearest the packet first.
+  const STEPS = 48, REACH = 50;
+  const bins = Array.from({ length: 5 }, () => Array.from({ length: STEPS }, () => []));
+  for (const t of dst) {
+    if (t.near && t.along >= -0.5 && t.along < REACH) bins[t.strand][Math.max(0, Math.floor((t.along / REACH) * STEPS))].push(t.i);
+  }
+  function strands() {
+    return bins.map((strand) => {
+      let line = strand.map((list) => list.length ? [0, 1, 2].map((k) => list.reduce((a, i) => a + form.pos[i * 3 + k] - A[k], 0) / list.length) : null);
+      // empty stretches take their neighbour's point
+      let last = line.find((p) => p) ?? [0, 0, 0];
+      line = line.map((p) => (last = p ?? last));
+      for (let pass = 0; pass < 2; pass++) {
+        line = line.map((p, n) => p.map((v, k) => (line[Math.max(0, n - 1)][k] + 2 * v + line[Math.min(STEPS - 1, n + 1)][k]) / 4));
+      }
+      return line;
+    });
+  }
+  return { form, update, strands, order, axis };
 }

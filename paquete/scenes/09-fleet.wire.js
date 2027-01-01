@@ -3,25 +3,34 @@
 // address tells which destination each one was given. A destination whose queue is full
 // lets the SYN go unanswered; it is sent again after a second, and then the balancer hands
 // it to another one. Addresses are reserved for documentation (RFC 5737).
-import { packetAt, ethernetFrame, ascii, REQUEST } from '../core/packet.js';
-import { story, assign, COPIES } from './09-fleet.layout.js';
+import { packetAt, ethernetFrame, ascii, ADDR, REQUEST } from '../core/packet.js';
+import { story, assign, COPIES, AUTO } from './09-fleet.layout.js';
 
 export const DEST = [1, 2, 3, 4, 5].map((n) => [203, 0, 113, 20 + n]);
 export const dotted = (a) => a.join('.');
 
-const SYN = 0x02, PSH_ACK = 0x18;
+const SYN = 0x02, ACK = 0x10, SYN_ACK = 0x12, PSH_ACK = 0x18;
 const TTL = 58; // six hops behind it
 
 export const sportOf = (i) => 49160 + i;
 export const seqOf = (i) => (0x07e90000 + Math.imul(i + 1, 0x9e3779b1)) >>> 0;
-const ackOf = (client) => (0x07ea0000 + Math.imul(client + 1, 0x7f4a7c15)) >>> 0;
+// the destination's own starting number for that connection
+export const isnOf = (i, client) => (0x07ea0000 + Math.imul(client + 1, 0x7f4a7c15) + Math.imul(i, 64013)) >>> 0;
 
-export function frame(i, client, { syn = false, id = 2050 + i } = {}) {
-  const f = ethernetFrame({
-    payload: syn ? [] : ascii(REQUEST), ttl: TTL, dst: DEST[client], sport: sportOf(i), dport: 80,
-    seq: syn ? seqOf(i) : (seqOf(i) + 1) >>> 0, ack: syn ? 0 : ackOf(client), flags: syn ? SYN : PSH_ACK, id,
-  });
-  return { ...f, bytes: [...f.eth, ...f.ip, ...f.tcp, ...f.payload] };
+// kind: 'syn', 'get' (the request), 'ack' (the third of the handshake) or 'synack' (the
+// destination's answer, going the other way).
+export function frame(i, client, { syn = false, kind = syn ? 'syn' : 'get', id = 2050 + i } = {}) {
+  const next = (seqOf(i) + 1) >>> 0, theirs = (isnOf(i, client) + 1) >>> 0;
+  const back = kind === 'synack';
+  const f = ethernetFrame(back
+    ? { payload: [], ttl: 64, src: DEST[client], dst: ADDR.client, sport: 80, dport: sportOf(i), seq: isnOf(i, client), ack: next, flags: SYN_ACK, id }
+    : {
+      payload: kind === 'get' ? ascii(REQUEST) : [], ttl: TTL, dst: DEST[client], sport: sportOf(i), dport: 80,
+      seq: kind === 'syn' ? seqOf(i) : next, ack: kind === 'syn' ? 0 : theirs, flags: kind === 'syn' ? SYN : kind === 'ack' ? ACK : PSH_ACK, id,
+    });
+  // on the way back the two cards change places
+  const eth = back ? [...ADDR.clientMac, ...ADDR.gatewayMac, 0x08, 0x00] : f.eth;
+  return { ...f, eth, bytes: [...eth, ...f.ip, ...f.tcp, ...f.payload] };
 }
 
 // Every frame of the stage, in order, with its time in seconds into the stage.
@@ -32,12 +41,18 @@ export function capture(decision) {
   assign(s).forEach((a, i) => {
     const first = s.poor ? s.flooded : a.client;
     add(s.at + i * 0.002, 'syn', i, first, { syn: true });
+    // the answer to the SYN that got through, the ACK that closes the handshake, the request
+    const open = (at) => {
+      add(at - 0.02, 'synack', i, a.client, { kind: 'synack', id: 3000 + i });
+      add(at - 0.01, 'ack', i, a.client, { kind: 'ack', id: 2130 + i });
+      add(at, 'get', i, a.client, { id: 2070 + i });
+    };
     if (a.queue === null) {
-      add(s.poor ? s.at + 1.1 : s.land, 'get', i, a.client, { id: 2070 + i });
+      open(s.poor ? s.at + 1.1 : s.land);
     } else {
       add(s.at + 1 + i * 0.002, 'retransmit', i, first, { syn: true, id: 2090 + i });
       add(s.again + i * 0.002, 'redispatch', i, a.client, { syn: true, id: 2110 + i });
-      add(s.land, 'get', i, a.client, { id: 2070 + i });
+      open(s.land);
     }
   });
   return out.sort((a, b) => a.at - b.at || a.copy - b.copy);
@@ -59,9 +74,13 @@ export function face(i, u, s) {
 export function packetNow(u, decision, choices = {}) {
   const s = story(decision);
   const base = packetAt(8, choices);
+  // what the visitor chose stays chosen when the journey is wound back past the choice (it
+  // will happen again at the same instant), so the record tells the same as the engine's
+  const chosen = decision ? s.value : (choices.share ?? null);
+  const told = decision || chosen === null ? s : story({ value: chosen, at: AUTO });
   const record = {
-    share: decision ? s.value : null,
-    copies: assign(s).map((a, i) => ({ sport: sportOf(i), seq: seqOf(i), to: dotted(DEST[a.client]), waited: a.queue !== null })),
+    share: chosen,
+    copies: assign(told).map((a, i) => ({ sport: sportOf(i), seq: seqOf(i), to: dotted(DEST[a.client]), waited: a.queue !== null })),
   };
   let note = base.note;
   const range = `${sportOf(0)}–${sportOf(COPIES - 1)}`;

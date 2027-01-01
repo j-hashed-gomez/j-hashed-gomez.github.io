@@ -4,17 +4,18 @@
 import { clamp, lerp, smooth, ease } from '../core/math.js';
 
 // ---------- moments, in seconds into the stage ----------
-export const SPLIT = 2.25; // the first rank of copies leaves the cube
-export const RANK = 0.44; // one rank after another, on the beat
-export const OPEN = 1.15; // how long a copy takes to reach its place
-export const CUE_FROM = 4.6; // they can be shared out
-export const AUTO = 7.0; // left alone they share themselves out
-export const FLIGHT = 1.5; // from the formation to its socket
-export const STUCK = 2.0; // how long a queue lasts before the load is shared again
-export const AGAIN = 1.5; // the way from the queue to a free socket
+export const SPLIT = 2.1; // the first rank of copies leaves the cube
+export const RANK = 0.4; // one rank after another, on the beat
+export const OPEN = 1.05; // how long a copy takes to reach its place
+export const CUE_FROM = 4.1; // they can be shared out
+export const AUTO = 7.5; // left alone they share themselves out
+export const FLIGHT = 1.4; // from the formation to its socket
+export const STUCK = 3.0; // how long a queue lasts before the load is shared again
+export const AGAIN = 1.1; // the way from the queue to a free socket
 export const PERIOD = 1.05; // the measure they all keep once served
-export const DEPART = 11.4; // the copies come back into one
-export const GONE = 13.0; // and the last of them has
+export const DEPART = 12.0; // the copies come back into one
+export const GONE = 13.7; // and the last of them has
+export const SECOND = 1.7; // after being served, the answers go up to the one who leads
 
 export const FLOOR = -2.75;
 export const EVEN = 6; // the choice that shares them out; 1..5 sends them all to one
@@ -22,24 +23,24 @@ export const COPIES = 15;
 export const LANE = [-2.6, -1.35, 0, 1.35, 2.6]; // as in the world received (scenes/worlds.js)
 export const laneX = (lane, z) => LANE[lane] * (1.3 + Math.max(0, -z) * 0.2);
 
-// A wide screen sees them spread; a tall one brings the destinations nearer and stacks the depth.
+// A wide screen sees them spread; a tall one brings the destinations nearer, closer
+// together and taller, and stacks the depth. The cube that leads hangs over all of it.
 export function plan(portrait) {
   const z = portrait ? -2.4 : -6;
-  const side = portrait ? 1.02 : 1.2; // of a socket
+  const side = portrait ? 1.1 : 1.2; // of a socket
   return {
     portrait,
     width: portrait ? 1.6 : 2.1,
-    depth: 0.82,
+    depth: 1.5,
     side,
-    copy: side - 0.17,
-    sockets: portrait ? [-1.55, -0.23, 1.09] : [-1.5, 0.0, 1.5], // heights of their centres
-    clients: [0, 1, 2, 3, 4].map((i) => ({ x: laneX(i, z), z })),
-    rows: portrait ? [0.3, 1.75, 3.2] : [-2.3, -0.75, 0.8], // of the formation, farthest first
+    copy: side - 0.15,
+    sockets: portrait ? [-1.4, 0.3, 2.0] : [-1.5, 0.0, 1.5], // heights of their centres
+    clients: [0, 1, 2, 3, 4].map((i) => ({ x: portrait ? LANE[i] * 1.5 : laneX(i, z), z })),
+    rows: portrait ? [0.4, 2.5, 4.6] : [-2.3, -0.75, 0.8], // of the formation, farthest first
     // stepped like a choir's risers, so that every rank shows its face
-    risers: [-0.5, -1.15, -1.82],
-    hover: -1.95,
-    hero: portrait ? [0, -1.5, 6.8] : [0, -1.62, 4.0],
-    heroSize: portrait ? 0.74 : 0.62,
+    risers: portrait ? [-0.3, -1.05, -1.82] : [-0.5, -1.15, -1.82],
+    hero: portrait ? [0, 7.0, -1.0] : [0, 5.0, -2.6],
+    heroSize: portrait ? 1.45 : 1.12,
   };
 }
 
@@ -74,17 +75,13 @@ export function assign(s) {
   return list;
 }
 
-// A place in the line before the flooded destination. It starts at its door and folds back on
-// itself across the floor, as a queue does, so that every one waiting can be counted.
+// A place in the line at the door of the flooded destination: two abreast, climbing to the
+// hollow, so that every one waiting can be counted and it is plain which door is jammed.
 export function inLine(p, client, q) {
-  const step = p.copy + (p.portrait ? 0.14 : 0.3);
-  const row = Math.floor(q / 6);
-  const way = client > 2 ? -1 : 1; // towards the middle
-  const head = Math.max(-step * 2.5, Math.min(step * 2.5, p.clients[client].x));
-  const from = client === 2 ? -step * 2.5 : head;
-  const n = row ? 5 - (q % 6) : q % 6;
-  const x = way > 0 ? Math.min(from, step * 2.5 - step * 5) + n * step : Math.max(from, step * 5 - step * 2.5) - n * step;
-  return [x, p.hover + row * 0.02, p.clients[client].z + (p.portrait ? 1.5 : 2.2) + row * (p.portrait ? 1.6 : 2.1)];
+  const side = q % 2, row = Math.floor(q / 2);
+  const x = p.clients[client].x + (side - 0.5) * (p.copy + 0.12);
+  const z = p.clients[client].z + p.depth / 2 + 0.85 + row * (p.copy + 0.14);
+  return [x, p.sockets[1] - 0.05 - row * 0.33, z];
 }
 
 const mix3 = (a, b, k) => a.map((v, n) => lerp(v, b[n], k));
@@ -127,7 +124,7 @@ export function pose(i, u, s, p, calm = false) {
   if (u >= s.at) {
     if (!s.poor) {
       // front ranks have further to go and leave first: everyone arrives on the same beat
-      const leave = s.at + row * -0.09 + 0.18;
+      const leave = s.at + col * 0.08 + row * -0.05 + 0.15;
       const k = clamp((u - leave) / (s.land - leave));
       pos = dock(grid, goal, k, lift);
       yaw = lerp(0.42, 0, smooth(0, 0.7, k));
@@ -139,18 +136,24 @@ export function pose(i, u, s, p, calm = false) {
       seat = k >= 1 ? 1 : 0;
     } else {
       const wait = inLine(p, s.flooded, a.queue);
-      const k = ease(clamp((u - s.at - a.queue * 0.045) / 1.2));
+      const k = ease(clamp((u - s.at - a.queue * 0.03) / 1.0));
       pos = mix3(grid, wait, k);
       if (!calm) pos[1] += Math.sin(Math.PI * k) * 0.5;
-      yaw = lerp(0.42, 0.06 * (a.queue % 3 - 1), k);
-      // each one runs into the one ahead and is held there
-      const hit = u - s.at - a.queue * 0.045 - 1.2;
-      if (!calm && hit > 0 && hit < 0.5) pos[2] += 0.16 * Math.sin(hit * 18) * Math.exp(-hit * 8);
+      yaw = lerp(0.42, 0.09 * (a.queue % 3 - 1), k);
+      // pressed together: they shove at the door in surges that run back down the line
+      const pressure = smooth(s.at + 1.0, s.at + 1.5, u) * (calm ? 0.15 : 1);
+      const row = Math.floor(a.queue / 2);
+      const shove = knock(s, u - row * 0.07);
+      pos[2] -= pressure * shove * Math.max(0.08, 0.34 - row * 0.05);
+      pos[0] += pressure * 0.055 * Math.sin(u * 13 + a.queue * 2.1) * (0.4 + shove);
+      pos[1] += pressure * 0.04 * Math.sin(u * 11 + a.queue * 1.3);
+      yaw += pressure * 0.12 * Math.sin(u * 7 + a.queue * 1.7);
       // and is shared out again, the tail of the line first
-      const go = s.again + (11 - a.queue) * 0.028;
+      const go = s.again + (11 - a.queue) * 0.012;
       if (u >= go) {
         const k2 = clamp((u - go) / (s.land - go));
-        pos = dock(wait, goal, k2, calm ? 0.2 : 1.9);
+        const from = pose(i, go - 1e-4, s, p, calm).p;
+        pos = dock(from, goal, k2, calm ? 0.2 : 1.6);
         yaw = lerp(yaw, 0, smooth(0, 0.7, k2));
         seat = k2 >= 1 ? 1 : 0;
       }
@@ -195,7 +198,9 @@ export function clients(u, s, p) {
     filled[a.client][a.level] = smooth(early - 0.04, early + 0.06, u) * (1 - smooth(DEPART + 0.5, DEPART + 2.2, u));
   });
   const q = u - s.land;
-  const beat = q < 0 ? 0 : Math.exp(-(q % PERIOD) * 4.2) * smooth(0, 0.07, q % PERIOD) * (q < PERIOD ? 1 : 0.22);
+  const one = (x) => (x < 0 ? 0 : Math.exp(-x * 4.2) * smooth(0, 0.07, x));
+  // the entry, and the second beat when the answers go up
+  const beat = one(q) * (q < PERIOD ? 1 : 0) + 0.7 * one(q - SECOND - 0.55) * (secondBeat(s) ? 1 : 0);
   const out = 1 - smooth(DEPART + 0.5, DEPART + 2.4, u);
   return [0, 1, 2, 3, 4].map((c) => ({
     filled: filled[c],
@@ -205,23 +210,36 @@ export function clients(u, s, p) {
     // left waiting with nothing to do while one is flooded
     idle: s.poor && s.flooded !== c ? smooth(s.at + 0.4, s.at + 1, u) * (1 - smooth(s.again + 0.4, s.land, u)) : 0,
     // they come up out of the floor, and sink back into it
-    up: ease(clamp((u - 1.7 - Math.abs(c - 2) * 0.16) / 1.1)) * (1 - ease(clamp((u - DEPART - 0.9 - (2 - Math.abs(c - 2)) * 0.12) / 1.3))),
+    up: ease(clamp((u - 1.7 - Math.abs(c - 2) * 0.16) / 1.1)) * (1 - ease(clamp((u - DEPART - 0.45 - (2 - Math.abs(c - 2)) * 0.1) / 1.05))),
   }));
 }
 
+// Whether there is time left for the answers to go up before they all leave.
+export const secondBeat = (s) => s.land + SECOND + 0.7 < DEPART;
+
+// The surge of the queue against the jammed door: 0..1, three times while it is full.
+export function knock(s, u) {
+  if (!s.poor) return 0;
+  let k = 0;
+  for (const at of [1.35, 1.95, 2.55]) {
+    const q = u - s.at - at;
+    if (q > 0 && q < 0.4) k = Math.max(k, Math.sin((q / 0.4) * Math.PI));
+  }
+  return k;
+}
+
 // The cube the others come out of: where it is, relative to the anchor. home is where the
-// engine would put it; it leaves that place to conduct and is back in it to go on.
+// engine would put it; it rises from there to lead from above and is back in it to go on.
 export function heroAt(u, s, p, home, calm = false) {
-  const go = ease(clamp((u - 1.35) / 0.9));
-  const back = ease(clamp((u - DEPART - 0.6) / 2.2));
+  const go = ease(clamp((u - 1.35) / 1.0));
+  const back = ease(clamp((u - DEPART - 0.5) / 2.4));
   const pos = home.map((v, i) => lerp(lerp(v, p.hero[i], go), v, back));
   if (!calm) {
-    pos[1] += Math.sin(Math.PI * go) * 0.6;
     // the baton: up before each entry, down on it
-    for (const at of [SPLIT, SPLIT + RANK, SPLIT + RANK * 2, s.at, s.again, s.land]) {
+    for (const at of [SPLIT, SPLIT + RANK, SPLIT + RANK * 2, s.at, s.again, s.land, secondBeat(s) ? s.land + SECOND + 0.55 : null]) {
       if (at === null) continue;
       const q = u - at;
-      if (q > -0.28 && q < 0.4) pos[1] += q < 0 ? Math.sin(((q + 0.28) / 0.28) * Math.PI / 2) * 0.28 : 0.28 * Math.cos(clamp(q / 0.14) * Math.PI) * (1 - smooth(0.1, 0.4, q));
+      if (q > -0.28 && q < 0.4) pos[1] += q < 0 ? Math.sin(((q + 0.28) / 0.28) * Math.PI / 2) * 0.34 : 0.34 * Math.cos(clamp(q / 0.14) * Math.PI) * (1 - smooth(0.1, 0.4, q));
     }
   }
   return pos;
