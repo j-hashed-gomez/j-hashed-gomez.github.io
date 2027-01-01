@@ -265,7 +265,7 @@ uniform vec3 uCam, uHero;
 uniform float uPresence, uWidth;
 uniform vec4 uPlace[5];
 uniform vec4 uState[5];
-uniform vec4 uRing; // age of the beat, and of the stroke that shares them again; z, unused
+uniform vec4 uRing; // age of the beat; of the stroke that shares them again; the answer's way back (0..1); where the cube is
 uniform float uCalm;
 varying vec3 vPos;
 void main() {
@@ -291,6 +291,18 @@ void main() {
       col += mix(${CYAN}, tint, 0.5) * exp(-pow((d - r) / (0.09 + uRing.x * 0.14), 2.0)) * k * k * 0.22;
     }
   }
+  // the answers: a soft light that runs down each lane towards the one who asked
+  if (uRing.z >= 0.0) {
+    for (int i = 0; i < 5; i++) {
+      vec3 tint = mod(float(i), 2.0) > 0.5 ? ${VIOLET} : ${TEAL};
+      float from = uPlace[i].y + 0.9;
+      float z = mix(from, uRing.w - 0.6, uRing.z);
+      // the lanes as received: they close in as they come near
+      float x = uPlace[i].x * (1.3 + max(0.0, -p.y) * 0.2) / (1.3 - uPlace[i].y * 0.2);
+      float k = exp(-pow((p.x - x) / 0.3, 2.0) - pow((p.y - z) / 1.2, 2.0));
+      col += mix(${CYAN}, tint, 0.4) * k * sin(3.14159 * uRing.z) * 0.7;
+    }
+  }
   vec2 h = p - uHero.xz;
   col += ${CYAN} * exp(-dot(h, h) * 0.16) * 0.022;
   if (uRing.y >= 0.0 && uRing.y < 1.2 && uCalm < 0.5) {
@@ -300,7 +312,8 @@ void main() {
   vec3 V = normalize(uCam - vPos);
   float mirror = mix(0.35, 0.72, smoothstep(0.35, 0.75, wet)) * mix(1.0, 0.65, pow(max(V.y, 0.0), 0.7));
   float edge = 1.0 - smoothstep(9.0, 30.0, length(p - vec2(0.0, -4.0)));
-  gl_FragColor = vec4(col * edge, (1.0 - mirror) * uPresence * edge);
+  float cover = (1.0 - mirror) * uPresence * edge;
+  gl_FragColor = vec4(col * edge, cover);
 }`;
 
 // ---------- the glow behind them, which gives them their outline ----------

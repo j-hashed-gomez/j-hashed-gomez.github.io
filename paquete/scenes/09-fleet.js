@@ -7,7 +7,7 @@ import { createMatter } from '../core/matter.js';
 import { shotAt, pointAt, stageCoord } from '../core/path.js';
 import { locate } from '../core/timeline.js';
 import { clamp, lerp, smooth, ease, monotone } from '../core/math.js';
-import { CUE_FROM, AUTO, EVEN, DEPART, COPIES, plan as planFor, story, pose, clients, heroAt, assign } from './09-fleet.layout.js';
+import { CUE_FROM, AUTO, EVEN, DEPART, PERIOD, COPIES, plan as planFor, story, pose, clients, heroAt, assign } from './09-fleet.layout.js';
 import { createArt } from './09-fleet.art.js';
 import { createBraid, worldForm, TAKE, ARRIVED } from './09-fleet.braid.js';
 import { createPanel } from './09-fleet.panel.js';
@@ -169,7 +169,10 @@ export default function createScene(ctx) {
         U.uFilled.value[i].set(...d.filled);
       });
       U.uPresence.value = smooth(1.4, 2.6, u) * (1 - smooth(DEPART + 1, DEPART + 2.4, u));
-      U.uRing.value.set(u >= s.land && u < DEPART ? u - s.land : -1, s.poor && u >= s.again ? u - s.again : -1, 0, 0);
+      // and their answers come back along the lanes, one to a measure
+      const since = u - s.land - 0.35;
+      U.uRing.value.set(u >= s.land && u < DEPART ? u - s.land : -1, s.poor && u >= s.again ? u - s.again : -1,
+        since >= 0 && u < DEPART + 0.6 ? (since % PERIOD) / PERIOD : -1, plan.hero[2]);
       U.uLift.value = dests[2].served * 0.5 + dests[2].beat;
 
       const who = assign(s);
@@ -182,7 +185,7 @@ export default function createScene(ctx) {
         // read again once the copy slows
         const was = pose(i, u - 0.05, s, plan, calm);
         const speed = was.size > 0 ? Math.hypot(c.p[0] - was.p[0], c.p[1] - was.p[1], c.p[2] - was.p[2]) / 0.05 : 9;
-        c.still = 1 - smooth(0.6, 3.5, speed);
+        c.still = 1 - smooth(1.2, 5.5, speed);
         c.bytes = face(i, u, s);
         list.push(c);
       }

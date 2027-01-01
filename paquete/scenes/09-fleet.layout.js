@@ -6,8 +6,8 @@ import { clamp, lerp, smooth, ease } from '../core/math.js';
 // ---------- moments, in seconds into the stage ----------
 export const SPLIT = 2.25; // the first rank of copies leaves the cube
 export const RANK = 0.44; // one rank after another, on the beat
-export const OPEN = 0.9; // how long a copy takes to reach its place
-export const CUE_FROM = 4.4; // they can be shared out
+export const OPEN = 1.15; // how long a copy takes to reach its place
+export const CUE_FROM = 4.6; // they can be shared out
 export const AUTO = 7.0; // left alone they share themselves out
 export const FLIGHT = 1.5; // from the formation to its socket
 export const STUCK = 2.1; // how long a queue lasts before the load is shared again
@@ -110,13 +110,14 @@ export function pose(i, u, s, p, calm = false) {
   const grid = place(p, i);
   // out of the one cube and into its place in the formation
   const out = clamp((u - born) / OPEN);
-  const e = 1 - (1 - out) ** 3;
+  const e = ease(out); // slow to part from the cube, so that it is seen to come out of it
   let pos = mix3(p.hero, grid, e);
   if (!calm) pos[1] += Math.sin(Math.PI * e) * (1.5 - row * 0.25);
-  let size = lerp(0.55, 1, smooth(0, 0.7, out));
+  // peeled off the cube at very nearly its own size, and settling to theirs
+  let size = lerp(p.heroSize * 2 / p.copy, 1, smooth(0.05, 0.75, out));
   let yaw = lerp(0.5 + Math.PI / 2, 0.42, ease(out));
   let seat = 0;
-  const own = smooth(0.25, 0.75, out);
+  const own = smooth(0.35, 0.85, out);
   // while they wait for the word they breathe together, a wave running across the lanes
   const idle = smooth(born + OPEN, born + OPEN + 0.4, u) * (1 - smooth(s.at - 0.2, s.at, u));
   pos[1] += Math.sin(u * 3.4 - col * 0.7 - row * 0.35) * 0.1 * idle * (calm ? 0.3 : 1);
