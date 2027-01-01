@@ -78,6 +78,8 @@ test('one attempt at a time', () => {
   const events = schedule([{ id: 1, at: 3.5 }]);
   assert.equal(free(events, 2), false);
   assert.equal(free(events, 3.6), false);
+  // the next may be sent while one is still in the air
+  assert.equal(free(events, 4.0), true);
   assert.equal(free(events, 3.5 + FLIGHT + 0.1), true);
   assert.equal(needAt(events, 3.4), 1);
   assert.equal(needAt(events, 4.5), 2);

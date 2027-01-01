@@ -21,6 +21,9 @@ const TEXT = {
   en: { place: (n, d) => `Place the ${n} layer, ${d}`, running: 'Running · READY 1/1', image: 'image' },
 };
 
+// a blow is felt as one dip and back: anything that rings would flicker on so many edges
+const bump = (s, length) => (s > 0 && s < length ? Math.sin(Math.PI * Math.sqrt(s / length)) ** 2 : 0);
+
 // the layer each of the seven frames of stage 6 goes into, from the lowest up
 const FRAME_Y = [-5.4, -4.1, -2.9, -1.9, 2.6, 3.9, 5.2];
 const FRAME_LAYER = [0, 0, 1, 2, 3, 3, 4];
@@ -251,25 +254,24 @@ export default function createScene(ctx) {
   // ---------- camera ----------
   function direct(frame, u, marks, run) {
     const { camera, calm } = frame;
-    const weight = smooth(0.9, 3.0, u) * (1 - smooth(14.6, 17.5, u));
+    const weight = smooth(-0.9, 0, u) * (1 - smooth(14.6, 17.5, u));
     if (weight <= 0) return;
     const narrow = camera.aspect < 1;
     // how many are seated, gliding from one count to the next
     const n = marks.reduce((sum, l) => sum + smooth(l.at - 0.35, l.at + 0.7, u), 0);
     const inward = smooth(2.6, 5, n);
-    const top = smooth(run - 1.2, run + 0.5, u);
-    const drift = calm ? 0 : smooth(SOLID, 13, u);
-    let az = lerp(0.3, -0.34, n / 5) + drift * 0.04;
-    let el = lerp(0.29, 0.62, n / 5);
+    const top = smooth(run - 5, run - 0.9, u);
+    let az = lerp(0.24, -0.14, n / 5);
+    let el = lerp(0.29, narrow ? 0.7 : 0.62, n / 5);
     let dist = narrow ? lerp(27, 22, inward) : lerp(21.5, 17, inward);
     let ay = narrow ? lerp(3.4, -0.2, inward) : lerp(0.35, -0.6, inward);
     if (calm) az *= 0.4;
     // the waiting layers stand either side: squarer and very long screens need more distance
     if (!narrow) dist *= camera.aspect < 1.6 ? 1.6 / camera.aspect : camera.aspect > 1.95 ? 1.12 : 1;
     // the image whole: square on, from above, and very slowly turning
-    az = lerp(az, calm ? 0 : (u - run - 1) * 0.045, top);
-    el = lerp(el, narrow ? 1.27 : 1.22, top);
-    dist = lerp(dist, narrow ? 24 : 16.2, top);
+    az = lerp(az, calm ? 0 : Math.max(0, u - run - 0.8) * 0.01, top);
+    el = lerp(el, narrow ? 1.12 : 1.18, top);
+    dist = lerp(dist, narrow ? 25 : 17.8, top);
     ay = lerp(ay, -0.7, top);
 
     const home = pointAt(stageCoord(frame.t)).map((v, k) => v - anchor[k]);
@@ -277,8 +279,16 @@ export default function createScene(ctx) {
       Math.sin(az) * Math.cos(el) * dist, ay + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist,
       0, ay, 0, narrow ? 52 : 40,
     ];
+    // coming in, hold the shot stage 6 left on, which travels with the frames it is setting
+    // down: closing in on them while they still move would make their rows shimmer
+    const settle = smooth(1.0, 3.2, u);
+    if (settle < 1) {
+      const from = narrow ? [4, 13, 27] : [8, 11, 21];
+      const hold = [...from.map((x, k) => home[k] + x), home[0], home[1] + 0.5, home[2] - 1, narrow ? 54 : 45];
+      hold.forEach((x, k) => { v[k] = lerp(x, v[k], settle); });
+    }
     // leaving: with the packet, high enough to see the floors fly ahead and stack
-    const depart = smooth(LEAVE - 0.1, LEAVE + 2.2, u);
+    const depart = smooth(LEAVE - 0.1, LEAVE + 2.8, u);
     if (depart > 0) {
       const city = ANCHORS[ctx.index + 1].map((x, k) => x - anchor[k] + [0, -4, -4][k]);
       const from = narrow ? [12, 9, 37] : [11, 5, 26];
@@ -297,29 +307,25 @@ export default function createScene(ctx) {
     aim.set(v[3] + anchor[0], v[4] + anchor[1], v[5] + anchor[2]);
     rig.position.copy(eye);
     rig.lookAt(aim);
-    // the engine offsets the frame to place the cube; turn back so that the aim is centred,
-    // and make room for the card while it is up
+    // the engine offsets the frame to place the cube; turn back so that the aim is centred.
+    // Room for the card is made during the slow turn to the top view, not when it appears:
+    // sliding that many fine edges sideways would make them shimmer
     const tan = Math.tan((v[6] * Math.PI) / 360);
-    const card = smooth(10.5, 11.4, u) * (1 - smooth(13.2, 14.2, u));
+    const card = top * (1 - depart);
     rig.rotateY(-Math.atan(shot.x * tan * camera.aspect));
     rig.rotateX(Math.atan(shot.y * tan));
-    if (narrow) rig.rotateX(-Math.atan(0.2 * card * tan));
-    else rig.rotateY(Math.atan((camera.aspect < 1.6 ? 0.4 : 0.33) * card * tan * camera.aspect));
+    if (narrow) rig.rotateX(-Math.atan(0.16 * card * tan));
+    else rig.rotateY(Math.atan((camera.aspect < 1.6 ? 0.3 : 0.2) * card * tan * camera.aspect));
     if (!calm) {
       // one that cannot seat stops hard over the gap
       for (const e of plan) {
-        const s = u - e.at - FLIGHT * 0.95;
-        if (e.ok || s < 0 || s > 0.6) continue;
-        const k = Math.exp(-s * 7) * (1 - s / 0.6) * smooth(0, 0.025, s);
-        rig.rotateZ(0.012 * k * Math.cos(s * 30));
+        if (!e.ok) rig.rotateZ(0.007 * bump(u - e.at - FLIGHT * 0.95, 0.5));
       }
       // each layer seating shakes the bench
       for (const l of marks) {
-        const s = u - l.at;
-        if (s < 0 || s > 0.6) continue;
-        const k = Math.exp(-s * 8) * (1 - s / 0.6) * smooth(0, 0.025, s) * (l.id === 5 || l.id === 1 ? 1.6 : 1);
-        rig.rotateX(0.009 * k * Math.cos(s * 36));
-        rig.translateZ(0.32 * k);
+        const k = bump(u - l.at, 0.42) * (l.id === 1 ? 1.5 : 1);
+        rig.rotateX(-0.004 * k);
+        rig.translateZ(0.16 * k);
       }
     }
     camera.position.lerp(rig.position, weight);
@@ -379,8 +385,7 @@ export default function createScene(ctx) {
       // the packet feels each layer seat
       let jolt = 0;
       for (const l of marks) {
-        const s = u - l.at;
-        if (s > 0 && s < 0.7 && !calm) jolt += Math.sin(s * 22) * Math.exp(-s * 7) * (1 - s / 0.7);
+        if (!calm) jolt += bump(u - l.at, 0.45);
       }
       const nudge = [0, -0.16 * jolt - bob * smooth(run, run + 1, u) * (1 - smooth(LEAVE, LEAVE + 1, u)), 0];
       const cube = [home[0], home[1] + bob + nudge[1], home[2]];
@@ -405,8 +410,7 @@ export default function createScene(ctx) {
         // what is under the one that has just landed gives, and springs back
         let sag = 0;
         for (const l of marks) {
-          const s = u - l.at;
-          if (l.id > layer.id && s > 0 && s < 0.8 && !calm) sag += 0.11 * Math.sin(s * 24) * Math.exp(-s * 8) * (1 - s / 0.8);
+          if (l.id > layer.id && l.id < 5 && !calm) sag += 0.06 * bump(u - l.at, 0.4);
         }
         part.node.position.set(p.x, p.y - sag, p.z);
         part.node.rotation.set(p.tilt * 0.4, p.yaw, p.tilt);
@@ -434,8 +438,8 @@ export default function createScene(ctx) {
 
       // the movement starts: the rim turns and the balance beats
       const wound = Math.max(0, u - run - 0.25);
-      art.wheels[0].rotation.y = -0.55 * (wound - 0.5 * (1 - Math.exp(-2 * wound)));
-      art.wheels[1].rotation.y = Math.sin(wound * (calm ? 2.4 : 6.5)) * 0.65 * smooth(0, 0.8, wound);
+      art.wheels[0].rotation.y = -0.17 * (wound - 0.5 * (1 - Math.exp(-2 * wound)));
+      art.wheels[1].rotation.y = Math.sin(wound * (calm ? 1.6 : 3.4)) * 0.4 * smooth(0, 0.8, wound);
 
       const bench = art.bench.material.uniforms;
       bench.uCentre.value.set(anchor[0], 0, anchor[2]);
@@ -456,6 +460,7 @@ export default function createScene(ctx) {
       M.uU.value = u;
       M.uTime.value = time;
       M.uResY.value = frame.height ?? 800;
+      M.uCalm.value = calm ? 1 : 0;
       M.uRing.value.fromArray(anchor);
       M.uCube.value.fromArray(cube);
       M.uHome.value.fromArray(cube);

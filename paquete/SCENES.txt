@@ -14,6 +14,7 @@ ctx
   data               window.CV_DATA from resume-data.js (read only)
   packetAt(stage, choices)   the real bytes and layers (core/packet.js)
   calm               true for the reduced-motion version
+  act(value)         for a scene with several choices: act on the current stage with this value
 
 The object you return (all members optional)
   look               { bg, haze, key, rim, accent: 'rrggbb', density }: sky, fog, light

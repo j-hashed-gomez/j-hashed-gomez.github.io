@@ -117,7 +117,8 @@ const gap = (at, left) => (left ? Math.max(HURRY, Math.min(FLIGHT, (LAST - at) /
 export function schedule(picks = []) {
   const events = [];
   let placed = 0;
-  let busy = 0;
+  let busy = 0; // when the next may set off by itself
+  let ready = 0; // and by hand: the visitor need not wait for one to land
   let auto = AUTO_FIRST;
   let next = 0;
   while (placed < 5) {
@@ -127,18 +128,19 @@ export function schedule(picks = []) {
     const pick = picks[next];
     if (pick && pick.at < due && pick.at <= LAST) {
       next++;
-      // too soon, while one is still in the air, or already seated: nothing happens
-      if (pick.at < Math.max(busy, CUE_FROM) || pick.id < need) continue;
+      // too soon after the last one, while a wrong one is still out, or already seated: nothing
+      if (pick.at < Math.max(ready, CUE_FROM) || pick.id < need) continue;
       const ok = pick.id === need;
       // nor is a wrong one tried when there is no longer time to see it through
       if (!ok && pick.at > LAST - (4 - placed) * HURRY - EJECT) continue;
       events.push({ id: pick.id, at: pick.at, ok, need, by: 'visitor' });
-      if (ok) { placed++; busy = pick.at + gap(pick.at, 5 - placed); auto = pick.at + FLIGHT + 1.7; }
-      else { busy = pick.at + EJECT; auto = busy + 0.1; }
+      if (ok) { placed++; busy = pick.at + gap(pick.at, 5 - placed); ready = pick.at + HURRY; auto = pick.at + FLIGHT + 1.7; }
+      else { ready = busy = pick.at + EJECT; auto = busy + 0.1; }
     } else {
       events.push({ id: need, at: due, ok: true, need, by: 'auto' });
       placed++;
       busy = due + gap(due, 5 - placed);
+      ready = due + HURRY;
       auto = due + AUTO_STEP;
     }
   }
@@ -151,7 +153,7 @@ export const runsAt = (events) => landings(events)[4].at + 0.4;
 // May the visitor try again at u?
 export function free(events, u) {
   if (u < CUE_FROM || u > LAST) return false;
-  if (events.some((e) => u >= e.at && u < e.at + (e.ok ? FLIGHT : EJECT))) return false;
+  if (events.some((e) => u >= e.at && u < e.at + (e.ok ? HURRY : EJECT))) return false;
   return landings(events).filter((l) => l.at <= u).length < 5;
 }
 export const needAt = (events, u) => Math.min(5, events.filter((e) => e.ok && e.at <= u).length + 1);
@@ -186,16 +188,17 @@ export function pose(id, u, events, tall, calm = false) {
   if (!event.ok && t >= EJECT) return home;
   const seat = LAYERS[(event.ok ? id : event.need) - 1].y0;
   // above the shaft, then straight down
-  const over = { x: 0, y: 4.6, z: 0 };
+  // (no higher than it needs: close to the lens, its edges would sweep the whole frame)
+  const over = { x: 0, y: seat + 2.1, z: 0 };
   const go = clamp(t / (FLIGHT * 0.72));
   const g = go * go * (3 - 2 * go);
   const drop = clamp((t - FLIGHT * 0.66) / (FLIGHT * 0.34));
   const d = drop * drop * drop;
   const p = {
     x: bez(home.x, home.x * 0.35, over.x, g),
-    y: bez(home.y, Math.max(home.y, over.y) + (calm ? 0.4 : 2.2), over.y, g),
+    y: bez(home.y, Math.max(over.y, lerp(home.y, over.y, 0.5)) + (calm ? 0.2 : 0.9), over.y, g),
     z: bez(home.z, home.z + (tall ? 9 : 3.5), over.z, g),
-    yaw: lerp(home.yaw, calm ? 0 : 0.5, g), tilt: 0, scale: lerp(home.scale, 1, g), seated: false, jam: 0,
+    yaw: lerp(home.yaw, calm ? 0 : 0.22, g), tilt: 0, scale: lerp(home.scale, 1, g), seated: false, jam: 0,
   };
   p.y = lerp(p.y, seat, d);
   // it comes down turned and locks square in the last instant
@@ -208,7 +211,7 @@ export function pose(id, u, events, tall, calm = false) {
   const jam = smooth(FLIGHT * 0.85, FLIGHT, t) * (1 - smooth(EJECT - 0.75, EJECT - 0.55, t));
   p.y = lerp(p.y, seat + 0.75, smooth(FLIGHT * 0.66, FLIGHT, t));
   p.yaw = lerp(p.yaw, 0.12, jam);
-  p.tilt = jam * (0.11 + (calm ? 0 : 0.03 * Math.sin(t * 17) * Math.exp(-(t - FLIGHT) * 3)));
+  p.tilt = jam * 0.11;
   p.jam = jam;
   const back = smooth(EJECT - 0.75, EJECT, t);
   if (back > 0) {

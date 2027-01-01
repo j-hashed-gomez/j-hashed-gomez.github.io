@@ -310,7 +310,7 @@ void main() {
   float spec = pow(max(dot(n, H), 0.0), shine) * min(shine, 260.0) * 0.012;
   // the inside of the shaft is darker the deeper it goes, and each joint holds a shadow
   float inside = on.y < 0.5 ? step(dot(vObj.xz, vObjN.xz), 0.0) : 0.0;
-  float ao = mix(1.0, 0.34 + 0.66 * smoothstep(0.0, uH, vObj.y), inside) * (on.y < 0.5 ? 0.6 + 0.4 * smoothstep(0.0, 0.16, vObj.y) : 1.0);
+  float ao = mix(1.0, 0.2 + 0.42 * smoothstep(0.0, uH, vObj.y), inside) * (on.y < 0.5 ? 0.6 + 0.4 * smoothstep(0.0, 0.16, vObj.y) : 1.0);
   vec3 col = albedo * (0.16 + nl * 1.0 * vec3(1.0, 0.93, 0.87) + max(n.y, 0.0) * 0.2 + max(dot(n, vec3(0.7, 0.1, -0.6)), 0.0) * vec3(0.5, 0.08, 0.05));
   col += studio(R, rough) * fres * 1.05 + spec * fres * nl;
   col *= ao;
@@ -325,13 +325,13 @@ void main() {
   col = mix(col, col * vec3(1.6, 0.35, 0.3) + vec3(0.16, 0.004, 0.0) * (0.4 + pow(1.0 - nv, 2.0) * 1.8), uJam);
   // it starts: one band of light runs down the whole image
   float band = exp(-pow((vPos.y - uRunY) * 3.2, 2.0));
-  col += vec3(1.0, 0.7, 0.46) * band * uRun * (0.18 + pow(1.0 - nv, 2.0) * 0.5 + inside * 0.9);
+  col += vec3(1.0, 0.7, 0.46) * band * uRun * (0.18 + pow(1.0 - nv, 2.0) * 0.5 + inside * 0.3);
   // and once running, a low warm light stays in the shaft
-  col += vec3(0.5, 0.17, 0.07) * inside * uLive * (0.12 + 0.22 * smoothstep(uH, 0.0, vObj.y));
+  col += vec3(0.5, 0.17, 0.07) * inside * uLive * 0.14;
   // cut into floor plates: the cut lines open before it comes apart
   vec2 tile = abs(fract(vObj.xz / 0.62 + 0.5) - 0.5) * 0.62;
   float cut = 1.0 - smoothstep(0.012, 0.035, min(tile.x, tile.y));
-  col += vec3(1.0, 0.42, 0.2) * cut * uCut * 0.55;
+  col += vec3(1.0, 0.42, 0.2) * cut * uCut * 0.16;
   gl_FragColor = vec4(col * uDim, uOpacity);
 }`;
 
@@ -402,7 +402,7 @@ attribute vec4 aFrameC, aCityC;
 attribute vec3 aInfo;  // layer it gathers into, window seed, when it sets off on arrival
 attribute vec4 aDrop;  // its place on a floor plate (x, z), the level, a small ripple
 attribute vec2 aPlate; // its size on the plate
-uniform float uU, uTime, uResY;
+uniform float uU, uTime, uResY, uCalm;
 uniform vec3 uRing, uCube, uHome;
 uniform vec3 uFrom[5], uTo[5];
 uniform float uScaleAt[5];
@@ -455,17 +455,18 @@ void main() {
     s *= step(0.001, uU - go);
     // the rise: the nearer streets first
     float start = 14.1 + aDrop.w * 1.85;
-    float r = clamp((uU - start) / 0.85, 0.0, 1.0);
+    float r = clamp((uU - start + 0.4 * uCalm) / mix(0.85, 1.5, uCalm), 0.0, 1.0);
     float up = r * r * (3.0 - 2.0 * r);
-    p.y = mix(p.y, aCity.y, up + 0.14 * sin(r * 3.14159265) * r);
+    p.y = mix(p.y, aCity.y, up + 0.14 * (1.0 - uCalm) * sin(r * 3.14159265) * r);
     s.y = mix(s.y, aCityS.y, up);
     vec3 d = p - uHome;
     float near = length(d);
     p += d / max(near, 0.001) * max(3.4 - near, 0.0) * sin(k * 3.14159265);
     // a plate takes the material of its layer and cools to concrete where it lands
     c = mix(vec4(metalOf(l) * (l == 4 ? 0.34 : 0.65), 0.0), aCityC, 0.55 * smoothstep(0.5, 1.0, k) + 0.45 * up);
-    vRise = max(sin(r * 3.14159265), 0.4 * k * (1.0 - up)) * step(0.001, uU - go);
-    vCity = smoothstep(0.75, 1.0, r);
+    vRise = max(sin(r * 3.14159265), 0.4 * k * (1.0 - up)) * step(0.001, uU - go) * (1.0 - 0.75 * uCalm);
+    // with less movement the windows stay low until the shot has come to rest
+    vCity = smoothstep(0.75, 1.0, r) * (1.0 - 0.6 * uCalm * (1.0 - smoothstep(16.7, 17.6, uU)));
     vSolid = 1.0 - smoothstep(0.0, 1.0, r);
     // a piece about to fill the lens steps back
     float mid_ = sin(k * 3.14159265);
@@ -604,7 +605,7 @@ export function createArt(THREE, { pieces }) {
   const vec3s = (n) => Array.from({ length: n }, () => new THREE.Vector3());
   const matter = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: PIECE_VERT, fragmentShader: PIECE_FRAG,
     uniforms: {
-      uU: { value: 0 }, uTime: { value: 0 }, uResY: { value: 800 }, uRing: { value: new THREE.Vector3() }, uCube: { value: new THREE.Vector3() }, uHome: { value: new THREE.Vector3() },
+      uU: { value: 0 }, uTime: { value: 0 }, uResY: { value: 800 }, uCalm: { value: 0 }, uRing: { value: new THREE.Vector3() }, uCube: { value: new THREE.Vector3() }, uHome: { value: new THREE.Vector3() },
       uFrom: { value: vec3s(5) }, uTo: { value: vec3s(5) }, uScaleAt: { value: [1, 1, 1, 1, 1] },
       uDensity: { value: 0.012 }, uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     } }));
