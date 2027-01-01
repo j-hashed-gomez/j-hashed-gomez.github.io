@@ -1,6 +1,6 @@
 // The city's sound, all synthesised: requests being served, a building losing power and
 // coming down, calls that nothing answers, the leap, the answer, and the city coming back.
-import { FAIL, HEAL_SPEED } from './08-city.layout.js';
+import { FAIL, IMPACT, HEAL_SPEED, alarmAt } from './08-city.layout.js';
 
 const chord = [220, 277.2, 329.6, 440, 554.4];
 const rise = [330, 392, 440, 494, 587, 659, 784, 880, 988, 1175, 1319, 1568];
@@ -10,8 +10,10 @@ export function events(s) {
   const list = [];
   // requests answered, one after another, until nothing does
   for (let k = 0; 1.7 + k * 0.43 < FAIL; k++) list.push({ at: 1.7 + k * 0.43, name: 'served', f: [880, 1175, 988][k % 3] });
-  list.push({ at: FAIL, name: 'powerdown' }, { at: FAIL + 1.05, name: 'collapse' });
-  for (let at = FAIL + 1.5; at < s.land - 0.2; at += 1.4) list.push({ at, name: 'alarm' });
+  list.push({ at: FAIL, name: 'powerdown' }, { at: IMPACT, name: 'collapse' });
+  // one knock for each link the alarm runs down
+  for (let hop = 1; hop <= 4; hop++) if (alarmAt(hop) < s.land) list.push({ at: alarmAt(hop), name: 'hop', f: 330 - hop * 45 });
+  for (let at = IMPACT + 0.4; at < s.land - 0.2; at += 1.4) list.push({ at, name: 'alarm' });
   for (const at of [FAIL + 0.3, FAIL + 1.3, FAIL + 3.3]) if (at < s.at) list.push({ at, name: 'call' });
   if (s.dead) list.push({ at: s.at + 0.05, name: 'call' }, { at: s.at + 1, name: 'call' }, { at: s.jump - 0.15, name: 'timeout' });
   list.push({ at: s.jump, name: 'leap' }, { at: s.land, name: 'land' }, { at: s.land + 0.16, name: 'flow' });
@@ -79,15 +81,18 @@ export function createSound() {
   const play = {
     served: (a, e) => tone(a, 0, e.f, e.f, 0.12, 0.014, 'triangle'),
     powerdown: (a) => {
-      tone(a, 0, 240, 34, 1.0, 0.16, 'sawtooth');
-      for (let k = 0; k < 7; k++) grit(a, k * k * 0.011, 'bandpass', 3400 - k * 300, 900, 0.04, 0.07, 5);
+      // floor after floor, and then nothing until it hits
+      tone(a, 0, 240, 34, 0.8, 0.13, 'sawtooth');
+      for (let k = 0; k < 12; k++) grit(a, k * 0.055, 'bandpass', 3600 - k * 220, 900, 0.035, 0.08, 5);
     },
     collapse: (a) => {
-      tone(a, 0, 74, 26, 1.9, 0.6);
+      tone(a, 0, 74, 24, 2.2, 0.72);
+      grit(a, 0, 'highpass', 1800, 900, 0.18, 0.22);
       grit(a, 0, 'lowpass', 900, 50, 2.2, 0.5);
       grit(a, 0.06, 'bandpass', 500, 160, 1.4, 0.18, 1.2, 0.1);
       for (let k = 0; k < 16; k++) grit(a, 0.05 + ((k * 0.618) % 1) * 1.1, 'bandpass', 1100 + ((k * 0.382) % 1) * 2400, 500, 0.06, 0.05, 4);
     },
+    hop: (a, e) => { tone(a, 0, e.f, e.f * 0.7, 0.22, 0.07, 'triangle'); grit(a, 0, 'bandpass', 1500, 600, 0.06, 0.05, 6); },
     // two soft notes, never shrill
     alarm: (a) => { tone(a, 0, 587, 587, 0.3, 0.03, 'sine', 0.04); tone(a, 0.34, 440, 440, 0.42, 0.03, 'sine', 0.04); },
     // dry: nothing comes back

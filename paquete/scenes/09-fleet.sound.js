@@ -1,7 +1,7 @@
 // The ensemble, all synthesised: destinations coming up, each rank of copies on its note,
 // a voice more for each lane as it is served, knocks while one of them is flooded, and
 // one chord for all of them at once. At the end the five voices close into one.
-import { SPLIT, RANK, PERIOD, DEPART, LANE } from './09-fleet.layout.js';
+import { SPLIT, RANK, PERIOD, DEPART, LANE, SECOND, secondBeat } from './09-fleet.layout.js';
 
 const VOICES = [220, 277.18, 329.63, 415.3, 493.88]; // one to a lane
 
@@ -17,6 +17,7 @@ export function events(s) {
     LANE.forEach((_, i) => list.push({ at: s.at + 0.25 + i * 0.1, name: 'voice', f: VOICES[i] }));
   }
   list.push({ at: s.land, name: 'all' });
+  if (secondBeat(s)) list.push({ at: s.land + SECOND, name: 'report' });
   for (let at = s.land + PERIOD; at < DEPART - 0.1; at += PERIOD) list.push({ at, name: 'measure' });
   LANE.forEach((_, i) => list.push({ at: DEPART + 0.15 + i * 0.22, name: 'fold', f: VOICES[4 - i] * 2 }));
   list.push({ at: DEPART + 1.4, name: 'braid' });
@@ -88,6 +89,7 @@ export function createSound() {
       VOICES.forEach((f) => { pluck(a, 0, f * 2, 0.04); tone(a, 0, f, f * 1.002, 2.8, 0.035, 'sine', 0.03); });
     },
     measure: (a) => { tone(a, 0, 73, 55, 0.4, 0.16); VOICES.forEach((f, i) => tone(a, i * 0.07, f * 2, f * 2, 0.22, 0.016, 'triangle')); },
+    report: (a) => { VOICES.forEach((f, i) => pluck(a, i * 0.05, f * 2, 0.03)); tone(a, 0.5, 110, 55, 0.9, 0.22); },
     fold: (a, e) => tone(a, 0, e.f, e.f / 2, 0.8, 0.035, 'triangle', 0.02),
     braid: (a) => {
       // five voices slide into one

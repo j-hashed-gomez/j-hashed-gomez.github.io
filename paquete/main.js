@@ -462,7 +462,7 @@ function start() {
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
     // a scene may flatten the cube against what it hits (width, height)
-    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
+    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1], cube.group.scale.z *= squash[2] ?? 1;
     const hint = ui.hintAt(at, { action, decision, failed: stages.failed(i) });
     if (staged) framing = null;
     else compose(at, size, shot, { open, unfold, hint });

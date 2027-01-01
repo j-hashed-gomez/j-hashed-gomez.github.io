@@ -8,12 +8,17 @@ export const FLOOR = 0.6; // height of one storey
 export const PITCH = 5.2; // street to street
 
 // ---------- moments, in seconds into the stage ----------
-export const FAIL = 5.0; // the pod goes down
+export const FAIL = 5.0; // the pod stops answering: its lights are cut, floor by floor
+export const CUT = 0.055; // seconds between one floor going dark and the next one down
+export const DROP = 6.0; // after a held beat, it falls
+export const IMPACT = 6.42; // and hits
+export const ALERT = 6.5; // the alarm leaves along the links to what depends on it
+export const HOP = 0.55, TRAVEL = 0.45; // one link: when it starts after the last, how long it takes
 export const CUE_FROM = 6.4; // the replicas can be chosen
 export const AUTO = 9.8; // the client gives up by itself and retries elsewhere
 export const JUMP = 0.95; // in the air
 export const ALARM_SPEED = 19; // units a second, through the streets
-export const HEAL_SPEED = 32;
+export const HEAL_SPEED = 26;
 export const DEAD_HOP = 0.6, DEAD_WAIT = 1.7, DEAD_JUMP = 0.75; // choosing the dead one again
 export const REBUILD = 0.8; // after the landing, the replacement starts to rise
 export const READY = 2.5; // and passes its readiness check
@@ -42,6 +47,50 @@ export function trio(portrait) {
   return [[1, 0], [2, -dx], [3, dx]].map(([id, x]) => ({ id, x, z: TRIO_Z, w, d: w, floors, top: GROUND + floors * FLOOR }));
 }
 export const STUMP = 1.5; // what is left of the fallen one
+// How far the top of the fallen one has come down.
+export const fallen = (u) => 30 * Math.max(0, u - DROP) ** 2;
+export const roofOf = (tower, u) => Math.max(GROUND + STUMP, tower.top - fallen(u));
+
+// ---------- who depends on whom ----------
+// The calls into the replica and onwards from there, as a tree: only what hangs from it goes
+// dark when it falls, one link after another. Everything else keeps working.
+const FAN = [7, 2, 2, 1]; // how many callers each level has
+export function dependencies(list = buildings()) {
+  const r = rng(8203);
+  const root = { x: 0, z: TRIO_Z };
+  const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  // where the alarm can be seen from: the blocks round the replicas and behind them
+  const open = list.map((b, i) => i).filter((i) => Math.abs(list[i].x) < 30 && list[i].z > -46 && list[i].z < 2);
+  const links = [];
+  const take = (from, at, hop) => {
+    const out = far(at, root);
+    const near = open.filter((i) => {
+      const d = far(list[i], at);
+      return d > 4.5 && d < (hop === 1 ? 15 : 13) && far(list[i], root) > out + (hop === 1 ? 0 : 2.5);
+    });
+    if (!near.length) return null;
+    const i = near[Math.floor(r() * near.length)];
+    open.splice(open.indexOf(i), 1);
+    links.push({ from, to: i, hop });
+    return i;
+  };
+  let level = [-1];
+  FAN.forEach((n, h) => {
+    const next = [];
+    for (const from of level) {
+      for (let k = 0; k < n; k++) {
+        const to = take(from, from < 0 ? root : list[from], h + 1);
+        if (to !== null) next.push(to);
+      }
+    }
+    level = next;
+  });
+  return links;
+}
+// When the alarm reaches a level, and when it is let go again.
+export const alarmAt = (hop) => ALERT + (hop - 1) * HOP + TRAVEL;
+export const healAt = (hop, land) => land + 0.25 + (hop - 1) * 0.22 + 0.25;
+
 
 // ---------- the city ----------
 const DOWNTOWNS = [[-25, -60, 30, 15], [32, -72, 26, 17], [-44, -24, 16, 11], [42, -18, 11, 10], [-8, -98, 22, 18]];
@@ -71,9 +120,8 @@ export function buildings() {
       const w = 2.5 + d * 1.25, depth = 2.5 + e * 1.25;
       const ox = (r() - 0.5) * (PITCH - 1.5 - w), oz = (r() - 0.5) * (PITCH - 1.5 - depth);
       list.push({ x: x + ox, z: z + oz, w, d: depth, floors, seed: r(),
-        alarm: Math.abs(x) + Math.abs(z - TRIO_Z),
-        // what leans on the fallen service goes dim with it
-        dep: r() < (z < TRIO_Z ? 0.74 : 0.55) });
+        });
+      r(); // (the draw the dependencies used to take, so that the city stands as it did)
     }
   }
   return list;
@@ -148,7 +196,7 @@ const OLDEST = -46; // the first request drawn left before anyone was looking
 // the packet (Infinity while nobody has answered). wait: 0 flowing … 1 stopped.
 export function traffic(u, land, portrait) {
   const out = [];
-  const push = (p, wait, scale) => { if (scale > 0.01) out.push({ x: p.x, z: p.z, dx: p.dx, dz: p.dz, wait, scale }); };
+  const push = (p, wait, scale, k) => { if (scale > 0.01) out.push({ x: p.x, z: p.z, dx: p.dx, dz: p.dz, wait, scale, kind: (((k * 7) % 11) + 11) % 11 % 4 }); };
   const ready = land + READY;
   routes(portrait).forEach((route, n) => {
     const L = length(route.path);
@@ -170,11 +218,11 @@ export function traffic(u, land, portrait) {
           const p = along(route.path, L);
           const q = along([[p.x, p.z], [door[0], p.z], door], (u - due) * SPEED);
           const total = length([[p.x, p.z], [door[0], p.z], door]);
-          push(q, 0, clamp((total - (u - due) * SPEED) / 0.9));
+          push(q, 0, clamp((total - (u - due) * SPEED) / 0.9), k);
         } else {
           const s = Math.min((u - born) * SPEED, place);
           const p = along(route.path, s);
-          push(p, blocked ? smooth(Math.max(FAIL, halt - 0.5), halt + 0.05, u) : 0, smooth(0, 4, s));
+          push(p, blocked ? smooth(Math.max(FAIL, halt - 0.5), halt + 0.05, u) : 0, smooth(0, 4, s), k);
         }
       } else {
         // let go: into a replica that answers
@@ -182,7 +230,7 @@ export function traffic(u, land, portrait) {
         const to = door[0] === 0 ? route.doors.find((d) => d[0] !== 0) : door;
         const path = [[p.x, p.z], [p.x, -5], [to[0], -5], to];
         const run = (u - release) * SPEED * 2.2;
-        push(along(path, run), Math.max(0, 1 - (u - release) * 4), clamp((length(path) - run) / 0.9));
+        push(along(path, run), Math.max(0, 1 - (u - release) * 4), clamp((length(path) - run) / 0.9), k);
       }
     }
   });
@@ -190,7 +238,7 @@ export function traffic(u, land, portrait) {
     const L = length(route.path);
     const here = along(route.path, route.stop);
     const dist = Math.abs(here.x) + Math.abs(here.z - TRIO_Z);
-    const stall = route.leans ? FAIL + 0.5 + dist / ALARM_SPEED : Infinity;
+    const stall = route.leans ? ALERT + dist / ALARM_SPEED : Infinity;
     const go = land + dist / HEAL_SPEED;
     let queued = 0;
     for (let k = Math.floor(OLDEST / route.period); ; k++) {
@@ -208,7 +256,7 @@ export function traffic(u, land, portrait) {
         else wait = smooth(Math.max(stall, born + place / SPEED - 0.5), born + place / SPEED + 0.05, u);
       }
       if (s >= L) continue;
-      push(along(route.path, s), wait, smooth(0, 4, s) * (1 - smooth(L - 4, L, s)));
+      push(along(route.path, s), wait, smooth(0, 4, s) * (1 - smooth(L - 4, L, s)), k + n);
     }
   });
   return out;
@@ -217,7 +265,7 @@ export function traffic(u, land, portrait) {
 // ---------- the packet ----------
 // beside the middle one, never in front of it: its fall has to be seen
 export const WAIT = [3.6, -2.1, -4.6];
-export const perch = (tower) => [tower.x, tower.top + 1.3, tower.z];
+export const perch = (tower) => [tower.x, tower.top + 1.6, tower.z];
 const inOut = (k) => k * k * (3 - 2 * k);
 const arc = (a, b, k, high) => a.map((v, i) => lerp(v, b[i], inOut(k)) + (i === 1 ? Math.sin(Math.PI * k) * high : 0));
 
@@ -229,7 +277,10 @@ export function cubeAt(u, s, home, portrait, calm = false) {
   const go = smooth(1.5, FAIL - 0.1, u);
   let p = home.map((v, i) => lerp(v, WAIT[i], go));
   // it stops short as the thing in front of it gives way
-  if (!calm) p[2] += 1.5 * smooth(FAIL, FAIL + 0.35, u) * (1 - smooth(FAIL + 0.8, FAIL + 1.8, u));
+  const shove = (t) => (calm ? 0 : 1.8 * smooth(IMPACT, IMPACT + 0.2, t) * (1 - smooth(IMPACT + 0.6, IMPACT + 1.8, t)));
+  p[2] += shove(u);
+  // where it takes off from, if it leaves while still thrown back
+  const from = [WAIT[0], WAIT[1], WAIT[2] + shove(s.at)];
   // leaning at the dead address each time it calls
   for (const at of [5.3, 6.3, 8.3]) {
     const q = clamp((u - at) / 0.5);
@@ -241,14 +292,18 @@ export function cubeAt(u, s, home, portrait, calm = false) {
   }
   const high = calm ? 0.4 : 3.2;
   if (s.dead && u >= s.at) {
-    p = arc(WAIT, ruin, clamp((u - s.at) / DEAD_HOP), high * 0.4);
+    p = arc(from, ruin, clamp((u - s.at) / DEAD_HOP), high * 0.4);
     if (u >= s.jump) p = arc(ruin, goal, clamp((u - s.jump) / DEAD_JUMP), high);
-  } else if (u >= s.jump) p = arc(WAIT, goal, clamp((u - s.jump) / JUMP), high);
+  } else if (u >= s.jump) p = arc(from, goal, clamp((u - s.jump) / JUMP), high);
   // and on with the journey as the city comes apart
   const leave = smooth(LEAVE, LEAVE + 2.6, u);
   if (leave > 0) p = p.map((v, i) => lerp(v, home[i], leave) + (i === 1 ? Math.sin(Math.PI * leave) * 1.5 : 0));
   return p;
 }
+// It is the protagonist: larger where the camera stands far off, never at the boundaries.
+export const size = (u) => 1 + 0.5 * smooth(0.4, 1.8, u) * (1 - smooth(3.0, 4.4, u))
+  + 0.35 * smooth(10.9, 12.4, u) * (1 - smooth(14.4, 16.0, u));
+
 // Flattened by the landing, and back.
 export function squash(u, land) {
   const q = u - land;

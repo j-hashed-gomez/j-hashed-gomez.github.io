@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import {
   FAIL, CUE_FROM, AUTO, READY, LEAVE, GAP, TRIO_Z, WAIT, HEAL_SPEED,
   story, trio, buildings, blocks, traffic, cubeAt, perch, squash, routes,
+  CUT, DROP, IMPACT, GROUND, STUMP, dependencies, alarmAt, roofOf, size,
 } from '../scenes/08-city.layout.js';
 import { capture, packetNow, readout, PODS } from '../scenes/08-city.wire.js';
 import { events } from '../scenes/08-city.sound.js';
+import { layoutTags } from '../scenes/08-city.panel.js';
 import { fleetForm, laneAt, lanesOf, packetsOf, matterSeeds } from '../scenes/08-city.js';
 import { packetAt, checksum, REQUEST } from '../core/packet.js';
 import { readParams } from '../core/params.js';
@@ -158,4 +160,47 @@ test('every moment has its sound', () => {
     for (const n of ['served', 'powerdown', 'collapse', 'alarm', 'call', 'leap', 'land', 'relight', 'ready', 'leave', 'dock']) assert.ok(names.has(n), n);
     assert.equal(names.has('timeout'), story(d).dead);
   }
+});
+
+test('only what hangs from the fallen service goes dark, link by link', () => {
+  const list = buildings();
+  const links = dependencies(list);
+  assert.ok(links.length > 30 && links.length < 80, String(links.length));
+  const hop = new Map([[-1, 0]]);
+  for (const l of links) {
+    assert.ok(hop.has(l.from), 'a caller is reached through something already reached');
+    assert.equal(l.hop, hop.get(l.from) + 1);
+    assert.ok(!hop.has(l.to), 'and only once');
+    hop.set(l.to, l.hop);
+  }
+  assert.ok(hop.size - 1 < list.length / 6, 'most of the city does not depend on it');
+  assert.deepEqual(dependencies(list), links);
+  assert.ok(alarmAt(4) < AUTO - 0.5, 'the alarm has run its course before the client gives up');
+});
+
+test('lights cut, a held beat, then the fall', () => {
+  const [middle] = trio(false);
+  assert.ok(DROP > FAIL + CUT * 12 + 0.2);
+  assert.equal(roofOf(middle, DROP), middle.top);
+  assert.ok(roofOf(middle, IMPACT) < GROUND + STUMP + 1);
+  assert.equal(size(0), 1);
+  assert.equal(size(18), 1);
+  assert.ok(size(2) > 1.4 && size(13) > 1.3);
+});
+
+test('no two tags touch, and each stays on the screen', () => {
+  const wants = [{ x: 180, y: 300, w: 120, h: 28 }, { x: 190, y: 302, w: 120, h: 28 }, { x: 200, y: 140, w: 120, h: 28 }];
+  const spots = layoutTags(wants, 360, 128);
+  spots.forEach((a, i) => {
+    assert.ok(a.x >= 6 && a.x + a.w <= 354 && a.y >= 128);
+    spots.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y));
+  });
+});
+
+test('left alone, nobody is recorded as having chosen', () => {
+  const s = story(null);
+  assert.deepEqual([packetNow(s.land, null).record.replica, packetNow(s.land, null).record.by], [null, null]);
+  const auto = packetNow(s.land, { value: 2, at: AUTO, by: 'auto' }).record;
+  assert.deepEqual([auto.replica, auto.by, auto.answered], [null, 'auto', 2]);
+  assert.equal(packetNow(s.land, { value: 3, at: 7, by: 'visitor' }).record.replica, 3);
 });

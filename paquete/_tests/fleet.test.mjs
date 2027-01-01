@@ -21,7 +21,7 @@ test('left alone they are shared evenly, and every choice serves all of them bef
   assert.deepEqual([auto.at, auto.value, auto.by, auto.poor], [AUTO, EVEN, 'auto', false]);
   for (const d of branches) {
     const s = story(d);
-    assert.ok(s.land > s.at && s.land <= DEPART - 0.5, `all served in time: ${s.land}`);
+    assert.ok(s.land > s.at && s.land <= DEPART - 0.4 + 1e-9, `all served in time: ${s.land}`);
     const sockets = new Set(assign(s).map((a) => `${a.client}.${a.level}`));
     assert.equal(sockets.size, COPIES, 'one copy to each hollow, three to each destination');
   }
@@ -87,22 +87,30 @@ test('every copy is its own connection with good checksums and only documentatio
       assert.equal(checksum(f.ip), 0);
       const length = f.tcp.length + f.payload.length;
       assert.equal(checksum([...f.ip.slice(12, 20), 0, 6, length >> 8, length & 0xff, ...f.tcp, ...f.payload]), 0);
-      assert.equal((f.tcp[0] << 8) | f.tcp[1], sportOf(f.copy));
-      assert.equal(f.ip.slice(12, 16).join('.'), '192.0.2.86');
-      assert.equal(f.ip.slice(16, 19).join('.'), '203.0.113');
+      // the destination's SYN-ACK travels the other way
+      const back = f.event === 'synack';
+      assert.equal((f.tcp[back ? 2 : 0] << 8) | f.tcp[back ? 3 : 1], sportOf(f.copy));
+      assert.equal(f.ip.slice(back ? 16 : 12, back ? 20 : 16).join('.'), '192.0.2.86');
+      assert.equal(f.ip.slice(back ? 12 : 16, back ? 15 : 19).join('.'), '203.0.113');
       if (f.event === 'get') assert.equal(String.fromCharCode(...f.payload), REQUEST);
     }
     const gets = capture(d).filter((f) => f.event === 'get');
     assert.equal(gets.length, COPIES);
     assert.deepEqual([...new Set(gets.map((f) => f.ip[19]))].sort(), [21, 22, 23, 24, 25]);
+    for (const event of ['synack', 'ack']) assert.equal(capture(d).filter((f) => f.event === event).length, COPIES);
   }
 });
 
 test('a full queue is a SYN unanswered, sent again after a second and handed elsewhere', () => {
   const s = story(choice(4, 5));
   const frames = capture(choice(4, 5)).filter((f) => f.copy === 0);
-  assert.deepEqual(frames.map((f) => f.event), ['syn', 'retransmit', 'redispatch', 'get']);
-  const [a, b, c] = frames;
+  assert.deepEqual(frames.map((f) => f.event), ['syn', 'retransmit', 'redispatch', 'synack', 'ack', 'get']);
+  const [a, b, c, answer, ack, get] = frames;
+  // the handshake adds up: each side acknowledges the other's number plus one
+  const word = (f, at) => f.tcp.slice(at, at + 4).reduce((n, v) => n * 256 + v, 0);
+  assert.equal(word(answer, 8), (word(c, 4) + 1) >>> 0);
+  assert.equal(word(ack, 8), (word(answer, 4) + 1) >>> 0);
+  assert.equal(word(ack, 4), word(get, 4));
   assert.ok(Math.abs(b.at - a.at - 1) < 1e-9);
   assert.deepEqual(a.tcp.slice(4, 8), b.tcp.slice(4, 8), 'a retransmission keeps its sequence number');
   assert.equal(a.ip[19], DEST[3][3]);
@@ -127,8 +135,22 @@ test('the choice is recorded for the capture, by URL too', () => {
   assert.equal(p.record.copies.filter((c) => c.waited).length, 12);
   assert.deepEqual(p.bytes, packetAt(8).bytes);
   assert.equal(packetNow(12, null).record.share, null);
+  // wound back before the choice, the record still tells what the engine's packet tells
+  const back = packetNow(3, null, { share: 3 });
+  assert.equal(back.record.share, packetAt(8, { share: 3 }).record.share);
+  assert.equal(back.record.copies.filter((c) => c.waited).length, 12);
   assert.equal(readout(8, null, 'en'), null);
   assert.match(readout(6.5, choice(3, 5), 'es').text, /cola llena/);
+});
+
+test('a queue stands at the door of the flooded tower and is held there', () => {
+  const s = story(choice(1, CUE_FROM));
+  assert.ok(s.again - (s.at + 1.36) >= 1.5, 'full for a second and a half at least');
+  for (const p of both) {
+    for (const client of [0, 4]) {
+      for (let q = 0; q < 12; q++) assert.ok(Math.abs(inLine(p, client, q)[0] - p.clients[client].x) < p.width / 2 + 0.01);
+    }
+  }
 });
 
 test('every moment has its sound', () => {

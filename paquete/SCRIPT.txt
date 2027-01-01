@@ -108,25 +108,26 @@ Becomes   Layers drop to the ground as floor plates and the floors raise a city.
 8. 2022 · INGRAM MICRO CLOUD, SRE TECHNICAL LEAD · 18 s — the city at night
 Rhythm    Living calm, a fall, an alarm that spreads, recovery.
 Palette   Night blue, warm windows, one alert red.
-Light     Windows and beacons; the alert repaints it block by block.
+Light     Windows and beacons; links join each service to what calls it, and the alert runs
+          along them hop by hop: what depended on the fallen one suffers, the rest does not.
 Shots     The scene's own camera: the whole city from above, a dive to the replicas at the
-          fall, up as the alarm spreads, and out again with the recovery.
+          fall, up as the alarm spreads, then held still while the city comes back.
 Action    Jump to a healthy replica.
-Record    The pod goes dark in front of you; you leap; the city relights in a wave.
+Record    The pod goes dark in front of you; you leap; the city relights from where you land.
 Sound     City bed, pulse of the alert, resolving chord.
-Becomes   Towers come apart into packets that file into lanes.
+Becomes   Towers come apart into packets that file down bright rails into the lanes.
 
 9. 2025 · CLOUDAPPI, DEVOPS MANAGER · 15 s — many
 Rhythm    Quick and musical.
-Palette   Teal and violet on black.
-Light     Each copy carries its own bytes; the five destinations light when they are served.
-Shots     The copies peel out of the cube 1.6-4 · the whole floor, held still 4-11.4 · back
-          into one and away along the lanes 11.4-15.
-Action    Share the fifteen copies among five destinations (from 4.6; by itself at 7). All to
-          one: it floods, twelve copies queue behind the three it takes, the other four wait idle, and the
-          balancer shares them out again.
-Record    One cube becomes a formation, and all five are served on the same beat.
-Sound     A rhythm that gains a voice with each destination.
+Palette   Teal and violet on black; amber only while a queue is jammed.
+Light     The one cube hangs over them and lights the place; stone towers glow from their
+          cracks and blaze when they are served.
+Shots     A hall of far towers. The copies come down from the cube 1.5-4 · one slow move
+          round and in while they play 4-12 · into one and out along the rope of light 12-15.
+Action    Share the fifteen copies among five towers (from 4.1; by itself at 7.5). All to one:
+          a queue climbs to its door and shoves at it, the balancer shares them out again.
+Record    All five served on one beat; then every answer goes up to the one who leads.
+Sound     A rhythm that gains a voice with each tower.
 Becomes   The five lanes twist round each other into a braid and close into one line.
 
 10. 2026 · CLOUDBLUE, OPEN END · 21 s — 200 OK
