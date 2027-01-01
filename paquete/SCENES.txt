@@ -67,10 +67,14 @@ The object you return (all members optional)
   transitionOut(frame, k)   k goes 0..1 while the next world is built
   packet()           optional: the frame in hand, when it is not the stage's own
   back               optional, last stage: seconds of its own way back to stage 1 on replay
-                     While it runs, update() may return portal: { x, y, scale, opacity }: a
+                     While it runs, update() may return portal: { x, y, scale, opacity,
+                     mask, pose }: a
                      window on screen (centre, size against the whole screen) in which the
                      engine shows the real first picture of the piece; at scale 1 it is
                      pixel for pixel what the start draws next. Stage 1 needs nothing for this.
+                     mask: null or { x, y, rx, ry }, a soft oval that clips the window.
+                     pose: 0..1, the engine turns the packet in hand into the one of the
+                     first picture (bytes, colours, how it stands)
                      If the last scene fails, scenes/10-arrival.plain.js shows the CV as text
   dispose()          drop references; geometries and materials in group are freed for you
 
@@ -84,6 +88,8 @@ frame
   history            every decision of the visit, by key ('dport5': { value, at })
   after              seconds played since the end of the piece (t stops there)
   rewind             0..1 while the last scene goes back to the start, otherwise absent
+  opening            with rewind: where the packet is in the first picture, { x, y (-1..1),
+                     size, turn }
 
 Rules
   * update() must be a pure function of frame: no accumulation, no clocks. ?t= depends on it.
