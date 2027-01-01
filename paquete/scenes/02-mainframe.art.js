@@ -96,7 +96,7 @@ const CABINET_VERT = /* glsl */`
 #define FLOOR ${f(FLOOR)}
 attribute vec3 iPos, iSize;
 attribute vec4 iLook, iData, iLoop; // look: yaw, type, radius, tilt. data: seed, order, activity, own. loop: two loops, scale
-uniform float uMix, uMirror, uArrive;
+uniform float uMix, uMirror, uArrive, uStill;
 varying vec3 vP, vN, vL, vLN, vSize;
 varying vec4 vData, vLoop;
 varying float vType, vApart;
@@ -119,7 +119,8 @@ void main() {
   // (the desk and what stands beside the lens go first: the camera is about to fly there)
   // (the trays overhead lift away instead: going down they would cross the view)
   float lifts = step(1.5, iLoop.w);
-  float sunk = mix(smoothstep(0.48 + iData.y * 0.08, 0.66 + iData.y * 0.06, uMix), smoothstep(0.26, 0.44, uMix), min(iLoop.w, 1.0)) * (1.0 - lifts);
+  // (in the calm version the camera comes back through here: everything is down before it does)
+  float sunk = mix(mix(smoothstep(0.48 + iData.y * 0.08, 0.66 + iData.y * 0.06, uMix), smoothstep(0.26, 0.44, uMix), min(iLoop.w, 1.0)), smoothstep(0.06 + iData.y * 0.04, 0.2 + iData.y * 0.04, uMix), uStill) * (1.0 - lifts);
   w.y -= max(1.0 - risen, sunk) * (iPos.y + iSize.y * big * 0.5 - FLOOR + 0.3);
   w.y += lifts * smoothstep(0.03, 0.34, uMix) * 24.0;
   vP = w;
@@ -394,7 +395,7 @@ const REEL_VERT = /* glsl */`
 #define FLOOR ${f(FLOOR)}
 attribute vec4 iAt, iTurn; // at: centre and yaw. turn: angle, speed, how full, order
 attribute float iHot, iBig, iEarly;
-uniform float uMix, uMirror, uArrive;
+uniform float uMix, uMirror, uArrive, uStill;
 varying vec2 vUv;
 varying vec3 vP, vN;
 varying vec4 vTurn;
@@ -404,7 +405,7 @@ void main() {
   float k = clamp(uMix * 1.9 - iTurn.w * 0.9, 0.0, 1.0);
   vec3 w = iAt.xyz + (vec3(c, 0.0, -s) * position.x + vec3(0.0, position.y, 0.0)) * ${f(REEL.r)} * iBig;
   float risen = smoothstep(-2.2 + iTurn.w * 1.2, 0.2 + iTurn.w * 1.2, uArrive);
-  float sunk = mix(smoothstep(0.48 + iTurn.w * 0.08, 0.66 + iTurn.w * 0.06, uMix), smoothstep(0.26, 0.44, uMix), iEarly);
+  float sunk = mix(mix(smoothstep(0.48 + iTurn.w * 0.08, 0.66 + iTurn.w * 0.06, uMix), smoothstep(0.26, 0.44, uMix), iEarly), smoothstep(0.06 + iTurn.w * 0.04, 0.2 + iTurn.w * 0.04, uMix), uStill);
   w.y -= max(1.0 - risen, sunk) * 20.0;
   vN = vec3(s, 0.0, c);
   vUv = position.xy; vP = w; vTurn = vec4(iTurn.xyz, k); vHot = iHot;
@@ -890,6 +891,7 @@ export function createArt(THREE, { portrait }) {
   shared.uRead = { value: 1 };
   shared.uHush = { value: 1 };
   shared.uRoom = { value: 1 };
+  shared.uStill = { value: 0 };
   const cabinets = add(new THREE.Mesh(boxGeo, mat(CABINET_VERT, CABINET_FRAG)), 0);
   const cabinetsMirror = add(new THREE.Mesh(boxGeo, mat(CABINET_VERT, CABINET_FRAG, { side: THREE.DoubleSide }, { uMirror: { value: -1 } })), -3);
 
@@ -1087,6 +1089,7 @@ export function createArt(THREE, { portrait }) {
       shared.uBusyGlow.value = busy;
       // (the calm version has no flight: the room holds longer while the paper takes over)
       shared.uMix.value = calm ? mix * 0.68 : mix;
+      shared.uStill.value = calm ? 1 : 0;
       shared.uWake.value = choice === null ? 0 : smooth(startOf(choice, at), startOf(choice, at) + 1.4, u);
       shared.uArrive.value = u;
       shared.uWave.value = wave;
