@@ -9,7 +9,7 @@ import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { rng, clamp, lerp, smooth, monotone } from '../core/math.js';
 import {
   GROUND, FLOOR, FAIL, CUE_FROM, AUTO, ALARM_SPEED, HEAL_SPEED, REBUILD, READY, SWAP, STUMP,
-  story, buildings, blocks, traffic, cubeAt, squash,
+  story, trio, buildings, blocks, traffic, cubeAt, squash,
 } from './08-city.layout.js';
 import { createArt, CLUSTERS } from './08-city.art.js';
 import { createPanel } from './08-city.panel.js';
@@ -24,14 +24,14 @@ const look = { bg: '01030a', haze: '081633', key: 'b8ccff', rim: '5aa0ff', accen
 // spreads. `back` is keyed on the seconds since the packet lands.
 const RIGS = {
   wide: {
-    keys: [[0, [36, 24, 56], [-3, -5, -24], 40], [2.6, [24, 15, 39], [-1, -5, -19], 40], [4.6, [4.6, 2.6, 13], [0, -2.4, -9], 43],
+    keys: [[0, [36, 24, 56], [-3, -5, -24], 40], [2.6, [21, 13, 35], [-1, -5, -18], 40], [4.6, [4.6, 2.6, 13], [0, -2.4, -9], 43],
       [6.3, [2.6, 1.6, 13.5], [0, -3.1, -9], 45], [8.6, [6, 11.5, 22], [0, -4.4, -11], 44], [11, [5, 12, 22.5], [0, -4.4, -11], 44]],
-    back: [[0, [2, 7.5, 16], [-2, -2.6, -10], 44], [1.3, [6, 11, 21], [-1, -3.6, -12], 44], [3.4, [15, 23, 38], [-2, -7, -24], 44], [7, [23, 26, 43], [-3, -7, -26], 44]],
+    back: [[0, [2.5, 9, 18.5], [-1.5, -3, -10], 44], [2, [3.5, 10.5, 20.5], [-1.2, -3.5, -11], 44], [7, [8, 16, 29], [-1.5, -5, -17], 44]],
   },
   tall: {
     keys: [[0, [22, 34, 74], [0, -6, -22], 54], [2.6, [15, 23, 54], [0, -5, -18], 54], [4.6, [5, 5.5, 22], [0, -2.5, -9], 55],
       [6.3, [3, 4, 22], [0, -3.2, -9], 56], [8.6, [3, 19, 31], [0, -5, -11], 56], [11, [3.5, 20, 32], [0, -5, -11], 56]],
-    back: [[0, [2, 11, 27], [-1.5, -3, -10], 56], [2.6, [9, 36, 54], [0, -7, -22], 55], [7, [13, 40, 60], [0, -7, -24], 55]],
+    back: [[0, [2.5, 17, 31], [-0.5, -4.5, -11], 56], [2, [3, 19, 33], [-0.5, -5, -12], 56], [7, [5, 28, 44], [0, -6, -17], 55]],
   },
 };
 const curves = (keys) => [0, 1, 2, 3, 4, 5, 6].map((c) => monotone(keys.map(([t, eye, aim, fov]) => [t, [...eye, ...aim, fov][c]])));
@@ -111,11 +111,18 @@ export default function createScene(ctx) {
       v = v.map((x, i) => lerp(x, far[i], smooth(s.land, s.land + 3.5, u)));
     } else {
       v = set.keys.map((c) => c(Math.min(u, s.at + 0.5)));
-      const turn = smooth(s.jump - 0.2, s.land + 0.15, u);
+      const turn = smooth(s.jump - 0.5, s.land + 0.9, u);
       if (turn > 0) {
         const back = set.back.map((c) => c(u - s.land));
         v = v.map((x, i) => lerp(x, back[i], turn));
       }
+    }
+    // The card takes the lower left of a wide screen: the packet is framed right of it, so
+    // that the engine never has to slide the whole picture to clear it.
+    if (!tall) {
+      const aside = (trio(false)[s.target - 1].x - 6.5 - v[3]) * smooth(s.jump, s.land + 2.2, u);
+      v[0] += aside;
+      v[3] += aside;
     }
     // the same shot the engine took, to keep the visitor's own glance and its framing
     const shot = shotAt(frame.t, { calm, portrait: tall, aspect: camera.aspect });
@@ -133,12 +140,13 @@ export default function createScene(ctx) {
     rig.rotateX(Math.atan(shot.y * tan));
     if (!calm) {
       // the ground takes the fall of the building, and the landing
-      for (const [at, size] of [[FAIL + 1.05, 0.012], [FAIL + 1.4, 0.007], [s.land, 0.014]]) {
-        const q = u - at;
-        if (q < 0 || q > 0.7) continue;
-        const k = size * Math.exp(-q * 6) * (1 - q / 0.7) * smooth(0, 0.03, q);
-        rig.rotateX(Math.cos(q * 31) * k);
-        rig.rotateZ(Math.cos(q * 23) * k * 0.6);
+      // (one dip and back, never a rattle: a shaking camera over lit windows strobes)
+      for (const [at, size] of [[FAIL + 1.05, 0.016], [s.land, 0.012]]) {
+        const q = (u - at) / 0.5;
+        if (q < 0 || q > 1) continue;
+        const k = size * Math.sin(Math.PI * Math.sqrt(q)) * (1 - q);
+        rig.rotateX(-k);
+        rig.rotateZ(k * 0.4);
       }
     }
 
@@ -249,12 +257,13 @@ export default function createScene(ctx) {
       group.add(...art.objects, matter.mesh);
 
       // what arrives: the engine raises the city itself out of the layers, block by block
-      const arriving = makeForm(anchor, 'windows', 100 + ctx.index);
+      const arriving = makeForm(anchor, 'none', 100 + ctx.index);
       const linear = (hex) => [0, 2, 4].map((i) => Math.pow(parseInt(hex.substr(i, 2), 16) / 255, 2.2));
-      const concrete = linear('101a30');
+      const concrete = linear('0b1222');
       for (const b of [...art.towers.flatMap((t) => Array.from({ length: t.floors }, (_, i) =>
         ({ x: t.x, y: GROUND + (i + 0.5) * FLOOR, z: t.z, w: t.w, h: FLOOR - 0.04, d: t.d }))), ...blocks(list)]) {
-        arriving.add([b.x, b.y, b.z], [b.w, b.h - 0.015, b.d], concrete, 0.02);
+        // (a hair inside the city's own faces, so that the two never fight while both are drawn)
+        arriving.add([b.x, b.y, b.z], [b.w - 0.03, b.h - 0.03, b.d - 0.03], concrete, 0);
       }
       forms = { in: arriving.finish(), out: form };
     },
@@ -292,7 +301,7 @@ export default function createScene(ctx) {
       const rebuild = replicas(u, s, calm);
       U.uRebuild.value = rebuild;
 
-      art.setTraffic(u > 0.6 && u < 15.5 ? traffic(u, s.land, camera.aspect < 1) : []);
+      art.setTraffic(u > 0.6 && u < 15.2 ? traffic(u, s.land, camera.aspect < 1) : []);
       const quality = frame.quality ?? 2;
       const built = u >= 1.15;
       art.city.visible = built && u < 19.1;

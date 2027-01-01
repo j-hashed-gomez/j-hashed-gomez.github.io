@@ -176,14 +176,14 @@ void main() {
 
   // how things stand here: 0 serving, 1 waiting on the fallen one
   float dep = vInfo.z, dist = vInfo.y;
-  float healed = smoothstep(dist - 2.0, dist + 2.0, uHeal);
+  float healed = smoothstep(dist - 10.0, dist + 80.0, uHeal);
   float reached = smoothstep(dist - 2.0, dist + 3.0, uAlarm) * (1.0 - healed);
   float hit = dep * reached;
   float slowed = (1.0 - dep) * reached;
-  float pulse = exp(-pow((uHeal - dist - 2.0) / 4.5, 2.0));
+  float pulse = 0.0; // only the replica that answers flashes up its floors
   // for a moment after the all clear every window is up, then it settles
   float since = (uHeal - dist) / ${f(HEAL_SPEED)};
-  float alive = step(0.0, uHeal) * smoothstep(0.0, 0.1, since) * exp(-max(since, 0.0) * 1.1);
+  float alive = step(0.0, uHeal) * smoothstep(-0.2, 1.8, since);
   // the replicas themselves
   float dead = 0.0, born = 1.0;
   if (tower > 0.5) {
@@ -204,11 +204,11 @@ void main() {
     col = vec3(0.0042, 0.0062, 0.0125) * (0.6 + 0.8 * noise(vUv * 2.3 + seed * 20.0)) * (0.5 + diff);
     col += vec3(0.022, 0.035, 0.070) * rim;
     col += RED * rim * hit * 0.16;
-    col += vec3(0.3, 0.75, 1.0) * rim * pulse * 0.5;
+    col += vec3(0.3, 0.75, 1.0) * rim * pulse * 0.2;
   } else {
     vec2 cell = floor(grid);
     vec2 in_ = fract(grid);
-    float far = smoothstep(0.4, 0.95, max(fw.x, fw.y));
+    float far = smoothstep(0.15, 0.52, max(fw.x, fw.y));
     vec2 soft = max(fw, vec2(0.03));
     float margin = smoothstep(0.16, 0.16 + fw.x * 0.5, vHalf - abs(vUv.x));
     float win = smoothstep(0.1 - soft.x, 0.1 + soft.x, in_.x) * (1.0 - smoothstep(0.9 - soft.x, 0.9 + soft.x, in_.x))
@@ -242,10 +242,12 @@ void main() {
     col = mix(wall, glass, win);
     float power = (1.0 - hit * 0.95) * (1.0 - slowed * 0.6) * (1.0 - dead);
     // and more of them are at work than before
-    lit = max(lit, alive * step(run, 0.72) * 0.8);
-    col += light * lit * win * power * (1.0 + pulse * 1.4 + alive * 0.9);
+    lit = max(lit, alive * step(run, 0.66) * 0.55);
+    // as the city empties into packets its lights go down
+    power *= 1.0 - 0.85 * smoothstep(13.9, 15.3, uU);
+    col += light * lit * win * power * (1.0 + alive * 0.1);
     col += RED * emergency * win * hit * 0.8;
-    col += vec3(0.3, 0.75, 1.0) * win * pulse * 0.28;
+    col += vec3(0.3, 0.75, 1.0) * win * pulse * 0.05;
     col += RED * win * dead * step(0.55, one) * (vKind < 2.5 ? 0.5 : 0.0);
     // the fallen one keeps a red edge, so that its fall can be followed
     if (tower > 0.5) col += RED * dead * (1.0 - smoothstep(0.03, 0.09, in_.y)) * 0.35 * margin;
@@ -257,7 +259,7 @@ void main() {
   // corners of the block against the night
   float line = 1.0 - smoothstep(0.0, af, arris);
   col += vec3(0.016, 0.028, 0.062) * line * (0.35 + diff) * (1.0 - dead * 0.6);
-  col += vec3(0.25, 0.6, 1.0) * line * pulse * 0.22;
+  col += vec3(0.25, 0.6, 1.0) * line * pulse * 0.08;
   // the packet lights what it passes
   vec3 toCube = uCube - vPos;
   float near = 1.0 / (1.0 + dot(toCube, toCube) * 0.09);
@@ -266,8 +268,9 @@ void main() {
   // on its way: solid, dark-bodied, its own edges lit
   if (vPacket > 0.0) {
     vec3 tint = mod(floor(vLane + 0.5), 2.0) > 0.5 ? vec3(0.25, 0.15, 1.0) : vec3(0.03, 0.85, 0.58);
-    vec3 solid = tint * (0.035 + 0.16 * diff + 0.10 * fres) + vec3(0.004, 0.007, 0.012);
-    solid += tint * line * 0.75;
+    vec3 solid = tint * (0.04 + 0.13 * diff + 0.08 * fres) + vec3(0.004, 0.007, 0.012);
+    solid += tint * line * 0.3;
+    solid *= mix(0.45, 0.8, smoothstep(16.2, 18.0, uU));
     col = mix(col, solid, vPacket);
   }
 
@@ -326,7 +329,7 @@ void main() {
   float street = max(road, plaza * 0.35);
   col += RED * street * (front * 0.20 + held * 0.022 * exp(-far / 55.0));
   float clear_ = exp(-pow((far - uHeal) / 2.4, 2.0)) * step(0.01, uHeal) * (1.0 - smoothstep(110.0, 150.0, uHeal));
-  col += vec3(0.18, 0.72, 1.0) * clear_ * (street * 0.5 + 0.035);
+  col += vec3(0.18, 0.72, 1.0) * clear_ * (street * 0.2 + 0.012);
   // where the building went down
   float pit = exp(-dot(p - vec2(0.0, TRIO_Z), p - vec2(0.0, TRIO_Z)) * 0.18);
   col += RED * pit * uDown * 0.07;
