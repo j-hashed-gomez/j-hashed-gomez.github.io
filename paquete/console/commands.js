@@ -9,7 +9,7 @@ import { STAGES } from '../core/timeline.js';
 // One hop per era: documentation addresses (RFC 5737), names under .example (RFC 2606).
 export const HOPS = [
   ['spectrum', '192.0.2.1'], ['mainframe', '192.0.2.6'], ['mx', '198.51.100.8'], ['switch', '198.51.100.11'], ['perimeter', '198.51.100.16'],
-  ['aks', '203.0.113.19'], ['openshift', '203.0.113.7'], ['pod', '203.0.113.12'], ['fleet', '203.0.113.21'], ['jose', ADDR.server.join('.')],
+  ['aks', '203.0.113.19'], ['openshift', '203.0.113.17'], ['pod', '203.0.113.12'], ['fleet', '203.0.113.21'], ['jose', ADDR.server.join('.')],
 ];
 
 const T = {

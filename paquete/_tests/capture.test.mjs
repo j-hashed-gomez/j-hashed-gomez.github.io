@@ -9,6 +9,8 @@ import { ROOT_CAUSE } from '../capture/words.js';
 import { capture as city } from '../scenes/08-city.wire.js';
 import { capture as fleet } from '../scenes/09-fleet.wire.js';
 import join from '../capture/join.js';
+import { OTHER } from '../scenes/05-atos.plan.js';
+import { HOPS } from '../console/commands.js';
 import { packetAt, framesAt, ethernetFrame, checksum, ascii, ADDR, REQUEST } from '../core/packet.js';
 import { session } from '../scenes/03-valnera.smtp.js';
 import { httpResponse, responseFrames } from '../scenes/10-arrival.response.js';
@@ -224,6 +226,18 @@ test('answers come in milliseconds, SYNs say their segment size, and earlier tap
       if (f.flags === (SYN | ACK)) assert.ok(ts - syns.get(`${iface} ${f.dst} ${f.dport} ${f.src}`) < 10000, 'answered at once');
     }
   }
+});
+
+test('the host refused at the perimeter is not the visitor, and is nowhere in the capture', () => {
+  const other = OTHER.from.split('.').map(Number);
+  for (const history of [NOTHING, FAILED, did({ dport5: 23 })]) {
+    for (const { bytes } of read(buildCapture({ lang: 'en', data, history })).packets) {
+      const f = parse(bytes);
+      assert.ok(f.src.join() !== other.join() && f.dst.join() !== other.join());
+    }
+    assert.ok(!new TextDecoder().decode(buildCapture({ lang: 'en', data, history })).includes(OTHER.from));
+  }
+  assert.ok(!HOPS.some(([, address]) => address === OTHER.from), 'nor is its address another machine of the journey');
 });
 
 test('stages 8 and 9 give their frames once they are joined', () => {

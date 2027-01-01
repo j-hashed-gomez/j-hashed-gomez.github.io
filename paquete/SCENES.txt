@@ -105,6 +105,18 @@ Matter
   animation (MOTION in core/form.js). The engine turns each form into the next, with a
   different movement at every boundary (core/matter.js).
 
+Stage 5, the perimeter (scenes/05-atos.*.js; the times are in 05-atos.plan.js)
+  .traffic.js  what else moves there: other people's packets on their way to the two gates, and
+               the slice the reading light cuts in the cube. One of them, from 203.0.113.7
+               (documentation range), is refused on port 23 at u = 9.7, so that a visitor who
+               does not act still sees what 23 answers. It is not the visitor's connection: it is
+               not in the record, in the packet in hand nor in jose.pcap. A visitor who has
+               chosen before then does not hear it.
+  .seams.js    the red seam and the two cold edges each front rod of stage 6 keeps on its way
+               down. It is drawn by this stage over the other's stone and repeats the path of the
+               arrival in 06-monolith.art.js (lock, travel, close, swell): change one, change both.
+  The beams come on at u = 0.45 (IGNITE); the scene's sound starts there and the motif at 0.5.
+
 Handover from stage 5 to stage 6 (the beams become the stone)
   The seams with the stages around are unchanged: stage 5's wall at t=70 for stage 4, and the
   stone stage 6 hands on from t=92. Between them:
