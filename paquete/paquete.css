@@ -46,6 +46,10 @@ body.booting > :not(#boot):not(noscript):not(script):not(#stage):not(#refusal) {
 #intro h1 { font: 600 clamp(22px, 3.6vw, 40px)/1.2 var(--mono); letter-spacing: .01em; }
 #intro p { margin-top: 8px; font-size: clamp(15px, 1.5vw, 18px); }
 #intro .quiet { color: var(--dim); font-size: 13px; }
+/* what is left of the title card once its headline has gone */
+#intro.strip { padding: 6px 14px; }
+#intro.strip h1, #intro.strip #intro-you { display: none; }
+#intro.strip p { margin: 0; color: var(--ink); font-size: 13px !important; }
 .note { color: var(--dim); font-size: 11px !important; }
 
 #card { position: fixed; left: var(--edge); bottom: calc(var(--foot, 74px) + 14px); width: min(400px, 40vw); padding: 14px 18px; border-radius: 8px;
