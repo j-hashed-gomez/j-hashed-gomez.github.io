@@ -121,8 +121,8 @@ test('the timing leaves time to act, and the answer ends where you are', () => {
   assert.ok(Math.abs(answerAt(ANSWER) - 9) < 1e-9);
 });
 
-test('the capture is left for phase 6', () => {
-  assert.equal(READY, false);
+test('the capture is ready; without a page to hand it to, nothing is downloaded', () => {
+  assert.equal(READY, true);
   assert.equal(downloadCapture({}), false);
 });
 
