@@ -21,7 +21,7 @@ export function createSound() {
 
   // the fans: moving air and the blades' tone, alive only while frames keep coming
   function wall({ ctx, out }) {
-    if (fans) return fans;
+    if (fans?.ctx === ctx) return fans;
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.connect(out);
