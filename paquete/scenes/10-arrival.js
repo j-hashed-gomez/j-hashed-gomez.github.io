@@ -75,6 +75,7 @@ export default function createScene(ctx) {
   let form = null;
   let sheet = null;
   let history = {};
+  let seen; // the stages the visitor has been on, for the capture
   let now = { u: 0, front: 10, answer: null, rewind: 0 };
   let less = false; // whether the last frame asked for less movement
   let answered = null; // the response frames, in the language on screen
@@ -341,7 +342,7 @@ export default function createScene(ctx) {
       WORLDS.line.build(form, ctx);
       form.finish();
       dress(knotsOf({}));
-      sheet = createSheet({ data, history: () => history });
+      sheet = createSheet({ data, history: () => history, seen: () => seen });
     },
 
     matter: () => form,
@@ -352,6 +353,7 @@ export default function createScene(ctx) {
       const { t, u, calm, camera, lang } = frame;
       const after = frame.after ?? 0;
       history = frame.history ?? {};
+      seen = frame.seen;
       less = !!calm;
       const knots = knotsOf(ctx.packetAt(9, frame.choices).record);
       dress(knots);

@@ -1,4 +1,4 @@
-// The TLS 1.3 handshake that comes before the sealed request of 2016. The scene only shows the
+// The TLS 1.3 handshake that comes before the sealed request of stage 5 (Atos). The scene only shows the
 // request, so this is reconstructed around it: the record layer and the two hellos are real
 // TLS, the random numbers and key shares are made up, and what a real handshake would send
 // encrypted is filler of the usual sizes. Nothing in it can be decrypted, and the capture says so.

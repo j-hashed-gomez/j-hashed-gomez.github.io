@@ -42,17 +42,18 @@ export function capture(decision) {
     const first = s.poor ? s.flooded : a.client;
     add(s.at + i * 0.002, 'syn', i, first, { syn: true });
     // the answer to the SYN that got through, the ACK that closes the handshake, the request
-    const open = (at) => {
-      add(at - 0.02, 'synack', i, a.client, { kind: 'synack', id: 3000 + i });
-      add(at - 0.01, 'ack', i, a.client, { kind: 'ack', id: 2130 + i });
+    // (the handshake takes milliseconds; the request leaves when the copy is seen to arrive)
+    const open = (sent, at) => {
+      add(sent + 0.0018, 'synack', i, a.client, { kind: 'synack', id: 3000 + i });
+      add(sent + 0.0019, 'ack', i, a.client, { kind: 'ack', id: 2130 + i });
       add(at, 'get', i, a.client, { id: 2070 + i });
     };
     if (a.queue === null) {
-      open(s.poor ? s.at + 1.1 : s.land);
+      open(s.at + i * 0.002, s.poor ? s.at + 1.1 : s.land);
     } else {
       add(s.at + 1 + i * 0.002, 'retransmit', i, first, { syn: true, id: 2090 + i });
       add(s.again + i * 0.002, 'redispatch', i, a.client, { syn: true, id: 2110 + i });
-      open(s.land);
+      open(s.again + i * 0.002, s.land);
     }
   });
   return out.sort((a, b) => a.at - b.at || a.copy - b.copy);

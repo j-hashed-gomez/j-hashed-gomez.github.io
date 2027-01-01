@@ -3,6 +3,7 @@
 // and core/packet.js exactly as they are shown.
 import { packetAt, framesAt, ascii, REQUEST, ADDR, DEFAULTS, TRUNK_VLANS } from '../core/packet.js';
 import { segment, parse, FIN, SYN, ACK } from './frame.js';
+import { STAGES } from '../core/timeline.js';
 import { complete } from './complete.js';
 import { tlsHandshake } from './tls.js';
 import { pcapng } from './pcapng.js';
@@ -13,7 +14,7 @@ import join from './join.js';
 const WHEN = {
   mail: 1200355200e6, // 2008-01-15
   trunk: 1300060800e6, // 2011-03-14
-  wall: 1462838400e6, // 2016-05-10
+  wall: 1539561600e6, // 2018-10-15: Atos ran from 2016 to 2019, and TLS 1.3 is of August 2018
   city: 1642377600e6, // 2022-01-17
   fleet: 1743984000e6, // 2025-04-07
   main: 1772442000e6, // 2026-03-02
@@ -33,6 +34,11 @@ export function choicesOf(history) {
 
 // Replies carry the hops between the server and wherever the tap listens.
 const replyTtl = (clientTtl) => 121 - clientTtl;
+const MSS = 1460;
+// A frame of a scene that is not read byte for byte on screen, with what a real one would
+// carry: the segment size on a SYN, or the hops left where this tap listens.
+const rewritten = (bytes, change) => segment({ ...parse(bytes), ...change });
+const withMss = (bytes) => rewritten(bytes, { mss: MSS });
 
 function mailTap(history, words, sources) {
   const frames = sources.mail(history.retry3 ?? null);
@@ -47,7 +53,10 @@ function mailTap(history, words, sources) {
     let comment;
     if (f.line?.startsWith('451')) comment = refused++ ? words.early : words.greylisted;
     if (opening && f.attempt === last && last > 0) comment = words.later;
-    return { ts: WHEN.mail + wait * 1e6 + Math.round((f.u - starts.get(f.attempt)) * 1e6) + n * 40, bytes: f.bytes, comment };
+    // the tap is where the request leaves: what the server says has crossed the road back
+    const change = { ...(f.who === 'S' && { ttl: replyTtl(parse(frames[0].bytes).ttl) }), ...(parse(f.bytes).flags & SYN && { mss: MSS }) };
+    const bytes = Object.keys(change).length ? rewritten(f.bytes, change) : f.bytes;
+    return { ts: WHEN.mail + wait * 1e6 + Math.round((f.u - starts.get(f.attempt)) * 1e6) + n * 40, bytes, comment };
   });
 }
 
@@ -74,33 +83,34 @@ function wallTap(choices, words) {
   return complete(frames, { serverTtl: replyTtl(parse(frames[0].bytes).ttl), opening });
 }
 
-function sceneTap(capture, decision, when) {
+// sized(flags): is this a SYN the screen does not show whole, so that it can carry its MSS?
+function sceneTap(capture, decision, when, sized) {
   if (!capture) return [];
   const frames = capture(decision && { ...decision, by: 'visitor', at: decision.at ?? 0 })
-    .map((f, n) => ({ ts: when + Math.round(f.at * 1e6) + n * 5, bytes: f.bytes }));
+    .map((f, n) => ({ ts: when + Math.round(f.at * 1e6) + n * 5, bytes: sized(parse(f.bytes).flags) ? withMss(f.bytes) : f.bytes }));
   return complete(frames, { serverTtl: 64 });
 }
 
 // the layers the packet's own record holds: the ones really tried, not every click
 const layersOf = (history) => (history.place7 ? packetAt(6, { place: history.place7 }).image.picks.join('') : '') || null;
 
-function story(history, words) {
+function story(history, words, seen) {
   const choices = choicesOf(history);
-  const tape = packetAt(0, choices);
-  const mainframe = packetAt(1, choices);
-  return [
-    words.arrived,
-    words.tape(tape.record.volume, tape.record.loads, tape.bytes),
-    words.ebcdic(mainframe.job.prio, !!history.prio2, mainframe.bytes),
-    words.strike(!!history.strike6),
-    words.layers(layersOf(history)),
-    words.replica(valueOf(history, 'replica8')),
-    words.share(valueOf(history, 'share9')),
-  ].join('\n');
+  const told = {
+    0: () => { const tape = packetAt(0, choices); return words.tape(tape.record.volume, tape.record.loads, tape.bytes); },
+    1: () => { const job = packetAt(1, choices); return words.ebcdic(job.job.prio, !!history.prio2, job.bytes); },
+    5: () => words.strike(!!history.strike6),
+    6: () => words.layers(layersOf(history)),
+    7: () => words.replica(valueOf(history, 'replica8')),
+    8: () => words.share(valueOf(history, 'share9')),
+  };
+  // 2008, 2011 and 2016 tell their part in their own taps: here only if they were skipped
+  const lines = STAGES.slice(0, -1).map((stage, i) => (seen(i) ? told[i]?.() : words.unseen(stage.year)));
+  return [words.arrived, ...lines.filter(Boolean)].join('\n');
 }
 
 // The connection behind the balancer: the request as it arrives, and the answer.
-function mainTap({ lang, data, history }, words, sources) {
+function mainTap({ lang, data, history }, words, sources, seen) {
   const get = packetAt(9, choicesOf(history)).bytes;
   const request = parse(get);
   const response = sources.response(data, lang).map((p) => p.bytes);
@@ -120,10 +130,10 @@ function mainTap({ lang, data, history }, words, sources) {
   up(0, SYN, request.seq - 1, 0, request.id - 2, 1460);
   down(180, SYN | ACK, replies[0].seq - 1, request.seq, 0, 1460);
   up(80, ACK, request.seq, replies[0].seq, request.id - 1);
-  add(40, get, true, story(history, words));
+  add(40, get, true, story(history, words, seen));
   down(220, ACK, replies[0].seq, asked, serverId - 1);
   response.forEach((bytes, n) => {
-    add(n ? 90 : 3600, bytes, false, n ? undefined : words.answer);
+    add(n ? 90 : 3600, bytes, false, n ? undefined : seen(STAGES.length - 1) ? words.answer : `${words.ahead} ${words.answer}`);
     up(140, ACK, asked, replies[n].seq + replies[n].payload.length, ++clientId);
     serverId = replies[n].id;
   });
@@ -146,18 +156,29 @@ function mainTap({ lang, data, history }, words, sources) {
   return frames;
 }
 
-// The taps of one visit, in the order of their interfaces.
-export function taps({ lang, data, history }, sources = join) {
+// session.seen: the stages (0 to 9) the visitor has been on; without it, all of them.
+const seenIn = ({ seen }) => {
+  const set = seen && new Set(seen);
+  return (i) => !set || set.has(i);
+};
+
+// The taps of one visit, in the order of their interfaces. A stage the visitor did not see
+// has none; the connection the file is about is always there.
+export function taps(session, sources = join) {
+  const { lang, history } = session;
   const words = WORDS[lang];
   const choices = choicesOf(history);
+  const seen = seenIn(session);
   return [
-    ['main', mainTap({ lang, data, history }, words, sources)],
-    ['mail', mailTap(history, words, sources)],
-    ['trunk', trunkTap(choices, words)],
-    ['wall', wallTap(choices, words)],
-    ['city', sceneTap(sources.city, history.replica8, WHEN.city)],
-    ['fleet', sceneTap(sources.fleet, history.share9, WHEN.fleet)],
-  ].filter(([, frames]) => frames.length).map(([id, frames]) => ({ id, frames }));
+    ['main', null, () => mainTap(session, words, sources, seen)],
+    ['mail', 2, () => mailTap(history, words, sources)],
+    ['trunk', 3, () => trunkTap(choices, words)],
+    ['wall', 4, () => wallTap(choices, words)],
+    ['city', 7, () => sceneTap(sources.city, history.replica8, WHEN.city, (flags) => flags === (SYN | ACK))],
+    ['fleet', 8, () => sceneTap(sources.fleet, history.share9, WHEN.fleet, (flags) => flags & SYN)],
+  ].filter(([, stage]) => stage === null || seen(stage))
+    .map(([id, , make]) => ({ id, frames: make() }))
+    .filter(({ frames }) => frames.length);
 }
 
 export function buildCapture(session, sources = join) {
@@ -165,8 +186,10 @@ export function buildCapture(session, sources = join) {
   const list = taps(session, sources);
   const packets = list.flatMap((tap, iface) => tap.frames.map((f) => ({ iface, ts: f.ts, bytes: f.bytes, comment: f.comment })));
   packets.sort((a, b) => a.ts - b.ts);
+  const seen = seenIn(session);
+  const skipped = STAGES.some((_, i) => !seen(i));
   return pcapng({
-    comment: words.section,
+    comment: [words.section, ...(skipped ? [words.skipped] : []), words.limits].join('\n'),
     application: 'GET /jose',
     interfaces: list.map(({ id }) => ({ name: words.interfaces[id][0], description: words.interfaces[id][1] })),
     packets,

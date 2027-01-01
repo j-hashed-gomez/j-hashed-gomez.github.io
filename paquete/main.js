@@ -163,6 +163,9 @@ function start() {
     rewind: null,
   };
   state.landed = locate(state.t).i;
+  // The stages the visitor has been on, not merely jumped over: the capture holds no others.
+  const seen = new Set();
+  const visited = () => [...new Set([...seen, locate(state.t).i])].sort((a, b) => a - b);
 
   const entered = new WeakSet();
   const audio = createAudio();
@@ -272,7 +275,7 @@ function start() {
       state.seek = null;
       state.pending = 0;
       if (length) { state.rewind = { age: 0, length }; stages.ensure(0); zoom.reset(); }
-      else if (!state.rewind) { state.decisions = {}; glideTo(0); }
+      else if (!state.rewind) { state.decisions = {}; seen.clear(); glideTo(0); }
     },
   };
   const ui = createUI({ data, on, touch });
@@ -296,7 +299,7 @@ function start() {
     async act(action, close) {
       if (action.type === 'capture') {
         const { downloadCapture } = await import('./scenes/10-arrival.capture.js');
-        downloadCapture({ lang, data, history: decided() });
+        downloadCapture({ lang, data, history: decided(), seen: visited() });
       }
       if (action.type !== 'dport') return;
       // the choice of stage 5, made from here: go there to see it happen
@@ -504,7 +507,7 @@ function start() {
         // the scene coming in may draw what this one hands over, before the hand-over is done
         covered: j === from && from !== to && !!stages.scene(to)?.covers,
         // what the visitor has done so far, how long the piece has rested at its end, and how far back it has gone
-        opening: still?.opening, history: { ...params.decisions, ...state.decisions }, after: state.after, rewind: state.rewind ? clamp(state.rewind.age / state.rewind.length) : undefined };
+        opening: still?.opening, history: { ...params.decisions, ...state.decisions }, after: state.after, rewind: state.rewind ? clamp(state.rewind.age / state.rewind.length) : undefined, seen: visited() };
       const out = stages.call(j, 'update', frame);
       if (j === i) staged = out?.staged === true;
       if (j === i) portal = out?.portal ?? null;
@@ -699,6 +702,7 @@ function start() {
 
   function home() {
     Object.assign(state, { decisions: {}, t: 0, after: 0, rewind: null, seek: null, pending: 0, landed: 0 });
+    seen.clear();
     draw();
     // the words of the opening come up over the picture already there
     document.getElementById('intro')?.animate([{ opacity: 0 }, {}], 900);
@@ -731,6 +735,8 @@ function start() {
         state.t = clamp(state.t + dt + take, 0, TOTAL);
       }
       const at = locate(state.t);
+      // (a jump on its way passes through stages without showing them)
+      if (!state.seek && (at.i === 0 || at.u >= IN)) seen.add(at.i);
       // A failed stage is passed through quickly.
       if (stages.failed(at.i) && !state.seek && at.from === at.to && at.i < STAGES.length - 1) {
         glideTo(landing(at.i + 1));

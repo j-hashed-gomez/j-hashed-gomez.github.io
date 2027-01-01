@@ -39,8 +39,9 @@ export function capture(decision) {
   }
   const conn = { pod: s.target, sport: 49155, seq: 2222 };
   add(s.jump, 'connect', { ...conn, flags: SYN, id: 2040 });
-  add(s.land - 0.06, 'answer', { ...conn, seq: 8086, ack: 2223, flags: SYN_ACK, id: 1, back: true });
-  add(s.land - 0.03, 'ack', { ...conn, seq: 2223, ack: 8087, flags: ACK, id: 2041 });
+  // the handshake takes milliseconds; the request leaves when the packet is seen to arrive
+  add(s.jump + 0.002, 'answer', { ...conn, seq: 8086, ack: 2223, flags: SYN_ACK, id: 1, back: true });
+  add(s.jump + 0.0021, 'ack', { ...conn, seq: 2223, ack: 8087, flags: ACK, id: 2041 });
   add(s.land, 'get', { ...conn, seq: 2223, ack: 8087, flags: PSH_ACK, id: 2042, payload: ascii(REQUEST) });
   return out;
 }
