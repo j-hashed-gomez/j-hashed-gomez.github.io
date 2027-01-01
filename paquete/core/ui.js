@@ -187,8 +187,9 @@ export function createUI({ data, on, touch }) {
   function timing(at, failed) {
     const { t, i, u, dur } = at;
     // The last stage keeps its second half for the response, so its card comes early.
-    const from = CARD_FROM[i];
-    const until = i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4;
+    // a scene may move its card with what happens in it (frame.card = [from, until])
+    const from = at.card?.[0] ?? CARD_FROM[i];
+    const until = at.card?.[1] ?? (i === STAGES.length - 1 ? 7.8 : CARD_UNTIL[i] ?? dur - OUT + 1.4);
     const has = !failed && card(i);
     return {
       intro: { v: 1 - smooth(6.2, 7.4, t), k: 1 - smooth(7.4, 8.4, t) },
@@ -203,16 +204,18 @@ export function createUI({ data, on, touch }) {
 
   // The one-line hint: how visible it is (v) and whether room is held for it (k).
   function hintAt(at, { action, decision, failed }) {
-    if (!action?.hint || decision || failed) return { v: 0, k: 0 };
+    if (!action?.hint || failed || (decision && !action.again?.(decision, at.u))) return { v: 0, k: 0 };
+    const start = action.hintFrom ?? action.from;
+    const card = at.card?.[0] ?? CARD_FROM[at.i];
     // a hint that is not acted on goes away before the card or the next world; it does not nag
-    const next = CARD_FROM[at.i] > action.from ? CARD_FROM[at.i] - 1.1 : at.dur - OUT - 0.2;
-    const end = Math.min(action.auto, action.from + 4.6, next);
+    const next = card > start ? card - 1.1 : at.dur - OUT - 0.2;
+    const end = Math.min(action.auto, start + 4.6, next);
     const clear = 1 - timing(at, false).intro.v;
     $('hint').classList.toggle('high', !!action.high);
     $('hint').textContent = say()[`${action.hint}Hint${touch ? 'Touch' : ''}`] ?? '';
     return {
-      v: smooth(action.from, action.from + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
-      k: smooth(action.from - 0.8, action.from, at.u) * (1 - smooth(end, end + 0.8, at.u)),
+      v: smooth(start, start + 0.6, at.u) * (1 - smooth(end - 0.3, end, at.u)) * clear,
+      k: smooth(start - 0.8, start, at.u) * (1 - smooth(end, end + 0.8, at.u)),
     };
   }
 

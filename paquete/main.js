@@ -170,7 +170,7 @@ function start() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport' || name === 'place') out[name] = d.value;
+      if (name === 'vlan' || name === 'dport' || name === 'place' || name === 'replica') out[name] = d.value;
     }
     return out;
   }
@@ -397,14 +397,14 @@ function start() {
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, lang, calm: calm(), camera, quality: level, height };
+        decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       // the one being left may keep the shared matter hidden until it is in place
       if (j === from && from !== to && out?.matter === false) showMatter = false;
-      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; }
+      if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; at.card = out.card; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
     matter.mesh.visible = showMatter;
@@ -425,8 +425,10 @@ function start() {
     blend(lookA.haze, lookB.haze, k, sky.uniforms.uHaze.value).multiplyScalar(1 + 1.2 * surge);
     const heading = mix > 0.5 ? to : from;
     const chosen = choices();
-    const packet = packetAt(heading, chosen);
-    cube.update({ from: packetAt(from, chosen), to: packetAt(to, chosen), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
+    // a scene may say which of its packets is in hand (a retransmission, say)
+    const bytesOf = (j) => stages.call(j, 'packet') ?? packetAt(j, chosen);
+    const packet = bytesOf(heading);
+    cube.update({ from: bytesOf(from), to: bytesOf(to), mix: from === to ? 0 : mix, eraFrom: from, eraTo: to,
       style: stages.scene(heading)?.style ?? 0, open, time,
       // half way between two colours it would turn grey: keep it saturated
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,

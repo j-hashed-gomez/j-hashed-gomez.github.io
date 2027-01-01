@@ -115,8 +115,8 @@ Becomes   The image is cut into floor plates that slap flat into a street grid, 
 Rhythm    Living calm, a fall, an alarm that spreads, recovery.
 Palette   Night blue, warm windows, one alert red.
 Light     Windows and beacons; the alert repaints it block by block.
-Shots     0-6 very wide: a whole city, the cube tiny · 9.4-18 down among the towers,
-          right third.
+Shots     The scene's own camera: the whole city from above, a dive to the replicas at the
+          fall, up as the alarm spreads, and out again with the recovery.
 Action    Jump to a healthy replica.
 Record    The pod goes dark in front of you; you leap; the city relights in a wave.
 Sound     City bed, pulse of the alert, resolving chord.
