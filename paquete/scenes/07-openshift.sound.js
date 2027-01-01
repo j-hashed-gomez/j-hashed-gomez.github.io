@@ -74,8 +74,8 @@ export function createSound() {
 
   function events(plan) {
     const list = [
-      { at: 1.4, play: (a) => { grit(a, 0, 'bandpass', 200, 1700, 1.3, 0.12, 1.4, 0.9); tone(a, 0.2, 41, 82, 1.2, 0.12, 'sawtooth', 0.8); } },
-      { at: 2.65, play: (a) => { tone(a, 0, 70, 40, 0.7, 0.3); grit(a, 0, 'lowpass', 1600, 100, 0.4, 0.22); } },
+      { at: 0.35, play: (a) => { grit(a, 0, 'bandpass', 200, 1700, 1.3, 0.12, 1.4, 0.9); tone(a, 0.2, 41, 82, 1.2, 0.12, 'sawtooth', 0.8); } },
+      { at: 1.85, play: (a) => { tone(a, 0, 70, 40, 0.7, 0.3); grit(a, 0, 'lowpass', 1600, 100, 0.4, 0.22); } },
     ];
     for (const e of plan) {
       // leaving its place
@@ -96,7 +96,7 @@ export function createSound() {
     list.push({ at: LEAVE + 0.3, play: (a) => grit(a, 0, 'bandpass', 180, 900, 2.4, 0.13, 0.9, 1.2) });
     // floors set down one on another, each a little higher than the last
     for (let k = 0; k < 16; k++) {
-      list.push({ at: 14.6 + k * 0.15, play: (a) => {
+      list.push({ at: 13.7 + k * 0.16, play: (a) => {
         const f = 62 * Math.pow(2, (k % 8) / 12);
         tone(a, 0, f * 2, f, 0.18, 0.13);
         grit(a, 0, 'lowpass', 1500, 200, 0.09, 0.08);

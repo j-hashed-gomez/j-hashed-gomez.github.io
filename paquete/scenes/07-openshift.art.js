@@ -1,7 +1,7 @@
 // What the image is made of: five machined layers, their latches and engravings, the
 // movement under the packet, the bench they close on, and the 2600 pieces that arrive as
 // frames and leave as the floors of a city.
-import { LAYERS, IMAGE_DIGEST, LEAVE } from './07-openshift.plan.js';
+import { LAYERS, IMAGE_DIGEST, LEAVE, TAKE, GATHER } from './07-openshift.plan.js';
 import { rng } from '../core/math.js';
 
 // ---------- geometry ----------
@@ -113,15 +113,15 @@ function layerShape(id) {
   if (id === 1) {
     // a casting: a foot, a deep wall, a floor with the seat of the movement, and buttresses
     around((place, yaw) => {
-      beam(out, place, yaw, 2.15, outer, 0, 0.3, MAT.iron, 0.09);
-      beam(out, place, yaw, 2.15, outer - 0.17, 0.3, h - 0.48, MAT.iron, 0.07);
-      beam(out, place, yaw, 2.15, outer - 0.04, h - 0.18, 0.18, MAT.iron, 0.05);
+      beam(out, place, yaw, 1.6, outer, 0, 0.3, MAT.iron, 0.09);
+      beam(out, place, yaw, 1.6, outer - 0.17, 0.3, h - 0.48, MAT.iron, 0.07);
+      beam(out, place, yaw, 1.6, outer - 0.04, h - 0.18, 0.18, MAT.iron, 0.05);
       for (const x of [-2.1, 2.1]) block(out, place(x, h / 2 - 0.02, outer - 0.1), [0.5, h - 0.02, 0.24], MAT.iron, 0.07, yaw);
       for (const x of [-2.9, -1.2, 1.2, 2.9]) drum(out, place(x, h + 0.015, outer - 0.36), 0.1, 0.07, MAT.bright, 6, 0.02);
     });
-    block(out, [0, h * 0.46, 0], [4.34, h * 0.92, 4.34], MAT.iron, 0.02);
-    drum(out, [0, h * 0.92 + 0.02, 0], 2.02, 0.05, MAT.bright, 64, 0.015);
-    drum(out, [0, h * 0.92 + 0.05, 0], 1.9, 0.05, MAT.iron, 64, 0.015);
+    block(out, [0, h * 0.46, 0], [3.22, h * 0.92, 3.22], MAT.iron, 0.02);
+    drum(out, [0, h * 0.92 + 0.02, 0], 1.52, 0.05, MAT.bright, 64, 0.015);
+    drum(out, [0, h * 0.92 + 0.05, 0], 1.44, 0.05, MAT.iron, 64, 0.015);
   } else if (id === 2) {
     // turned steel: three plates held apart by pins
     around((place, yaw) => {
@@ -158,7 +158,7 @@ function layerShape(id) {
     around((place, yaw) => {
       beam(out, place, yaw, inner + 0.1, outer - 0.06, 0.005, 0.17, MAT.steel, 0.03);
       beam(out, place, yaw, inner, outer, 0.175, h - 0.18, MAT.ceramic, 0.07);
-      for (let k = -9; k <= 9; k++) {
+      for (let k = -6; k <= 7; k++) {
         const long = k % 3 === 0;
         block(out, place(k * 0.24 + 0.14, h + 0.004, inner + 0.07 + (long ? 0.08 : 0.05)), [0.028, 0.016, long ? 0.16 : 0.1], MAT.iron, 0.004, yaw);
       }
@@ -347,7 +347,7 @@ function engraving(THREE) {
     write(text, dark) {
       const g = canvas.getContext('2d');
       g.clearRect(0, 0, 1024, 96);
-      g.font = '700 58px ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace';
+      g.font = '700 ' + (dark ? 76 : 58) + 'px ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       // cut into the metal: a shadowed side and a lit lip
@@ -394,84 +394,87 @@ void main() {
 }`;
 
 // ---------- the pieces ----------
-// They are, at each end, exactly the shared matter of that world: same boxes, same shading.
+// Coming in they are the boxes of stage 6's frames; going out, the blocks of stage 8's city,
+// drawn as stage 8 draws them so that it can take over without anyone seeing.
 const PIECE_VERT = /* glsl */`
 precision highp float;
 attribute vec3 aFrame, aFrameS, aCell, aCellS, aCity, aCityS;
-attribute vec4 aFrameC, aCityC;
-attribute vec3 aInfo;  // layer it gathers into, window seed, when it sets off on arrival
-attribute vec4 aDrop;  // its place on a floor plate (x, z), the level, a small ripple
-attribute vec2 aPlate; // its size on the plate
-uniform float uU, uTime, uResY, uCalm;
-uniform vec3 uRing, uCube, uHome;
+attribute vec4 aFrameC;
+attribute vec3 aInfo;   // layer it gathers into, window seed, when it sets off on arrival
+attribute vec4 aDrop;   // the block of its layer it leaves as (x, y, z), and which layer
+attribute vec3 aPlate;  // the size of that block
+attribute vec3 aCityI;  // the building's seed, whether it is one of the three replicas, when it sets off
+uniform float uU, uTime, uResY, uCalm, uGround;
+uniform vec3 uRing, uCube, uHome, uCarry;
 uniform vec3 uFrom[5], uTo[5];
-uniform float uScaleAt[5];
-varying vec3 vNormal, vWorld, vLocal, vSize;
+uniform float uScaleAt[5], uGone[5];
+varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
-varying float vPx, vSeed, vCity, vSolid, vDim, vRise;
+varying vec2 vUv;
+varying float vPx, vCity, vSolid, vLit, vHalf;
 vec3 yawed(vec3 v, float a) { return vec3(cos(a) * v.x + sin(a) * v.z, v.y, cos(a) * v.z - sin(a) * v.x); }
-vec3 metalOf(int l) { return l == 0 ? vec3(0.06, 0.04, 0.045) : l == 1 ? vec3(0.17, 0.15, 0.155) : l == 2 ? vec3(0.17, 0.09, 0.032) : l == 3 ? vec3(0.2, 0.008, 0.012) : vec3(0.36, 0.31, 0.27); }
+vec3 metalOf(int l) { return l == 0 ? vec3(0.09, 0.06, 0.065) : l == 1 ? vec3(0.2, 0.18, 0.185) : l == 2 ? vec3(0.22, 0.115, 0.04) : l == 3 ? vec3(0.26, 0.012, 0.018) : vec3(0.4, 0.34, 0.3); }
 void main() {
   vec3 p, s;
-  vec4 c;
+  vec4 c = vec4(0.0);
   float yaw = 0.0;
   vCity = 0.0;
   vSolid = 0.0;
-  vDim = 1.0;
-  vRise = 0.0;
+  vLit = 0.0;
   if (uU < ${(LEAVE - 1).toFixed(2)}) {
     int l = int(aInfo.x);
     // the frames, turning as the shared matter does, each closes in as one square
     vec3 r = aFrame - uRing;
     float a = uTime * 0.035 * (mod(floor(r.y * 1.1), 2.0) < 0.5 ? 1.0 : -1.0);
-    vec3 was = uRing + vec3(cos(a) * r.x - sin(a) * r.z, r.y, sin(a) * r.x + cos(a) * r.z);
-    float k = clamp((uU - 1.3 - aInfo.z) / 1.05, 0.0, 1.0);
+    vec3 was = uCarry + uRing + vec3(cos(a) * r.x - sin(a) * r.z, r.y, sin(a) * r.x + cos(a) * r.z);
+    float k = clamp((uU - ${GATHER[0].toFixed(2)} - aInfo.z) / 1.05, 0.0, 1.0);
     float e = k * k * (3.0 - 2.0 * k);
+    // first they thicken and close up: plates, not strings of beads
+    float shut = smoothstep(${TAKE.toFixed(2)}, ${(TAKE + 0.7).toFixed(2)}, uU);
+    vec3 solid = aFrameS;
+    solid.y = mix(solid.y, 0.34, shut * step(0.001, solid.y));
+    solid.xz += 0.03 * shut * step(0.001, solid.xz);
     vec3 cell = uTo[l] + aCell * uScaleAt[l];
     p = mix(was, cell, e);
     // wide of the packet on the way
     vec2 out_ = p.xz - uCube.xz;
     p.xz += out_ / max(length(out_), 0.001) * max(3.4 - length(out_), 0.0) * sin(e * 3.14159265);
-    s = mix(aFrameS, aCellS * uScaleAt[l], smoothstep(0.25, 1.0, e));
-    c = mix(aFrameC, vec4(metalOf(l), 0.0), smoothstep(0.1, 0.8, e));
+    s = mix(solid, aCellS * uScaleAt[l], smoothstep(0.25, 1.0, e));
+    c = mix(aFrameC, vec4(metalOf(l), 0.0), max(smoothstep(0.1, 0.8, e), shut * 0.45));
     yaw = -a * (1.0 - e);
-    vSolid = smoothstep(0.5, 1.0, e);
+    vSolid = max(shut, smoothstep(0.5, 1.0, e));
+    // lit as plates of metal, face and all, not only along their edges
+    c.rgb *= 1.0 + 0.9 * shut * (1.0 - e);
   } else {
-    // floor plates: each level leaves its layer whole and is slapped flat on the ground,
-    // opening into streets; then the floors shoot up, street after street, into towers
-    int level = int(aDrop.z);
-    int l = int(min(floor(aDrop.z / 2.0), 4.0));
-    float go = ${LEAVE.toFixed(2)} + aDrop.z * 0.12;
-    float land = go + 1.35;
-    float k = clamp((uU - go) / (land - go), 0.0, 1.0);
-    vec3 from = uFrom[l] + vec3(aDrop.x, 0.25 + 0.3 * mod(aDrop.z, 2.0), aDrop.y);
-    float ground = -11.0 + uRing.y + aDrop.z * 0.012;
-    vec3 flat_ = vec3(aCity.x, ground, aCity.z);
-    float e = smoothstep(0.06, 1.0, k);
-    p = mix(from, flat_, e);
-    p.y = mix(from.y - 0.5 * smoothstep(0.0, 0.1, k), ground, e * e);
-    float open_ = smoothstep(0.1, 0.8, k);
-    s = mix(vec3(aPlate.x, 0.14, aPlate.y), vec3(aCityS.x, min(aCityS.y, 0.05), aCityS.z), open_);
-    s *= step(0.001, uU - go);
-    // the rise: the nearer streets first
-    float start = 14.1 + aDrop.w * 1.85;
-    float r = clamp((uU - start + 0.4 * uCalm) / mix(0.85, 1.5, uCalm), 0.0, 1.0);
+    // each layer comes apart into thick blocks that fly to their building, and the building
+    // grows out of them while others are still on their way
+    int l = int(aDrop.w);
+    float go = aCityI.z;
+    float k = clamp((uU - go) / mix(1.2, 1.7, uCalm), 0.0, 1.0);
+    float e = k * k * (3.0 - 2.0 * k);
+    float r = clamp((uU - go - mix(0.8, 1.2, uCalm)) / mix(0.9, 1.2, uCalm), 0.0, 1.0);
     float up = r * r * (3.0 - 2.0 * r);
-    p.y = mix(p.y, aCity.y, up + 0.14 * (1.0 - uCalm) * sin(r * 3.14159265) * r);
-    s.y = mix(s.y, aCityS.y, up);
+    vec3 from = uFrom[l] + aDrop.xyz;
+    float floor_ = uGround;
+    float low = mix(floor_, aCity.y - aCityS.y * 0.5, up);
+    float high = mix(floor_ + 0.5, aCity.y + aCityS.y * 0.5, up);
+    p = mix(from, vec3(aCity.x, floor_ + 0.25, aCity.z), e);
+    p.y += sin(3.14159265 * e) * mix(5.0, 1.5, uCalm);
+    s = mix(aPlate, vec3(aCityS.x, 0.5, aCityS.z), e);
+    if (r > 0.0) { p.y = (low + high) * 0.5; s.y = high - low; }
+    // wide of the packet on the way
     vec3 d = p - uHome;
     float near = length(d);
     p += d / max(near, 0.001) * max(3.4 - near, 0.0) * sin(k * 3.14159265);
-    // a plate takes the material of its layer and cools to concrete where it lands
-    c = mix(vec4(metalOf(l) * (l == 4 ? 0.34 : 0.65), 0.0), aCityC, 0.55 * smoothstep(0.5, 1.0, k) + 0.45 * up);
-    vRise = max(sin(r * 3.14159265), 0.4 * k * (1.0 - up)) * step(0.001, uU - go) * (1.0 - 0.75 * uCalm);
-    // with less movement the windows stay low until the shot has come to rest
-    vCity = smoothstep(0.75, 1.0, r) * (1.0 - 0.6 * uCalm * (1.0 - smoothstep(16.7, 17.6, uU)));
-    vSolid = 1.0 - smoothstep(0.0, 1.0, r);
-    // a piece about to fill the lens steps back
-    float mid_ = sin(k * 3.14159265);
-    vDim = mix(1.0, smoothstep(3.0, 13.0, distance(p, cameraPosition)), mid_);
-    s *= mix(1.0, smoothstep(1.5, 7.0, distance(p, cameraPosition)), mid_);
+    vCity = smoothstep(0.55, 1.0, k);
+    vLit = up;
+    s -= 0.03 * vCity;
+    s *= step(0.001, aCityS.x) * step(uGone[l], uU);
+    // a block takes the colour of its layer and cools to concrete as it lands
+    c = vec4(metalOf(l), 0.0);
+    vSolid = 1.0;
+    // a block about to fill the lens steps back
+    s *= mix(1.0, smoothstep(1.5, 7.0, distance(p, cameraPosition)), sin(k * 3.14159265));
   }
   vPx = 100.0;
   if (s.x > 0.0) {
@@ -490,18 +493,83 @@ void main() {
   vLocal = position;
   vSize = s;
   vColor = c;
-  vSeed = aInfo.y;
+  vCityI = aCityI;
+  // stage 8 measures its windows along the face and up from the street
+  vec3 axis = abs(normal.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  float across = dot(position * aCityS, axis);
+  vHalf = 0.5 * dot(aCityS, axis);
+  vUv = abs(normal.y) > 0.5 ? position.xz * aCityS.xz : vec2(across, world.y - uGround);
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const PIECE_FRAG = /* glsl */`
 precision highp float;
 ${COMMON}
-uniform float uDensity;
-uniform vec3 uKey, uRim, uFog;
-varying vec3 vNormal, vWorld, vLocal, vSize;
+uniform float uDensity, uClock, uGround;
+uniform vec3 uKey, uRim, uFog, uPacket;
+varying vec3 vNormal, vWorld, vLocal, vSize, vCityI;
 varying vec4 vColor;
-varying float vPx, vSeed, vCity, vSolid, vDim, vRise;
+varying vec2 vUv;
+varying float vPx, vCity, vSolid, vLit, vHalf;
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float noise(vec2 p) {
+  vec2 i = floor(p), k = fract(p);
+  k = k * k * (3.0 - 2.0 * k);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), k.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), k.x), k.y);
+}
+// the facade, as scenes/08-city.art.js paints it before anything goes wrong there
+vec3 facade(vec3 n, vec3 V, vec2 grid, vec2 fw, float arris, float af) {
+  float seed = vCityI.x, tower = vCityI.y;
+  float diff = max(dot(n, normalize(vec3(-0.55, 0.62, 0.56))), 0.0);
+  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
+  vec3 R = reflect(-V, n);
+  vec3 sky = mix(vec3(0.030, 0.045, 0.095), vec3(0.004, 0.010, 0.030), smoothstep(0.0, 0.6, R.y));
+  vec3 col;
+  if (abs(vLocal.y) > 0.497 && abs(n.y) > 0.5) {
+    vec2 edge = vSize.xz * 0.5 - abs(vUv);
+    float rim = 1.0 - smoothstep(0.08, 0.08 + max(fw.x * 0.5, 0.02), min(edge.x, edge.y));
+    col = vec3(0.0042, 0.0062, 0.0125) * (0.6 + 0.8 * noise(vUv * 2.3 + seed * 20.0)) * (0.5 + diff);
+    col += vec3(0.022, 0.035, 0.070) * rim;
+  } else {
+    vec2 cell = floor(grid);
+    vec2 in_ = fract(grid);
+    float far = smoothstep(0.15, 0.52, max(fw.x, fw.y));
+    vec2 soft = max(fw, vec2(0.03));
+    float margin = smoothstep(0.16, 0.16 + fw.x * 0.5, vHalf - abs(vUv.x));
+    float win = smoothstep(0.1 - soft.x, 0.1 + soft.x, in_.x) * (1.0 - smoothstep(0.9 - soft.x, 0.9 + soft.x, in_.x))
+      * smoothstep(0.2 - soft.y, 0.2 + soft.y, in_.y) * (1.0 - smoothstep(0.78 - soft.y, 0.78 + soft.y, in_.y));
+    win = mix(win, 0.46, far) * margin;
+    float face = floor(vLocal.x * 1.9) + 3.0 * floor(vLocal.z * 1.9);
+    float s = seed * 317.0;
+    float floorUse = hash(vec2(cell.y, s));
+    float run = hash(vec2(floor((cell.x + floorUse * 7.0) / 3.0) + face * 5.0, cell.y * 7.0 + s));
+    float one = hash(cell + vec2(s + face * 13.0, 3.0));
+    float use = mix(0.16, 0.62, smoothstep(0.35, 0.95, floorUse)) + tower * 0.18;
+    float lit = step(run, use) * step(one, 0.86);
+    if (one > 0.93) lit = smoothstep(0.35, 0.65, noise(vec2(uClock * 0.16 + one * 90.0, run * 40.0)));
+    lit = mix(lit, use * 0.86, far);
+    float warm = hash(vec2(s, 9.0));
+    vec3 light = warm > 0.74 ? vec3(0.55, 0.76, 1.0) : mix(vec3(1.0, 0.55, 0.20), vec3(1.0, 0.76, 0.46), fract(warm * 5.0));
+    if (tower > 0.5) light = vec3(0.50, 0.86, 1.0);
+    light *= 0.30 + 0.62 * mix(hash(vec2(run * 91.0, cell.y)), 0.5, far) + tower * 0.2;
+    light *= 0.55 + 0.75 * mix(smoothstep(0.25, 0.75, in_.y), 0.55, far);
+    vec3 glass = vec3(0.0016, 0.0028, 0.0065) + sky * fres * 1.25;
+    vec3 wall = vec3(0.0065, 0.0095, 0.0180) * (0.35 + 1.6 * diff) + vec3(0.002, 0.003, 0.006);
+    wall *= 0.8 + 0.4 * noise(vUv * vec2(0.7, 0.35) + seed * 30.0);
+    wall *= 1.0 - 0.35 * (1.0 - smoothstep(0.02, 0.09, in_.y)) * (1.0 - far);
+    col = mix(wall, glass, win);
+    col += light * lit * win * vLit;
+    col += vec3(1.0, 0.42, 0.10) * exp(-max(vUv.y, 0.0) / 1.5) * (0.045 - 0.03 * win);
+  }
+  col += vec3(0.016, 0.028, 0.062) * (1.0 - smoothstep(0.0, af, arris)) * (0.35 + diff);
+  vec3 toCube = uPacket - vWorld;
+  col += vec3(0.05, 0.55, 0.85) / (1.0 + dot(toCube, toCube) * 0.09) * (0.022 + 0.05 * max(dot(n, normalize(toCube)), 0.0));
+  // the city's haze
+  float d = length(cameraPosition - vWorld);
+  float low = exp(-max(vWorld.y - uGround, 0.0) / 5.0);
+  col += vec3(0.010, 0.008, 0.012) * low * smoothstep(15.0, 90.0, d);
+  return mix(col, vec3(0.0030, 0.0075, 0.022) * (1.0 + low * 0.5), 1.0 - exp(-pow(d / 175.0, 1.7)));
+}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 view = cameraPosition - vWorld;
@@ -509,7 +577,10 @@ void main() {
   vec3 v = view / dist;
   vec3 d = (0.5 - abs(vLocal)) * vSize;
   float mid = d.x + d.y + d.z - min(d.x, min(d.y, d.z)) - max(d.x, max(d.y, d.z));
+  // (derivatives are all taken here, outside any branch)
   float w = max(0.012, fwidth(mid) * 1.3);
+  vec2 grid = vec2(vUv.x / 0.5 + 0.5, vUv.y / 0.6);
+  vec2 fw = fwidth(grid);
   float edge = 1.0 - smoothstep(0.0, w, mid);
   edge *= mix(0.3, 1.0, smoothstep(3.0, 9.0, vPx));
   float diff = max(dot(n, normalize(vec3(-0.4, 0.8, 0.45))), 0.0);
@@ -520,19 +591,11 @@ void main() {
   col += (base * 1.6 + uRim * 0.035) * edge * (0.35 + 0.65 * diff);
   col += base * vColor.a * (1.0 + edge);
   // on the way they are solid lumps with a lit side, not outlines
-  vec3 heavy = base * (0.35 + diff * 0.9) + studio(reflect(-v, n), 0.45) * (0.045 + base * 0.5) + base * edge * 0.6;
-  col = mix(col, heavy * 0.7, vSolid) * vDim;
-  // a floor on its way up carries the last of the red along its arrises
-  col += vec3(0.75, 0.16, 0.07) * edge * vRise * 0.8;
-  // lit windows, once a floor is in place
-  vec2 g = vec2(dot(vLocal.xz * vSize.xz, vec2(abs(n.z), abs(n.x))), vLocal.y * vSize.y);
-  vec2 cell = floor(g * vec2(5.0, 6.0) + 0.5);
-  vec2 f = abs(fract(g * vec2(5.0, 6.0) + 0.5) - 0.5);
-  float h = fract(sin(dot(cell + floor(vWorld.xz * 0.6), vec2(12.9898, 78.233)) + vSeed * 17.0) * 43758.5453);
-  float lit = step(0.72, h) * step(f.x, 0.26) * step(f.y, 0.22) * step(abs(n.y), 0.5);
-  col += mix(vec3(1.0, 0.55, 0.18), vec3(0.2, 0.75, 1.0), step(0.91, h)) * lit * 1.5 * vCity;
-  float fog = 1.0 - exp(-pow(dist * uDensity, 1.6));
-  gl_FragColor = vec4(mix(col, uFog, fog), 1.0);
+  vec3 heavy = base * (0.35 + diff * 0.9) + studio(reflect(-v, n), 0.45) * (0.045 + base * 0.5) + base * edge * 0.3;
+  col = mix(col, heavy * 0.85, vSolid);
+  col = mix(col, uFog, 1.0 - exp(-pow(dist * uDensity, 1.6)));
+  if (vCity > 0.0) col = mix(col, facade(n, v, grid, fw, mid, w), vCity);
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
 export function createArt(THREE, { pieces }) {
@@ -563,15 +626,15 @@ export function createArt(THREE, { pieces }) {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 0.347),
       new THREE.MeshBasicMaterial({ map: text.texture, transparent: true, depthWrite: false }));
     if (layer.id === 5) {
-      // on the lid it is read from above, along the front of the bezel
+      // on the lid it is read from above, along the front of the bezel, as wide as it goes
       plate.rotation.x = -Math.PI / 2;
-      plate.scale.setScalar(0.74);
+      plate.scale.set(1.2, 1.9, 1);
       plate.position.set(0, h + 0.012, (layer.inner + layer.outer) / 2 + 0.08);
     } else {
       // on the front face, at the height that has room for it
       plate.position.set(0, [0, 0.6, h - 0.11, 0.4, 0.47][layer.id], layer.outer + [0, 0.0, 0.012, 0.012, 0.012][layer.id]);
       plate.position.z += layer.id === 1 ? -0.155 : 0;
-      plate.scale.setScalar([0, 1, 0.62, 0.95, 0.9][layer.id]);
+      plate.scale.setScalar([0, 1, 0.62, 0.95, 0.9][layer.id] * Math.min(1, layer.outer * 2 / 3.9));
     }
     node.add(plate);
     return { node, body, latch, plate, text };
@@ -583,7 +646,17 @@ export function createArt(THREE, { pieces }) {
   const wheels = [rim, balance].map((shape, i) => {
     const mesh = new THREE.Mesh(geometryOf(shape), solid(0.2));
     mesh.position.y = seat + i * 0.02;
+    mesh.scale.set(0.76, 1, 0.76); // inside the shaft, which the packet leaves it room in
     layers[0].node.add(mesh);
+    return mesh;
+  });
+
+  const bars = [-1, 1].map(() => {
+    const out = { pos: [], nor: [], mat: [] };
+    block(out, [0, 0, 0], [0.3, 0.3, 9.4], MAT.bright, 0.07);
+    for (const z of [-4.55, 4.55]) block(out, [0, 0, z], [0.5, 0.5, 0.4], MAT.lacquer, 0.1);
+    const mesh = new THREE.Mesh(geometryOf(out), solid(0.3));
+    mesh.visible = false;
     return mesh;
   });
 
@@ -598,7 +671,7 @@ export function createArt(THREE, { pieces }) {
   geo.index = box.index;
   geo.setAttribute('position', box.getAttribute('position'));
   geo.setAttribute('normal', box.getAttribute('normal'));
-  for (const [name, width] of [['aFrame', 3], ['aFrameS', 3], ['aFrameC', 4], ['aCell', 3], ['aCellS', 3], ['aCity', 3], ['aCityS', 3], ['aCityC', 4], ['aInfo', 3], ['aDrop', 4], ['aPlate', 2]]) {
+  for (const [name, width] of [['aFrame', 3], ['aFrameS', 3], ['aFrameC', 4], ['aCell', 3], ['aCellS', 3], ['aCity', 3], ['aCityS', 3], ['aInfo', 3], ['aDrop', 4], ['aPlate', 3], ['aCityI', 3]]) {
     geo.setAttribute(name, new THREE.InstancedBufferAttribute(pieces[name], width));
   }
   geo.instanceCount = pieces.count;
@@ -606,14 +679,15 @@ export function createArt(THREE, { pieces }) {
   const matter = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: PIECE_VERT, fragmentShader: PIECE_FRAG,
     uniforms: {
       uU: { value: 0 }, uTime: { value: 0 }, uResY: { value: 800 }, uCalm: { value: 0 }, uRing: { value: new THREE.Vector3() }, uCube: { value: new THREE.Vector3() }, uHome: { value: new THREE.Vector3() },
-      uFrom: { value: vec3s(5) }, uTo: { value: vec3s(5) }, uScaleAt: { value: [1, 1, 1, 1, 1] },
+      uFrom: { value: vec3s(5) }, uTo: { value: vec3s(5) }, uScaleAt: { value: [1, 1, 1, 1, 1] }, uGone: { value: [0, 0, 0, 0, 0] },
+      uCarry: { value: new THREE.Vector3() }, uGround: { value: 0 }, uClock: { value: 0 }, uPacket: { value: new THREE.Vector3() },
       uDensity: { value: 0.012 }, uKey: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     } }));
   matter.frustumCulled = false;
 
   let lang = null;
   return {
-    layers, wheels, bench, matter,
+    layers, wheels, bars, bench, matter,
     write(next, names) {
       if (next === lang) return;
       lang = next;

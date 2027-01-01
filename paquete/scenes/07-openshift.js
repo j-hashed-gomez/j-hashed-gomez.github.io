@@ -7,9 +7,12 @@ import { makeForm, MATTER } from '../core/form.js';
 import { shotAt, pointAt, stageCoord, ANCHORS } from '../core/path.js';
 import { clamp, lerp, smooth, rng } from '../core/math.js';
 import {
-  LAYERS, IMAGE_DIGEST, TAKE, SOLID, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE,
-  schedule, picksOf, landings, runsAt, free, needAt, pose, station, failure,
+  LAYERS, IMAGE_DIGEST, TAKE, SOLID, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE, SWAP,
+  schedule, picksOf, held, landings, runsAt, free, needAt, pose, station, failure,
 } from './07-openshift.plan.js';
+import { buildings, blocks, trio, GROUND, FLOOR } from './08-city.layout.js';
+import { OUT, IN, STAGES } from '../core/timeline.js';
+import { CARRY } from './06-monolith.layout.js';
 import { WORLDS, LOOKS } from './worlds.js';
 import { createArt } from './07-openshift.art.js';
 import { createSound } from './07-openshift.sound.js';
@@ -53,28 +56,31 @@ function cellsOf(layer, n) {
   return out;
 }
 
-// Each piece: the box it is when stage 6 hands it over, its place inside a layer, and the
-// floor of the city it ends up as. Instance k is box k of the next world, so that its
-// windows are the ones the shared matter will light there.
-export function buildPieces(ctx) {
+// The buildings of stage 8, as its own matter('in') raises them: the three replicas floor by
+// floor and every block of the rest. Relative to its anchor. (Stage 8 owns the city; these
+// are its numbers, from its own layout.)
+export function cityTargets(portrait) {
+  const list = buildings();
+  const floors = trio(portrait).flatMap((t) => Array.from({ length: t.floors }, (_, i) =>
+    ({ x: t.x, y: GROUND + (i + 0.5) * FLOOR, z: t.z, w: t.w, h: FLOOR - 0.04, d: t.d, seed: 0.31 + t.id * 0.002, tower: 1 })));
+  return [...floors, ...blocks(list).map((b) => ({ x: b.x, y: b.y, z: b.z, w: b.w, h: b.h, d: b.d, seed: list[b.b].seed, tower: 0 }))];
+}
+
+const SPREAD = 1.5; // seconds between the first block leaving and the last
+const FIRST = LEAVE + 0.15;
+// the top layer comes apart first
+export const GONE = [4, 3, 2, 1, 0].map((n) => FIRST + (n / 5) * SPREAD);
+
+// Each piece: the box it is when stage 6 hands it over and its place inside a layer; and,
+// leaving, the block of a layer it sets off as and the building it ends up as.
+export function buildPieces(ctx, portrait = false) {
   const frames = makeForm(ctx.anchor, WORLDS.layers.motion, 100 + ctx.index);
   WORLDS.layers.build(frames, ctx);
   frames.finish();
-  const city = makeForm(ANCHORS[ctx.index + 1], WORLDS.city.motion, 100 + ctx.index + 1);
-  WORLDS.city.build(city, ctx);
-  city.finish();
 
   const attr = (w) => new Float32Array(MATTER * w);
-  const out = { count: MATTER, aFrame: attr(3), aFrameS: attr(3), aFrameC: attr(4), aCell: attr(3), aCellS: attr(3), aCity: attr(3), aCityS: attr(3), aCityC: attr(4),
-    aInfo: attr(3), aDrop: attr(4), aPlate: attr(2) };
-  const origin = ANCHORS[ctx.index + 1];
-  const built = (k) => city.scale[k * 3] > 0;
-  // which floor of its column a box of the city is (the beacons count as one more)
-  const level = (k) => {
-    if (city.scale[k * 3] < 0.1) return 9;
-    const storey = city.scale[k * 3 + 1] + 0.015;
-    return clamp(Math.round((city.pos[k * 3 + 1] - origin[1] + 7) / storey - 0.5), 0, 8);
-  };
+  const out = { count: MATTER, aFrame: attr(3), aFrameS: attr(3), aFrameC: attr(4), aCell: attr(3), aCellS: attr(3), aCity: attr(3), aCityS: attr(3),
+    aInfo: attr(3), aDrop: attr(4), aPlate: attr(3), aCityI: attr(3) };
 
   // the frames' boxes, lowest frame first, round each frame in order
   const mine = [];
@@ -88,52 +94,36 @@ export function buildPieces(ctx) {
   mine.sort((a, b) => a.layer - b.layer || a.turn - b.turn || a.i - b.i);
   const cells = LAYERS.map((layer, l) => cellsOf(layer, mine.filter((m) => m.layer === l).length)
     .sort((a, b) => Math.atan2(a.p[0], a.p[2]) - Math.atan2(b.p[0], b.p[2])));
-  // the lowest floors come from the lowest layers
-  const order = Array.from({ length: MATTER }, (_, k) => k).sort((a, b) => (built(b) - built(a)) || (built(a) ? level(a) - level(b) : 0) || a - b);
-
-  const seeds = rng(424242); // core/matter.js seeds its boxes with this
-  const window_ = attr(1);
-  for (let i = 0; i < MATTER * 4; i++) { const v = seeds(); if (i % 4 === 3) window_[(i - 3) / 4] = v; }
-
-  // the footprint of the city, which each floor plate holds in small
-  let wide = 1, mid = 0, deep = 1;
-  let near = Infinity, far = -Infinity;
-  for (let k = 0; k < MATTER; k++) {
-    if (!built(k)) continue;
-    wide = Math.max(wide, Math.abs(city.pos[k * 3] - origin[0]) + city.scale[k * 3] / 2);
-    near = Math.min(near, city.pos[k * 3 + 2]);
-    far = Math.max(far, city.pos[k * 3 + 2]);
-  }
-  mid = (near + far) / 2;
-  deep = (far - near) / 2 + 1.5;
-
-  const r = rng(707);
   const used = LAYERS.map(() => 0);
-  order.forEach((k, n) => {
-    const m = mine[n];
-    const layer = m ? m.layer : 4;
-    if (m) {
-      const cell = cells[layer][used[layer]++];
-      out.aFrame.set(frames.pos.subarray(m.i * 3, m.i * 3 + 3), k * 3);
-      out.aFrameS.set(frames.scale.subarray(m.i * 3, m.i * 3 + 3), k * 3);
-      out.aFrameC.set(frames.color.subarray(m.i * 4, m.i * 4 + 4), k * 4);
-      out.aCell.set(cell.p, k * 3);
-      out.aCellS.set(cell.s, k * 3);
-    }
-    out.aCity.set(city.pos.subarray(k * 3, k * 3 + 3), k * 3);
-    out.aCityS.set(city.scale.subarray(k * 3, k * 3 + 3), k * 3);
-    out.aCityC.set(city.color.subarray(k * 4, k * 4 + 4), k * 4);
+  mine.forEach((m, k) => {
+    const cell = cells[m.layer][used[m.layer]++];
+    out.aFrame.set(frames.pos.subarray(m.i * 3, m.i * 3 + 3), k * 3);
+    out.aFrameS.set(frames.scale.subarray(m.i * 3, m.i * 3 + 3), k * 3);
+    out.aFrameC.set(frames.color.subarray(m.i * 4, m.i * 4 + 4), k * 4);
+    out.aCell.set(cell.p, k * 3);
+    out.aCellS.set(cell.s, k * 3);
     // the frames go one after another, and each is swept round
-    out.aInfo.set([layer, window_[k], m ? m.frame * 0.07 + ((m.turn / Math.PI + 1) / 2) * 0.05 : 0], k * 3);
-    if (built(k)) {
-      const floor = level(k);
-      const half = LAYERS[Math.min(4, Math.floor(floor / 2))].outer;
-      const x = (city.pos[k * 3] - origin[0]) / wide, z = (city.pos[k * 3 + 2] - mid) / deep;
-      out.aDrop.set([x * half, z * half, floor, clamp(Math.hypot(x, z) / 1.4) * 0.8 + r() * 0.2], k * 4);
-      out.aPlate.set(floor < 9 ? [(half * 2) / 17 - 0.02, (half * 2) / 16 - 0.02] : [0.05, 0.05], k * 2);
-    } else {
-      out.aDrop.set([0, 0, 0, 0], k * 4);
-    }
+    out.aInfo.set([m.layer, 0, m.frame * 0.07 + ((m.turn / Math.PI + 1) / 2) * 0.05], k * 3);
+  });
+
+  // leaving: the nearest buildings first, so that some are rising while others are landing
+  const next = ANCHORS[ctx.index + 1];
+  const targets = cityTargets(portrait)
+    .map((t) => ({ ...t, far: Math.hypot(next[0] + t.x - ctx.anchor[0], next[2] + t.z - ctx.anchor[2]) }))
+    .sort((a, b) => a.far - b.far || a.y - b.y);
+  // a few dozen thick blocks to a layer; several set off as one and part on the way
+  const chunks = LAYERS.map((layer) => cellsOf(layer, 40));
+  const r = rng(707);
+  const taken = LAYERS.map(() => 0);
+  targets.forEach((t, k) => {
+    const share = Math.floor((k / targets.length) * 5);
+    const l = 4 - share;
+    const chunk = chunks[l][taken[l]++ % chunks[l].length];
+    out.aCity.set([next[0] + t.x, next[1] + t.y, next[2] + t.z], k * 3);
+    out.aCityS.set([t.w, t.h, t.d], k * 3);
+    out.aCityI.set([t.seed, t.tower, Math.max(GONE[l], FIRST + (k / targets.length) * SPREAD + r() * 0.08)], k * 3);
+    out.aDrop.set([...chunk.p, l], k * 4);
+    out.aPlate.set(chunk.s, k * 3);
   });
   return out;
 }
@@ -148,7 +138,8 @@ export default function createScene(ctx) {
   let dom = null;
   let plan = schedule();
   let lastU = -9;
-  let lastValue = null;
+  let lastHeld = '';
+  let wantsFocus = false;
   let lastCamera = null;
   let shown = { lang: 'en', on: false };
 
@@ -161,7 +152,7 @@ export default function createScene(ctx) {
   const a = new THREE.Color();
   const b = new THREE.Color();
 
-  const chosen = (id) => Number(`${lastValue ?? ''}${id}`);
+  const chosen = (id) => Number(`${lastHeld}${id}`);
 
   // ---------- the words and the five buttons ----------
   function buildDom() {
@@ -169,23 +160,34 @@ export default function createScene(ctx) {
     const root = document.createElement('div');
     root.id = 'ship7';
     root.innerHTML = '<style>'
-      + '#ship7{position:fixed;inset:0;pointer-events:none;font:600 12px/1.25 var(--mono,monospace);color:#ffece2}'
-      + '#ship7 button{position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;'
-      + 'min-width:118px;min-height:44px;padding:5px 10px;border:1px solid rgba(255,190,170,.35);border-radius:3px;background:rgba(14,4,6,.82);color:inherit;font:inherit;cursor:pointer}'
-      + '#ship7 button:hover,#ship7 button:focus-visible{border-color:#ffd9c8;background:rgba(70,10,14,.9);outline:2px solid #ffd9c8;outline-offset:2px}'
+      + '#ship7{position:fixed;inset:0;z-index:2;pointer-events:none;font:600 12px/1.25 var(--mono,monospace);color:#ffece2}'
+      + '#ship7 button{position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;'
+      + 'margin:0;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer}'
+      + '#ship7 .tag{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:40px;padding:3px 8px;'
+      + 'border:1px solid rgba(255,190,170,.35);border-radius:3px;background:rgba(14,4,6,.82);white-space:nowrap}'
+      + '#ship7 button:hover,#ship7 button:focus-visible{outline:2px solid #ffd9c8;outline-offset:2px}'
+      + '#ship7 button:hover .tag,#ship7 button:focus-visible .tag{border-color:#ffd9c8;background:rgba(70,10,14,.9)}'
       + '#ship7 code{font:500 11px var(--mono,monospace);color:#d9a9a0}'
-      + '#ship7 p{position:absolute;left:50%;top:calc(var(--head,64px) + 4px);translate:-50% 0;margin:0;width:max-content;max-width:calc(100vw - 20px);'
-      + 'text-align:center;padding:6px 12px;border-left:3px solid #ff3b30;background:rgba(14,3,5,.88);font-size:12.5px;overflow-wrap:anywhere}'
-      + '@media (min-aspect-ratio:1/1){#ship7 p{left:14px;translate:none;max-width:38vw;text-align:left}}'
-      + '#ship7 p b{display:block;color:#ff8a7a}#ship7 p.ok{border-color:#ffd9b0}#ship7 p.ok b{color:#ffe2c4}'
-      + '@media (max-height:520px){#ship7 button{min-height:36px;min-width:104px;padding:2px 8px;font-size:11px}#ship7 p{font-size:11px;padding:3px 10px}}'
+      + '#ship7 p{position:absolute;left:0;top:0;margin:0;width:max-content;max-width:min(360px,calc(100vw - 20px));'
+      + 'text-align:left;padding:6px 12px;border-left:3px solid #ff3b30;background:rgba(14,3,5,.9);font-size:12.5px;overflow-wrap:anywhere}'
+      + '#ship7 p b{display:block;color:#ff8a7a}#ship7 p.ok{border-color:#ffd9b0}#ship7 p.ok b{color:#ffe2c4;font-size:15px}'
+      + '#ship7 p.ok span{display:block;font-size:17px;margin-top:2px;color:#fff4ea}'
+      + '@media (max-width:520px){#ship7 .tag{min-height:34px;padding:2px 4px;font-size:10px}#ship7 code{font-size:9px}#ship7 p.ok span{font-size:13px}}'
+      + '@media (max-height:520px){#ship7 .tag{min-height:30px;padding:1px 6px;font-size:10.5px}#ship7 code{font-size:9.5px}#ship7 p{font-size:11px;padding:3px 10px}#ship7 p.ok span{font-size:13px}}'
+      + '@media (max-height:420px){#ship7 button .tag{flex-direction:row;gap:7px;min-height:24px;padding:3px 6px}}'
       + '</style>';
     const buttons = LAYERS.map((layer) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.style.visibility = 'hidden';
-      button.append(document.createElement('span'), document.createElement('code'));
-      button.addEventListener('click', () => ctx.act?.(chosen(layer.id)));
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.append(document.createElement('span'), document.createElement('code'));
+      button.append(tag);
+      button.addEventListener('click', () => {
+        wantsFocus = document.activeElement === button;
+        ctx.act?.(chosen(layer.id));
+      });
       root.append(button);
       return button;
     });
@@ -194,7 +196,7 @@ export default function createScene(ctx) {
     status.style.visibility = 'hidden';
     status.append(document.createElement('b'), document.createElement('span'));
     root.append(status);
-    document.body.append(root);
+    document.body.prepend(root);
     dom = { root, buttons, status };
   }
 
@@ -205,6 +207,12 @@ export default function createScene(ctx) {
   };
   const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
+  // Where a point of the scene is on the screen, in CSS pixels.
+  function onScreen(x, y, z) {
+    point.set(anchor[0] + x, anchor[1] + y, anchor[2] + z).project(lastCamera);
+    return [(point.x * 0.5 + 0.5) * innerWidth, (0.5 - point.y * 0.5) * innerHeight];
+  }
+
   // Placed after the engine has framed the shot, so that the projection is the final one.
   function words() {
     if (!dom) return;
@@ -214,40 +222,82 @@ export default function createScene(ctx) {
     lastCamera?.updateMatrixWorld();
     // no button sits under the hint or on the route
     const hint = document.getElementById('hint');
-    const floor = hint && hint.style.visibility === 'visible' && !hint.classList.contains('high') ? hint.getBoundingClientRect().top - 4 : innerHeight - 64;
+    const said = hint && hint.style.visibility === 'visible' ? hint.getBoundingClientRect() : null;
+    const floor = said && !hint.classList.contains('high') ? said.top - 4 : innerHeight - 64;
+    // while a wrong one is jammed nothing counts, and its error has the room
+    const jammed = plan.some((e) => !e.ok && u >= e.at + FLIGHT * 0.8 && u < e.at + EJECT);
+    const boxes = [];
     LAYERS.forEach((layer, i) => {
       const button = dom.buttons[i];
       const flying = plan.some((e) => e.id === layer.id && u >= e.at && (e.ok || u < e.at + EJECT));
-      const visible = live && !flying && u < LAST;
+      const visible = live && !flying && !jammed && u < LAST;
       show(button, visible ? smooth(CUE_FROM - 0.5, CUE_FROM, u) * (1 - smooth(LAST - 0.3, LAST, u)) : 0);
       if (!visible || !lastCamera) return;
-      const [name, code] = button.children;
+      const tag = button.firstChild;
+      const [name, code] = tag.children;
       const digest = `sha256:${layer.digest.slice(0, 10)}`;
       say(name, layer.name[lang]);
       say(code, digest);
       button.setAttribute('aria-label', TEXT[lang].place(layer.name[lang], digest));
+      // the whole plate as it is seen, so that tapping the drawing picks that one
       const s = station(layer.id, portrait);
-      // under the front face of the layer it names
-      point.set(anchor[0] + s.x, anchor[1] + s.y - 0.12, anchor[2] + s.z + layer.outer * s.scale).project(lastCamera);
-      const w = button.offsetWidth, h = button.offsetHeight;
-      const x = clamp((point.x * 0.5 + 0.5) * innerWidth - w / 2, 4, innerWidth - w - 4);
-      const y = clamp((0.5 - point.y * 0.5) * innerHeight - h * 0.2, 56, floor - h);
-      button.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      const half = layer.outer * s.scale, high = (layer.y1 - layer.y0) * s.scale;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const dx of [-half, half]) for (const dy of [0, high]) for (const dz of [-half, half]) {
+        const [x, y] = onScreen(s.x + dx, s.y + dy, s.z + dz);
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const w = Math.max(x1 - x0, tag.offsetWidth), tall_ = tag.offsetHeight;
+      const x = clamp((x0 + x1) / 2 - w / 2, 4, innerWidth - w - 4);
+      let top = Math.max(56, y0);
+      let bottom = Math.min(floor, y1 + tall_ + 2);
+      if (said && hint.classList.contains('high') && x < said.right && x + w > said.left && top < said.bottom + 4) {
+        top = said.bottom + 4;
+        bottom = Math.max(bottom, top + tall_);
+      }
+      boxes.push({ button, x, w, top: Math.min(top, bottom - tall_), bottom, name: bottom - tall_ });
     });
+    // a plate's target never lies over the name of the one above it
+    for (const own of boxes) {
+      for (const other of boxes) {
+        if (other !== own && other.x < own.x + own.w && other.x + other.w > own.x && other.bottom <= own.bottom - 1) {
+          own.top = Math.max(own.top, Math.min(other.bottom, own.name));
+        }
+      }
+      own.button.style.width = `${own.w.toFixed(1)}px`;
+      own.button.style.height = `${(own.bottom - own.top).toFixed(1)}px`;
+      own.button.style.transform = `translate(${own.x.toFixed(1)}px, ${own.top.toFixed(1)}px)`;
+    }
+    // a used button hides: the keyboard stays among the ones that are left
+    if (wantsFocus && (document.activeElement === document.body || !document.activeElement || document.activeElement.style.visibility === 'hidden')) {
+      const left = dom.buttons.find((b_) => b_.style.visibility === 'visible');
+      if (left) left.focus();
+    }
+    if (u >= LAST) wantsFocus = false;
 
     const failed = plan.find((e) => !e.ok && u >= e.at + FLIGHT * 0.9 && u < e.at + EJECT + 0.5);
     const run = runsAt(plan);
     const [head, body] = dom.status.children;
     dom.status.classList.toggle('ok', !failed);
-    if (on && failed) {
+    const box = (x, y) => {
+      const w = dom.status.offsetWidth, h = dom.status.offsetHeight;
+      dom.status.style.transform = `translate(${clamp(x, 10, innerWidth - w - 10).toFixed(1)}px, ${clamp(y, 60, innerHeight - h - 70).toFixed(1)}px)`;
+    };
+    if (on && failed && lastCamera) {
       const f = failure(failed.id, failed.need);
       say(head, f.state);
       say(body, f.text);
       show(dom.status, smooth(failed.at + FLIGHT * 0.9, failed.at + FLIGHT + 0.15, u) * (1 - smooth(failed.at + EJECT + 0.2, failed.at + EJECT + 0.5, u)));
+      // right by the layer that jammed: just under it, where nothing waits on any screen
+      const seat = LAYERS[failed.need - 1].y0 + 0.75;
+      const [x, y] = onScreen(0, seat, Math.max(4.7, LAYERS[failed.id - 1].outer));
+      box(x - dom.status.offsetWidth / 2, y + 6);
     } else if (on && u > run + 0.4 && u < LEAVE) {
       say(head, TEXT[lang].running);
       say(body, `${TEXT[lang].image} sha256:${IMAGE_DIGEST.slice(0, 20)}`);
       show(dom.status, smooth(run + 0.4, run + 0.8, u) * (1 - smooth(LEAVE - 0.3, LEAVE, u)));
+      const head_ = parseFloat(document.documentElement.style.getPropertyValue('--head')) || 64;
+      box(innerWidth > innerHeight ? 14 : (innerWidth - dom.status.offsetWidth) / 2, head_ + 4);
     } else show(dom.status, 0);
   }
 
@@ -260,7 +310,7 @@ export default function createScene(ctx) {
     // how many are seated, gliding from one count to the next
     const n = marks.reduce((sum, l) => sum + smooth(l.at - 0.35, l.at + 0.7, u), 0);
     const inward = smooth(2.6, 5, n);
-    const top = smooth(run - 5, run - 0.9, u);
+    const top = smooth(run - 4.2, run - 0.9, u);
     let az = lerp(0.24, -0.14, n / 5);
     let el = lerp(0.29, narrow ? 0.7 : 0.62, n / 5);
     let dist = narrow ? lerp(27, 22, inward) : lerp(21.5, 17, inward);
@@ -273,6 +323,9 @@ export default function createScene(ctx) {
     el = lerp(el, narrow ? 1.12 : 1.18, top);
     dist = lerp(dist, narrow ? 25 : 17.8, top);
     ay = lerp(ay, -0.7, top);
+    // it has closed: a breath, and then in, to where the digest can be read
+    const push = smooth(run + 0.35, run + 2.3, u);
+    dist = lerp(dist, narrow ? 20 : 13.8, calm ? push * 0.4 : push);
 
     const home = pointAt(stageCoord(frame.t)).map((v, k) => v - anchor[k]);
     const v = [
@@ -281,19 +334,17 @@ export default function createScene(ctx) {
     ];
     // coming in, hold the shot stage 6 left on, which travels with the frames it is setting
     // down: closing in on them while they still move would make their rows shimmer
-    const settle = smooth(1.0, 3.2, u);
+    const settle = smooth(0.4, 2.4, u);
     if (settle < 1) {
       const from = narrow ? [4, 13, 27] : [8, 11, 21];
       const hold = [...from.map((x, k) => home[k] + x), home[0], home[1] + 0.5, home[2] - 1, narrow ? 54 : 45];
       hold.forEach((x, k) => { v[k] = lerp(x, v[k], settle); });
     }
-    // leaving: with the packet, high enough to see the floors fly ahead and stack
-    const depart = smooth(LEAVE - 0.1, LEAVE + 2.8, u);
+    // leaving: close behind the blocks, looking down the way to where the city is rising
+    const depart = smooth(LEAVE - 0.1, LEAVE + 2.4, u);
     if (depart > 0) {
-      const city = ANCHORS[ctx.index + 1].map((x, k) => x - anchor[k] + [0, -4, -4][k]);
-      const from = narrow ? [12, 9, 37] : [11, 5, 26];
-      const ahead = smooth(LEAVE + 0.4, LEAVE + 3, u);
-      const to = [...from.map((x, k) => home[k] + x), ...city.map((x, k) => lerp(home[k] - [1, 3, 6][k], x, ahead)), narrow ? 54 : 44];
+      const from = narrow ? [7, 10, 25] : [7, 6, 17];
+      const to = [...from.map((x, k) => home[k] + x), home[0] - 4, home[1] - 5, home[2] - 16, narrow ? 56 : 48];
       to.forEach((x, k) => { v[k] = lerp(v[k], x, depart); });
     }
 
@@ -311,11 +362,13 @@ export default function createScene(ctx) {
     // Room for the card is made during the slow turn to the top view, not when it appears:
     // sliding that many fine edges sideways would make them shimmer
     const tan = Math.tan((v[6] * Math.PI) / 360);
-    const card = top * (1 - depart);
+    const card = top * (1 - smooth(LEAVE + 0.8, LEAVE + 2.8, u));
     rig.rotateY(-Math.atan(shot.x * tan * camera.aspect));
     rig.rotateX(Math.atan(shot.y * tan));
     if (narrow) rig.rotateX(-Math.atan(0.16 * card * tan));
     else rig.rotateY(Math.atan((camera.aspect < 1.6 ? 0.3 : 0.2) * card * tan * camera.aspect));
+    // held sideways, the hint is at the top: the waiting layers stand a little lower
+    if (!narrow && typeof innerHeight === 'number' && innerHeight <= 520) rig.rotateX(Math.atan(0.18 * tan * (1 - top)));
     if (!calm) {
       // one that cannot seat stops hard over the gap
       for (const e of plan) {
@@ -337,6 +390,7 @@ export default function createScene(ctx) {
   return {
     look,
     style: 0,
+    covers: true, // stage 6's finished frames are drawn here, from TAKE
     cue: {
       id: 'place', hint: 'place', from: CUE_FROM, auto: Infinity, strict: true, quiet: true,
       // on a screen held sideways the foot is taken by the layers: the hint goes under the header
@@ -347,16 +401,14 @@ export default function createScene(ctx) {
     },
 
     async load() {
-      form = makeForm(ANCHORS[ctx.index + 1], WORLDS.city.motion, 100 + ctx.index + 1);
-      WORLDS.city.build(form, ctx);
-      form.finish();
       const received = makeForm(anchor, WORLDS.layers.motion, 100 + ctx.index);
       WORLDS.layers.build(received, ctx);
       received.finish();
-      form = { in: received, out: form };
-      art = createArt(THREE, { pieces: buildPieces(ctx) });
+      // what stage 8 is told it receives: never drawn, the floors are this scene's own
+      form = { in: received, out: received };
+      art = createArt(THREE, { pieces: buildPieces(ctx, portrait) });
       art.write('en', LAYERS.map((l) => l.name.en));
-      group.add(art.bench, art.matter, ...art.layers.map((l) => l.node));
+      group.add(art.bench, art.matter, ...art.bars, ...art.layers.map((l) => l.node));
       sound = createSound();
       buildDom();
     },
@@ -366,7 +418,7 @@ export default function createScene(ctx) {
     update(frame) {
       const { t, u, calm, camera } = frame;
       const picks = picksOf(frame.decision);
-      lastValue = frame.decision?.value ?? null;
+      lastHeld = held(frame.decision);
       lastU = u;
       lastCamera = camera;
       // once the next stage is on screen the decision is no longer given
@@ -387,10 +439,19 @@ export default function createScene(ctx) {
       for (const l of marks) {
         if (!calm) jolt += bump(u - l.at, 0.45);
       }
-      const nudge = [0, -0.16 * jolt - bob * smooth(run, run + 1, u) * (1 - smooth(LEAVE, LEAVE + 1, u)), 0];
-      const cube = [home[0], home[1] + bob + nudge[1], home[2]];
+      // before the last one closes, the packet goes down into the shaft, so that the image
+      // closes round it; it comes up again as the image comes apart
+      const lock = marks[4].at;
+      const sunk = smooth(lock - 1.1, lock - 0.3, u) * (1 - smooth(LEAVE - 0.1, LEAVE + 0.8, u));
+      // and it stands clear of one that is jammed, to let it be seen
+      const clear_ = plan.reduce((m, e) => (e.ok ? m : Math.max(m, smooth(e.at + 0.2, e.at + FLIGHT, u) * (1 - smooth(e.at + EJECT - 0.4, e.at + EJECT + 0.2, u)))), 0);
+      const rest = [home[0], home[1] + bob - 0.16 * jolt + 1.9 * clear_, home[2]];
+      const down = [anchor[0], anchor[1] - 0.45, anchor[2]];
+      const cube = rest.map((x, i) => lerp(x, down[i] - (i === 1 ? 0.1 * jolt : 0), sunk));
+      const nudge = cube.map((x, i) => x - home[i]);
+      const small = lerp(1, 0.56, sunk);
 
-      const solid = u >= SOLID && u < LEAVE + 1.4;
+      const solid = u >= SOLID && u < LEAVE + 1.8;
       const live = smooth(run + 0.2, run + 1.2, u);
       // the band that says it runs: down the whole image once, then faintly now and then
       const again = u > run + 2.2 && u < LEAVE - 1 ? ((u - run - 2.2) % 1.8) / 1.8 : null;
@@ -403,7 +464,7 @@ export default function createScene(ctx) {
         const layer = LAYERS[i];
         const p = pose(layer.id, u, plan, portrait, calm);
         // it goes when its first floor plate does
-        const go = LEAVE + i * 2 * 0.12 + 0.04;
+        const go = GONE[i] + 0.02;
         // it appears out of the pieces that gathered for it
         const born = smooth(SOLID - 0.05, SOLID + 0.3, u);
         part.node.visible = solid && u < go;
@@ -441,6 +502,23 @@ export default function createScene(ctx) {
       art.wheels[0].rotation.y = -0.17 * (wound - 0.5 * (1 - Math.exp(-2 * wound)));
       art.wheels[1].rotation.y = Math.sin(wound * (calm ? 1.6 : 3.4)) * 0.4 * smooth(0, 0.8, wound);
 
+      // one that has nothing under it: two bars slide in and it comes down on them
+      const stuck = plan.find((e) => !e.ok && u >= e.at && u < e.at + EJECT);
+      const since_ = stuck ? u - stuck.at : 0;
+      const slide = stuck ? smooth(0.2, 0.62, since_) * (1 - smooth(EJECT - 0.35, EJECT - 0.05, since_)) : 0;
+      art.bars.forEach((bar, i) => {
+        bar.visible = slide > 0;
+        if (!bar.visible) return;
+        const held_ = pose(stuck.id, u, plan, portrait, calm);
+        const side = i ? 1 : -1;
+        const x = side * LAYERS[stuck.id - 1].outer * 0.72;
+        const seat = LAYERS[stuck.need - 1].y0 + 0.75;
+        bar.position.set(x, seat + x * Math.sin(held_.tilt) - 0.17, (1 - slide) * side * 11);
+        const U = bar.material.uniforms;
+        U.uJam.value = smooth(FLIGHT * 0.9, FLIGHT + 0.1, since_);
+        U.uCube.value.fromArray(cube);
+      });
+
       const bench = art.bench.material.uniforms;
       bench.uCentre.value.set(anchor[0], 0, anchor[2]);
       bench.uAlpha.value = smooth(1.0, 2.8, u) * (1 - smooth(LEAVE, LEAVE + 1.4, u));
@@ -455,33 +533,44 @@ export default function createScene(ctx) {
       bench.uRingA.value = force;
 
       // the pieces: as they arrive, and again as they leave
-      art.matter.visible = u >= TAKE && (u < SOLID + 0.12 || u >= LEAVE);
+      art.matter.visible = u >= TAKE && u < SWAP && (u < SOLID + 0.12 || u >= LEAVE);
       const M = art.matter.material.uniforms;
       M.uU.value = u;
+      // stage 6 is still setting its frames down: where it has them, these are
+      const set_ = smooth(CARRY[0], CARRY[1], u + STAGES[ctx.index - 1].dur);
+      M.uCarry.value.set(...home.map((x, n) => (x - anchor[n]) * (1 - set_)));
       M.uTime.value = time;
+      M.uClock.value = calm ? 0 : t;
       M.uResY.value = frame.height ?? 800;
       M.uCalm.value = calm ? 1 : 0;
       M.uRing.value.fromArray(anchor);
       M.uCube.value.fromArray(cube);
       M.uHome.value.fromArray(cube);
+      M.uPacket.value.fromArray(cube);
+      M.uGround.value = ANCHORS[ctx.index + 1][1] + GROUND;
       for (let i = 0; i < 5; i++) {
         const s = station(i + 1, portrait);
         M.uTo.value[i].set(anchor[0] + s.x, anchor[1] + s.y, anchor[2] + s.z);
         M.uFrom.value[i].set(anchor[0], anchor[1] + LAYERS[i].y0, anchor[2]);
         M.uScaleAt.value[i] = s.scale;
+        M.uGone.value[i] = GONE[i];
       }
-      // while leaving, the light and air turn into the city's, as the engine's matter does
-      const k = u > ctx.dur - 3.6 ? smooth(0, 1, (u - (ctx.dur - 3.6)) / 5.2) : 0;
-      const next = LOOKS[ctx.index + 1];
+      // light and air as the engine's own matter has them through both transitions
       const eased = (x) => { const m = clamp(x); return m * m * m * (m * (m * 6 - 15) + 10); };
-      const mix = u > ctx.dur - 3.6 ? eased((u - (ctx.dur - 3.6)) / 5.2) : 0;
-      M.uKey.value.set(`#${look.key}`).lerp(b.set(`#${next.key}`), mix);
-      M.uRim.value.set(`#${look.rim}`).lerp(b.set(`#${next.rim}`), mix);
-      M.uFog.value.set(`#${look.haze}`).lerp(a.set(`#${next.haze}`), mix).multiplyScalar(0.55);
-      M.uDensity.value = lerp(look.density, next.density, mix) * (k < 0 ? 0 : 1);
+      const span = OUT + IN;
+      const [from, to, mix] = u < IN ? [LOOKS[ctx.index - 1], look, eased((u + OUT) / span)]
+        : [look, LOOKS[ctx.index + 1], eased((u - (ctx.dur - OUT)) / span)];
+      M.uKey.value.set(`#${from.key}`).lerp(b.set(`#${to.key}`), mix);
+      M.uRim.value.set(`#${from.rim}`).lerp(b.set(`#${to.rim}`), mix);
+      M.uFog.value.set(`#${from.haze}`).lerp(a.set(`#${to.haze}`), mix).multiplyScalar(0.55);
+      M.uDensity.value = lerp(from.density, to.density, mix);
 
-      const squash = calm ? null : [1 + 0.06 * jolt, 1 - 0.07 * jolt];
-      return { open: 0, cube: nudge, squash, matter: u < TAKE };
+      const squash = [small * (1 + (calm ? 0 : 0.06 * jolt)), small * (1 - (calm ? 0 : 0.07 * jolt)), small];
+      return {
+        open: 0, cube: nudge, squash, matter: false, covers: u >= TAKE,
+        // the card comes once the image runs, and stays four seconds and more
+        card: [Math.min(run + 0.7, 10.5), 15.96],
+      };
     },
 
     sound(graph) {

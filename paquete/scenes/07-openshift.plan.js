@@ -47,17 +47,19 @@ const utf8 = (s) => new TextEncoder().encode(s);
 // ---------- the five layers, bottom first ----------
 // bytes: what the layer is made of here, and what its digest is taken from.
 // Shape, relative to where the packet rests: inner and outer half width, bottom and top.
+// Each is narrower than the one below, so the order can be read from the shapes alone.
 export const LAYERS = [
   { id: 1, key: 'base', name: { es: 'Sistema base', en: 'Base system' }, bytes: 'FROM ubi8/ubi-minimal\n',
     inner: 0, outer: 3.95, y0: -2.55, y1: -1.35 },
   { id: 2, key: 'runtime', name: { es: 'Runtime', en: 'Runtime' }, bytes: 'RUN microdnf install python38\n',
-    inner: 1.85, outer: 3.68, y0: -1.35, y1: -0.52 },
-  { id: 3, key: 'deps', name: { es: 'Dependencias', en: 'Dependencies' }, bytes: 'RUN pip3 install -r requirements.txt\n',
-    inner: 2.08, outer: 3.44, y0: -0.52, y1: 0.28 },
+    inner: 1.55, outer: 3.45, y0: -1.35, y1: -0.52 },
+  { id: 3, key: 'deps', name: { es: 'Dependencias', en: 'Dependencies' },
+    bytes: 'COPY requirements.txt /app/\nRUN pip3 install -r /app/requirements.txt\n',
+    inner: 1.55, outer: 3.0, y0: -0.52, y1: 0.28 },
   { id: 4, key: 'app', name: { es: 'Aplicación', en: 'Application' }, bytes: 'COPY server.py /app/\n',
-    inner: 2.3, outer: 3.22, y0: 0.28, y1: 1.05 },
+    inner: 1.55, outer: 2.65, y0: 0.28, y1: 1.05 },
   { id: 5, key: 'config', name: { es: 'Configuración', en: 'Configuration' },
-    bytes: 'COPY config.yaml /app/\nUSER 1001\nCMD ["python3", "/app/server.py"]\n', inner: 2.52, outer: 3.08, y0: 1.05, y1: 1.6 },
+    bytes: 'COPY config.yaml /app/\nUSER 1001\nCMD ["python3", "/app/server.py"]\n', inner: 1.45, outer: 2.35, y0: 1.05, y1: 1.6 },
 ].map((l) => ({ ...l, digest: sha256(utf8(l.bytes)) }));
 
 // The image is named, as a real one is, by the digest of a manifest listing its layers in order.
@@ -66,39 +68,43 @@ export function manifest(order = LAYERS.map((l) => l.id)) {
 }
 export const IMAGE_DIGEST = sha256(utf8(manifest()));
 
-// What really happens when a layer goes on before what it needs: what was tried against
-// what is missing. RUN steps fail the build; copied files are only missed when it starts.
+// What really happens when a layer goes on before what it needs: the image is then the
+// layers below it plus that one. RUN steps fail the build; copied files are only missed when
+// a container is made from it. The application layer sets no command: over nothing there is
+// none to run, and over the base image it is the base's shell that runs, and ends at once.
 export function failure(picked, needed) {
-  const builds = picked === 2 || picked === 3;
-  const text = needed === 1
-    ? (builds ? 'error: /bin/sh: no such file or directory' : 'standard_init_linux.go: exec user process caused: no such file or directory')
-    : needed === 2
-      ? (picked === 3 ? '/bin/sh: pip3: command not found (exit status 127)' : 'exec: "python3": executable file not found in $PATH')
-      : needed === 3
-        ? "ModuleNotFoundError: No module named 'yaml'"
-        : "python3: can't open file '/app/server.py': [Errno 2] No such file or directory";
-  return { state: builds ? 'Build · Failed' : 'CrashLoopBackOff', text };
+  if (picked === 2 || picked === 3) {
+    return { state: 'Build · Failed', text: needed === 1 ? 'error: /bin/sh: no such file or directory' : '/bin/sh: pip3: command not found (exit status 127)' };
+  }
+  if (picked === 4) {
+    return needed === 1
+      ? { state: 'CreateContainerError', text: 'Error: no command specified' }
+      : { state: 'CrashLoopBackOff', text: 'Last State: Terminated · Reason: Completed · Exit Code: 0' };
+  }
+  return { state: 'CrashLoopBackOff', text: needed <= 2
+    ? 'exec: "python3": executable file not found in $PATH'
+    : "python3: can't open file '/app/server.py': [Errno 2] No such file or directory" };
 }
 
 // ---------- time (seconds into the stage) ----------
-export const TAKE = 1.15; // the engine hands over stage 6's pieces: ours take their places
-export const GATHER = [1.35, 2.75]; // they close into the five layers
-export const SOLID = 2.75;
-export const CUE_FROM = 3.0;
-export const AUTO_FIRST = 4.9; // left alone, the first layer goes down here
-export const AUTO_STEP = 1.1;
+export const TAKE = -0.65; // ours take the places of stage 6's pieces, and close up solid
+export const GATHER = [0.3, 1.85]; // they close into the five layers
+export const SOLID = 1.9;
+export const CUE_FROM = 2.4;
+export const AUTO_FIRST = 4.3; // left alone, the first layer goes down here
+export const AUTO_STEP = 1.05;
 export const FLIGHT = 0.82; // one layer, from where it waits to its seat
 export const EJECT = 2.15; // a wrong one: there, jammed, and back
-export const LAST = 9.9; // no layer sets off later than this
+export const LAST = 9.2; // no layer sets off later than this
 export const LEAVE = 12.5; // the finished image is cut into floor plates
-export const SWAP = 17.3; // the next stage's own matter takes over
+export const SWAP = 17.6; // the next stage stands alone
 
 // The visitor's picks from a decision: its value is the layers chosen, one digit each, and
 // its times are those of each attempt (a single time plays the rest 1.5 s apart).
 export function picksOf(decision) {
   if (!decision) return [];
   const digits = String(decision.value).split('').map(Number).filter((d) => d >= 1 && d <= 5);
-  const times = decision.tries ?? [decision.at];
+  const times = decision.tries ?? [decision.at ?? CUE_FROM];
   const out = [];
   digits.forEach((id, k) => {
     // with fewer times than digits, the times belong to the first ones
@@ -107,6 +113,13 @@ export function picksOf(decision) {
   });
   return out;
 }
+
+// The digits still in force: after a rewind the engine drops the later times, and the layers
+// picked at those times go with them.
+export const held = (decision) => (decision ? String(decision.value).slice(0, decision.tries?.length) : '');
+
+// The picks that were really tried, in order: what the record keeps.
+export const accepted = (decision) => schedule(picksOf(decision)).filter((e) => e.by === 'visitor').map((e) => e.id);
 
 const HURRY = 0.4; // the closest two layers ever follow one another
 // one lands before the next sets off, unless time is short
@@ -208,12 +221,15 @@ export function pose(id, u, events, tall, calm = false) {
     return p;
   }
   // nothing under it: it cannot seat. It hangs crooked over the gap, then goes back.
-  const jam = smooth(FLIGHT * 0.85, FLIGHT, t) * (1 - smooth(EJECT - 0.75, EJECT - 0.55, t));
+  const jam = smooth(FLIGHT * 0.85, FLIGHT, t) * (1 - smooth(EJECT - 0.55, EJECT - 0.4, t));
   p.y = lerp(p.y, seat + 0.75, smooth(FLIGHT * 0.66, FLIGHT, t));
+  // it hits the bars, bounces once and lies there, cocked
+  const hit = clamp((t - FLIGHT) / 0.36);
+  p.y += Math.sin(Math.PI * hit) * 0.3;
   p.yaw = lerp(p.yaw, 0.12, jam);
-  p.tilt = jam * 0.11;
+  p.tilt = jam * 0.13;
   p.jam = jam;
-  const back = smooth(EJECT - 0.75, EJECT, t);
+  const back = smooth(EJECT - 0.5, EJECT, t);
   if (back > 0) {
     p.x = bez(0, home.x * 0.5, home.x, back);
     p.y = bez(seat + 0.75, Math.max(home.y, 5), home.y, back);

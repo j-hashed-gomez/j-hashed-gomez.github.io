@@ -170,7 +170,8 @@ function start() {
     const out = {};
     for (const [key, d] of Object.entries({ ...params.decisions, ...state.decisions })) {
       const name = key.replace(/\d+$/, '');
-      if (name === 'vlan' || name === 'dport' || name === 'place' || name === 'replica') out[name] = d.value;
+      if (name === 'vlan' || name === 'dport' || name === 'replica') out[name] = d.value;
+      if (name === 'place') out[name] = d;
     }
     return out;
   }
@@ -397,13 +398,17 @@ function start() {
       const present = stages.scene(j);
       if (present && !entered.has(present)) { entered.add(present); stages.call(j, 'enter'); }
       const frame = { t: at.t, u: j === i ? u : j < i ? STAGES[j].dur + u : u - STAGES[i].dur, dur: STAGES[j].dur, mix: from === to ? 0 : mix,
-        decision: j === i ? decision : null, choices: choices(), lang, calm: calm(), camera, quality: level, height };
+        decision: j === i ? decision : null, choices: choices(), lang,
+        // the scene coming in may draw what this one hands over, before the hand-over is done
+        covered: j === from && from !== to && !!stages.scene(to)?.covers, calm: calm(), camera, quality: level, height };
       const out = stages.call(j, 'update', frame);
       // one that failed half way through is not left half drawn behind what stands in for it
       if (ctx && stages.failed(j)) ctx.group.visible = false;
       if (j === from && from !== to) stages.call(j, 'transitionOut', frame, k);
       // the one being left may keep the shared matter hidden until it is in place
       if (j === from && from !== to && out?.matter === false) showMatter = false;
+      // and the one coming in may already have drawn those very boxes itself
+      if (j === to && from !== to && out?.covers) showMatter = false;
       if (j === i && out) { open = out.open ?? 0; unfold = out.unfold ?? 0; nudge = out.cube ?? null; showMatter &&= out.matter !== false; squash = out.squash ?? null; at.card = out.card; }
     }
     // a scene may move the cube from its place, or hide the shared matter while it draws its own
@@ -434,7 +439,7 @@ function start() {
       tint: blend(GLASS_TINT[from], GLASS_TINT[to], k, tint).offsetHSL(0, 0.7 * surge, 0), t: at.t, haze: sky.uniforms.uHaze.value, key: mu.uKey.value,
       background: post.background, width, height, portrait, camera });
     // a scene may flatten the cube against what it hits (width, height)
-    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1];
+    if (squash) cube.group.scale.x *= squash[0], cube.group.scale.y *= squash[1], cube.group.scale.z *= squash[2] ?? 1;
     compose(at, size, shot, { open, unfold, hint: ui.hintAt(at, { action, decision, failed: stages.failed(i) }) });
 
     mu.uGrammar.value = from;

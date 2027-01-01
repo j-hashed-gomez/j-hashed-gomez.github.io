@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   LAYERS, IMAGE_DIGEST, sha256, manifest, schedule, picksOf, landings, runsAt, free, needAt, pose, station, failure,
-  AUTO_FIRST, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE,
+  held, accepted, AUTO_FIRST, CUE_FROM, FLIGHT, EJECT, LAST, LEAVE,
 } from '../scenes/07-openshift.plan.js';
-import { buildPieces } from '../scenes/07-openshift.js';
+import { buildPieces, cityTargets, GONE } from '../scenes/07-openshift.js';
+import { buildings, blocks, trio } from '../scenes/08-city.layout.js';
 import { packetAt } from '../core/packet.js';
 import { readParams } from '../core/params.js';
 import { makeForm, MATTER } from '../core/form.js';
@@ -69,9 +70,10 @@ test('the visitor\'s order is read from the URL and recorded in the packet', () 
   const d = readParams('?d=place7:2@3,place7:21@6,place7:212@7.5').decisions.place7;
   assert.deepEqual(picksOf({ value: d.value, at: d.tries.at(-1), tries: d.tries }), [{ id: 2, at: 3 }, { id: 1, at: 6 }, { id: 2, at: 7.5 }]);
   assert.deepEqual(picksOf({ value: 123, at: 3 }), [{ id: 1, at: 3 }, { id: 2, at: 4.5 }, { id: 3, at: 6 }]);
-  assert.deepEqual(packetAt(6, { place: 212 }).image, { picks: [2, 1, 2] });
+  const decision = { value: 212, at: 5.8, tries: [3, 5.2, 5.8] };
+  assert.deepEqual(packetAt(6, { place: decision }).image, { picks: [2, 1, 2] });
   assert.equal(packetAt(6).image, undefined);
-  assert.deepEqual(packetAt(6, { place: 212 }).bytes, packetAt(6).bytes);
+  assert.deepEqual(packetAt(6, { place: decision }).bytes, packetAt(6).bytes);
 });
 
 test('one attempt at a time', () => {
@@ -87,23 +89,84 @@ test('one attempt at a time', () => {
   assert.equal(free(events, LAST + 0.1), false);
 });
 
-test('the pieces are the shared matter at both ends', () => {
+test('coming in the pieces are stage 6\'s boxes, going out they end as stage 8\'s buildings', () => {
   const ctx = { index: 6, anchor: ANCHORS[6].slice() };
   const pieces = buildPieces(ctx);
   const frames = makeForm(ctx.anchor, 'orbit', 106);
   WORLDS.layers.build(frames, ctx);
   frames.finish();
-  const city = makeForm(ANCHORS[7], 'windows', 107);
-  WORLDS.city.build(city, ctx);
-  city.finish();
-  // every floor is the box of the same index, so that its windows are the same ones
-  assert.deepEqual(pieces.aCity, city.pos);
-  assert.deepEqual(pieces.aCityS, city.scale);
-  assert.deepEqual(pieces.aCityC, city.color);
   const boxes = (pos, size) => {
     const out = [];
     for (let i = 0; i < MATTER; i++) if (size[i * 3]) out.push([...pos.subarray(i * 3, i * 3 + 3), ...size.subarray(i * 3, i * 3 + 3)].join());
     return out.sort();
   };
   assert.deepEqual(boxes(pieces.aFrame, pieces.aFrameS), boxes(frames.pos, frames.scale));
+
+  // one piece for every floor of the three replicas and every block of the city, no more
+  const list = buildings();
+  const targets = cityTargets(false);
+  assert.equal(targets.length, blocks(list).length + trio(false).reduce((n, t) => n + t.floors, 0));
+  assert.ok(targets.length <= MATTER);
+  const next = ANCHORS[7];
+  const wanted = targets.map((t) => [...Float32Array.of(next[0] + t.x, next[1] + t.y, next[2] + t.z, t.w, t.h, t.d)].join()).sort();
+  assert.deepEqual(boxes(pieces.aCity, pieces.aCityS), wanted);
+  // all are standing before stage 8 wakes its city over them, 1.15 s into its stage
+  let last = 0;
+  for (let i = 0; i < MATTER; i++) {
+    if (!pieces.aCityS[i * 3]) continue;
+    const go = pieces.aCityI[i * 3 + 2];
+    assert.ok(go >= GONE[pieces.aDrop[i * 4 + 3]] - 1e-5, 'leaves with or after its layer');
+    last = Math.max(last, go);
+  }
+  assert.ok(last + 1.2 + 1.2 < STAGES[6].dur + 1.15, `last one stands at ${last + 2.4}`);
+});
+
+// F1: pick base and runtime, go back to before the second, pick again
+test('after a rewind the discarded picks are gone', () => {
+  const full = { value: 12, at: 5, tries: [3.5, 5] };
+  assert.equal(held(full), '12');
+  // the engine keeps the value and drops the times still to come
+  assert.equal(held({ value: 12, at: 3.5, tries: [3.5] }), '1');
+  assert.equal(held({ value: 3, at: 3.5 }), '3');
+  assert.equal(held(null), '');
+  const again = { value: Number(`${held({ value: 12, at: 3.5, tries: [3.5] })}5`), at: 3.9, tries: [3.5, 3.9] };
+  assert.deepEqual(picksOf(again), [{ id: 1, at: 3.5 }, { id: 5, at: 3.9 }]);
+  const events = schedule(picksOf(again));
+  assert.deepEqual(events.filter((e) => e.by === 'visitor').map((e) => [e.id, e.ok]), [[1, true], [5, false]]);
+});
+
+test('the record keeps only the picks that were tried', () => {
+  // the second comes while the first wrong one is still out
+  const decision = { value: 43, at: 3.6, tries: [3, 3.6] };
+  assert.deepEqual(accepted(decision), [4]);
+  assert.deepEqual(accepted({ value: 3, at: undefined }), [3]);
+});
+
+// F3: a file is in the image before anything reads it
+test('the build is a valid one: requirements are copied before they are installed', () => {
+  const lines = LAYERS.map((l) => l.bytes).join('').split('\n').filter(Boolean);
+  const copy = lines.findIndex((l) => /^COPY requirements\.txt /.test(l));
+  const pip = lines.findIndex((l) => /pip3 install -r \/app\/requirements\.txt/.test(l));
+  assert.ok(lines[0].startsWith('FROM '));
+  assert.ok(copy > 0 && pip > copy);
+  assert.ok(lines.findIndex((l) => l.startsWith('RUN microdnf install python38')) < pip);
+  assert.ok(lines.findIndex((l) => l.startsWith('COPY server.py')) < lines.findIndex((l) => l.startsWith('CMD')));
+});
+
+// F4: each error is the one for what is missing at that point
+test('every wrong pick fails as the real tool would', () => {
+  const say = (picked, needed) => `${failure(picked, needed).state} | ${failure(picked, needed).text}`;
+  for (const p of [2, 3]) assert.match(say(p, 1), /^Build · Failed \| .*\/bin\/sh: no such file/);
+  assert.match(say(3, 2), /^Build · Failed \| .*pip3: command not found/);
+  // the application layer sets no command of its own
+  assert.match(say(4, 1), /^CreateContainerError \| Error: no command specified/);
+  for (const n of [2, 3]) assert.match(say(4, n), /^CrashLoopBackOff \| .*Completed · Exit Code: 0/);
+  for (const n of [1, 2]) assert.match(say(5, n), /"python3": executable file not found/);
+  for (const n of [3, 4]) assert.match(say(5, n), /can't open file '\/app\/server\.py'/);
+  for (let p = 2; p <= 5; p++) for (let n = 1; n < p; n++) assert.doesNotMatch(say(p, n), /yaml/);
+});
+
+// the order can be read from the shapes
+test('each layer is narrower than the one it sits on', () => {
+  for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].outer < LAYERS[i - 1].outer - 0.25);
 });
