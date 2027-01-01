@@ -12,17 +12,27 @@ const SWIPE = 10; // past this many pixels a finger on a tag is moving the journ
 
 // Where each tag goes, none touching another: at its own place if it is free, else above what
 // it would touch, else below. wants: [{ x (centre), y (bottom), w, h }], in order of importance.
-// blocked: what no tag may cover either (the packet itself).
-export function layoutTags(wants, width, top, blocked = []) {
+// blocked: what no tag may cover either (the packet itself). floor: nothing goes below it (the
+// route of years): a tag with no room above or below goes beside what is in its way.
+export function layoutTags(wants, width, top, blocked = [], floor = Infinity) {
   const placed = [...blocked];
   const hits = (r) => placed.find((q) => r.x < q.x + q.w + GAP && q.x < r.x + r.w + GAP && r.y < q.y + q.h + GAP && q.y < r.y + r.h + GAP);
   return wants.map((want) => {
-    const r = { x: Math.min(Math.max(want.x - want.w / 2, 6), width - want.w - 6), y: Math.max(want.y - want.h, top), w: want.w, h: want.h };
+    const low = floor - want.h;
+    const r = { x: Math.min(Math.max(want.x - want.w / 2, 6), width - want.w - 6), y: Math.min(Math.max(want.y - want.h, top), low), w: want.w, h: want.h };
     const from = r.y;
     for (let other = hits(r); other && other.y - r.h - GAP >= top; other = hits(r)) r.y = other.y - r.h - GAP;
     if (hits(r)) {
       r.y = from;
       for (let other = hits(r); other; other = hits(r)) r.y = other.y + other.h + GAP;
+      if (r.y > low) {
+        const home = { x: r.x, y: from };
+        const xs = [home.x, ...placed.flatMap((q) => [q.x - GAP - r.w, q.x + q.w + GAP])].filter((x) => x >= 6 && x <= width - r.w - 6);
+        const ys = [home.y, ...placed.flatMap((q) => [q.y - GAP - r.h, q.y + q.h + GAP])].filter((y) => y >= top && y <= low);
+        const far = (p) => Math.hypot(p.x - home.x, p.y - home.y);
+        const free = xs.flatMap((x) => ys.map((y) => ({ x, y }))).filter((p) => !hits({ ...r, ...p })).sort((a, b) => far(a) - far(b));
+        Object.assign(r, free[0] ?? { x: home.x, y: low });
+      }
     }
     placed.push(r);
     return r;
@@ -181,15 +191,16 @@ export function createPanel({ THREE, anchor, towers, pick }) {
     const order = [1, 2, 0].filter((i) => boxes[i].visible);
     for (const i of order) Object.assign(tags[i].pill.style, { width: 'auto', height: 'auto', whiteSpace: 'nowrap' });
     const top = narrow ? 128 : 84;
+    const floor = innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--foot')) || 74);
     const spots = layoutTags(order.map((i) => {
       const r = boxes[i], { pill } = tags[i];
       return { x: (r.x0 + r.x1) / 2, y: r.y0 - 8, w: pill.offsetWidth, h: pill.offsetHeight };
-    }), innerWidth, top, blocked);
+    }), innerWidth, top, blocked, floor);
     order.forEach((i, n) => {
       const r = boxes[i], { b, pill } = tags[i], spot = spots[n];
       // the button is the tower itself; its tag goes with it
-      const w = Math.max(44, r.x1 - r.x0), x = (r.x0 + r.x1) / 2 - w / 2, y = Math.max(top, r.y0);
-      place_(b, x, y, `${w.toFixed(1)}px`, `${Math.max(44, Math.min(r.y1, innerHeight - 90) - y).toFixed(1)}px`);
+      const w = Math.max(44, r.x1 - r.x0), x = (r.x0 + r.x1) / 2 - w / 2, y = Math.min(Math.max(top, r.y0), floor - 44);
+      place_(b, x, y, `${w.toFixed(1)}px`, `${Math.max(44, Math.min(r.y1, innerHeight - 90, floor) - y).toFixed(1)}px`);
       pill.style.left = `${(spot.x - x).toFixed(1)}px`;
       pill.style.top = `${(spot.y - y).toFixed(1)}px`;
     });

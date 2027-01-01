@@ -212,3 +212,11 @@ test('left alone, nobody is recorded as having chosen', () => {
   assert.deepEqual([auto.replica, auto.by, auto.answered], [null, 'auto', 2]);
   assert.equal(packetNow(s.land, { value: 3, at: 7, by: 'visitor' }).record.replica, 3);
 });
+
+test('a tag never goes below the floor it is given, and goes beside what is in its way', () => {
+  const wants = [{ x: 180, y: 240, w: 100, h: 28 }];
+  const blocked = [{ x: 120, y: 84, w: 120, h: 170 }];
+  const [spot] = layoutTags(wants, 568, 84, blocked, 260);
+  assert.ok(spot.y + spot.h <= 260 && spot.y >= 84);
+  assert.ok(spot.x + spot.w <= 120 || spot.x >= 240);
+});
