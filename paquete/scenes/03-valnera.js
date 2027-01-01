@@ -95,6 +95,10 @@ export default function createScene(ctx) {
     // on a short wide screen, a little lower in the frame: the stamp clears the header
     if (!tall && typeof innerHeight === 'number' && innerHeight <= 520) rig.rotateX(0.045 * smooth(4, 6, u) * (1 - smooth(11, 13, u)));
 
+    // a very short screen takes a wider lens, so that the stamp and the clock clear the
+    // header's buttons while the hint still has its room under the packet
+    if (!tall && typeof innerHeight === 'number' && innerHeight <= 420) v[6] *= 1 + (innerHeight <= 365 ? 0.36 : 0.2) * smooth(4, 6, u) * (1 - smooth(11, 13, u));
+
     camera.position.lerp(rig.position, weight);
     camera.quaternion.copy(plain.quaternion).slerp(rig.quaternion, weight).multiply(glance);
     camera.fov = lerp(camera.fov, v[6], weight);

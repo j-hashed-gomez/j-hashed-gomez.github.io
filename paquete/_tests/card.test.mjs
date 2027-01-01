@@ -20,11 +20,13 @@ test('the card of stage 5 is read for four seconds, across the change of stage',
 });
 
 test('other stages start with no card carried into them', () => {
-  for (const i of [0, 1, 2, 3, 4, 6, 7, 8]) assert.equal(cardAt(i, 0).i, i);
+  // (those of stages 2 and 4 are still leaving as stages 3 and 5 begin, for a moment)
+  for (const i of [0, 1, 3, 6, 7, 8]) assert.equal(cardAt(i, 0).i, i);
+  for (const i of [2, 4]) assert.equal(cardAt(i, 1.2).i, i);
 });
 
 test('every stage keeps the card times of its scene', () => {
-  // [comes in, is gone]: stages 1 to 3 as in phase 3, 4 and 5 as in phase 4, the rest as published
+  // [comes in, is gone]
   const times = STAGES.map((stage, i) => {
     let first = null, last = null;
     for (let n = 0; n <= (stage.dur + 1) * 100; n++) {
@@ -33,7 +35,24 @@ test('every stage keeps the card times of its scene', () => {
     }
     return [first, last];
   });
-  assert.deepEqual(times, [[12, 16.8], [11.2, 14.8], [11.4, 16.8], [11.6, 15.6], [13.5, 18.4], [15.4, 19.8], [8, 13.8], [2.8, 10], [7, 12.8], [2.6, 7.8]]);
+  assert.deepEqual(times, [[12, 17.6], [11.2, 17.1], [11.4, 16.8], [11.6, 17.2], [13.5, 18.4], [15.4, 21], [8, 13.8], [2.8, 10], [7, 12.8], [2.6, 7.8]]);
+});
+
+test('every card is read in full for four seconds, and its room is given back little by little', () => {
+  // (stages 7, 9 and 10 take their times from their scenes; their own tests pin them)
+  for (const i of [0, 1, 2, 3, 4, 5]) {
+    let full = 0, last = 0;
+    for (let n = 0; n < (STAGES[i].dur + 3) * 100; n++) {
+      const u = n / 100;
+      const at = u < STAGES[i].dur ? cardAt(i, u) : cardAt(i + 1, u - STAGES[i].dur);
+      if (at.i === i && at.v > 0.999) full += 0.01;
+      const k = at.i === i ? at.k : 0;
+      // (stage 3 gives its room back at the change of stage, as it always has)
+      if (i !== 2) assert.ok(Math.abs(k - last) < 0.05, `room jumps at ${u} of stage ${i + 1}`);
+      last = k;
+    }
+    assert.ok(full >= 4, `stage ${i + 1}: ${full.toFixed(2)} s`);
+  }
 });
 
 test('the room held for a card is given back little by little at the change from stage 7', async () => {

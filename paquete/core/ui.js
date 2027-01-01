@@ -8,9 +8,10 @@ import { smooth } from './math.js';
 
 // When each stage's card comes in (seconds into the stage).
 export const CARD_FROM = [12, 11.2, 11.4, 11.6, 13.5, 15.4, 8, 2.8, 7, 2.6];
-// Stages whose card leaves early; in the others it stays until the world changes.
-// One that lasts longer than its stage stays on while the next world lands.
-const CARD_UNTIL = { 2: 16.8, 3: 15.6, 4: 18.4, 7: 10 };
+// Stages whose card leaves when the scene says; in the others it stays until the world changes.
+// One that lasts longer than its stage stays on while the next world lands. Each is read in
+// full for four seconds at least.
+const CARD_UNTIL = { 0: 17.6, 1: 17.1, 2: 16.8, 3: 17.2, 4: 18.4, 5: 21, 7: 10 };
 // Seconds a card takes to come and to go, where it is not the usual.
 const CARD_FADE = { 4: 0.4, 6: 0.4 };
 
@@ -73,6 +74,24 @@ export function createUI({ data, on, touch }) {
   document.addEventListener('click', (e) => { if (e.detail > 0) e.target.closest?.('button')?.blur(); });
 
   const say = () => STRINGS[lang];
+
+  // The wheel used to move through time: whenever it turns, or while the picture is closer,
+  // say what it does now and how to move, with the way back to the author's framing.
+  let shownZoom = '';
+  $('zoom-reset').addEventListener('click', () => on.unzoom());
+  function zoomShow(z, recent) {
+    const close = z > 1.01;
+    const key = `${lang}:${close ? z.toFixed(1) : ''}:${recent}`;
+    if (key === shownZoom) return;
+    shownZoom = key;
+    const s = say();
+    $('zoom').hidden = !close && !recent;
+    const times = z.toFixed(1).replace('.', lang === 'es' ? ',' : '.');
+    // the words while the wheel is being used; after that, only how close and the way back
+    $('zoom-text').textContent = close ? `${times}×${recent ? ` · ${touch ? s.zoomMoveTouch : s.zoomMove}` : ''}` : touch ? s.zoomWhatTouch : s.zoomWhat;
+    $('zoom-reset').hidden = !close;
+    $('zoom-reset').textContent = s.zoomReset;
+  }
 
   function setLanguage(next, soundOn) {
     lang = next;
@@ -277,6 +296,9 @@ export function createUI({ data, on, touch }) {
 
   return {
     reserved,
+    zoomShow,
+    // the card's words are set down again: after a turn the browser kept them drawn as before
+    resized: () => $('card').replaceChildren(...$('card').childNodes),
     hintAt,
     setLanguage,
     setSound,

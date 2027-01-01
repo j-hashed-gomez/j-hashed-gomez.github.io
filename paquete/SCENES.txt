@@ -205,3 +205,11 @@ Sound
   Measuring, from the repository root (needs chromium; writes outside the repository):
     node paquete/_tests/sound-render.mjs /tmp/sound auto refused jumps --pictures
 
+The visitor's zoom (core/zoom.js)
+  A lens over the picture the scene composed: the engine puts it on top of every projection the
+  camera makes (camera.updateProjectionMatrix), so what a scene pins to the screen with
+  camera.project follows it, and the engine composes its own shot with the lens off. A scene
+  needs nothing. Each stage has a limit (LIMITS); a transition eases it back to 1, and so do a
+  jump, the way back and a cue that comes up. Wheel or trackpad, pinch, + and -, ?zoom= and
+  ?focus=x,y. From anywhere else (a console), window.paquete.zoom(factor, x?, y?) does what the
+  wheel does: factor > 1 comes closer, towards the packet when no point is given.

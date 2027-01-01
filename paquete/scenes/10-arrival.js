@@ -235,7 +235,8 @@ export default function createScene(ctx) {
       rig.position.copy(camera.position);
       vec.fromArray(anchor).lerp(plain.position.fromArray(target), weight * weight);
       rig.lookAt(vec.x, vec.y, vec.z);
-      camera.quaternion.slerp(rig.quaternion, smooth(0, calm ? 0.06 : 0.12, weight));
+      // (with less movement at once: a turn that comes late drops the packet and snaps it back)
+      camera.quaternion.slerp(rig.quaternion, smooth(0, calm ? 0.001 : 0.12, weight));
     } else {
       camera.position.copy(rig.position);
       camera.quaternion.copy(rig.quaternion);

@@ -174,6 +174,9 @@ export function free(events, u) {
   return landings(events).filter((l) => l.at <= u).length < 5;
 }
 export const needAt = (events, u) => Math.min(5, events.filter((e) => e.ok && e.at <= u).length + 1);
+// Is there no longer time to see a wrong one through? schedule() does not try it then, so its
+// button must not be offered.
+export const tooLate = (events, u) => u > LAST - (5 - needAt(events, u)) * HURRY - EJECT;
 
 // ---------- where they are ----------
 // Where each one waits: never in the order they go in.
